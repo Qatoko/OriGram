@@ -13,7 +13,8 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 /** Shared physical slots for the native chat-list floating buttons and their live editor. */
 final class OriGramFloatingButtons {
     static final int COMPOSE = 0, STORY = 1;
-    static final int[] SIZES = {40, 48, 56, 64};
+    static final int MIN_SIZE = 40, MAX_SIZE = 64;
+    static final int CENTER_INSET = 44, BOTTOM = 14, GAP = 4;
     private static final String PREFIX = "origram_chat_fab_";
     private static final String STORY_BELOW = PREFIX + "story_below";
 
@@ -26,15 +27,12 @@ final class OriGramFloatingButtons {
 
     static int size(int id) {
         int value = prefs().getInt(sizeKey(id), 48);
-        for (int candidate : SIZES) if (value == candidate) return value;
-        return 48;
+        return Math.max(MIN_SIZE, Math.min(MAX_SIZE, value));
     }
 
     static void setSize(int id, int value) {
-        for (int candidate : SIZES) if (candidate == value) {
-            prefs().edit().putInt(sizeKey(id), value).apply();
-            return;
-        }
+        int clamped = Math.max(MIN_SIZE, Math.min(MAX_SIZE, value));
+        if (size(id) != clamped) prefs().edit().putInt(sizeKey(id), clamped).apply();
     }
 
     static boolean left(int id) {
@@ -46,7 +44,7 @@ final class OriGramFloatingButtons {
     static int offset(int id) {
         if (left(COMPOSE) != left(STORY)) return 0;
         boolean below = id == STORY ? storyBelow() : !storyBelow();
-        return below ? 0 : size(1 - id) + 4;
+        return below ? 0 : size(1 - id) + GAP;
     }
 
     /** Commit only a completed preview drag. Dropping on another side does not disturb
@@ -76,13 +74,14 @@ final class OriGramFloatingButtons {
         int size = size(id);
         int diameter = dp(size);
         int gravity = Gravity.BOTTOM | (left(id) ? Gravity.LEFT : Gravity.RIGHT);
-        int bottom = dp(14 + extraBottomDp);
+        int bottom = dp(BOTTOM + extraBottomDp);
+        int side = dp(CENTER_INSET) - diameter / 2;
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) button.getLayoutParams();
         if (lp.width != diameter || lp.height != diameter || lp.gravity != gravity
-                || lp.leftMargin != dp(20) || lp.rightMargin != dp(20) || lp.bottomMargin != bottom) {
+                || lp.leftMargin != side || lp.rightMargin != side || lp.bottomMargin != bottom) {
             lp.width = lp.height = diameter;
             lp.gravity = gravity;
-            lp.leftMargin = lp.rightMargin = dp(20);
+            lp.leftMargin = lp.rightMargin = side;
             lp.bottomMargin = bottom;
             button.setLayoutParams(lp);
         }
