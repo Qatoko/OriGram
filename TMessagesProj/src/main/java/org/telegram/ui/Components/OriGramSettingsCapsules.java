@@ -43,52 +43,22 @@ public final class OriGramSettingsCapsules {
                 ? Theme.getColor(Theme.key_windowBackgroundGray, provider) : base;
     }
 
-    /** Keep the existing section palette. Only adjust a neutral inner surface
-     * when it would visually disappear into either kind of section. */
+    /** One neutral control tone, derived from the existing page and capsule palette.
+     * Keep the page, section and inner controls distinct without chasing a
+     * contrast ratio or mixing in black/white as additional theme colors. */
     public static int controlSurfaceColor(Theme.ResourcesProvider provider) {
-        int base = originalControlSurface(provider);
-        int panel = panelColor(provider);
-        int list = listSectionColor(provider);
-        if (separation(base, panel, list) >= 1.16) return base;
-
-        // Prefer a small move away from the surrounding section, without
-        // changing its color or making dark palettes artificially brighter.
-        boolean dark = ColorUtils.calculateLuminance(base) < .35;
-        int target = dark ? android.graphics.Color.BLACK : android.graphics.Color.WHITE;
-        int best = base;
-        double bestScore = separation(base, panel, list);
-        for (int step = 1; step <= 12; step++) {
-            int candidate = ColorUtils.blendARGB(base, target, step * .04f);
-            double score = separation(candidate, panel, list);
-            if (score > bestScore) { best = candidate; bestScore = score; }
-            if (score >= 1.16) return candidate;
-        }
-        // An entirely black (or white) palette has no room in that direction.
-        // In that case distinguish the inner tile only, not the outer capsule.
-        target = dark ? android.graphics.Color.WHITE : android.graphics.Color.BLACK;
-        for (int step = 1; step <= 6; step++) {
-            int candidate = ColorUtils.blendARGB(base, target, step * .025f);
-            double score = separation(candidate, panel, list);
-            if (score > bestScore) { best = candidate; bestScore = score; }
-            if (score >= 1.16) return candidate;
-        }
-        return best;
+        return ColorUtils.blendARGB(listBackgroundColor(provider), listSectionColor(provider), .25f);
     }
 
-    private static double separation(int color, int panel, int list) {
-        int opaque = ColorUtils.setAlphaComponent(color, 255);
-        return Math.min(ColorUtils.calculateContrast(opaque, ColorUtils.setAlphaComponent(panel, 255)),
-                ColorUtils.calculateContrast(opaque, ColorUtils.setAlphaComponent(list, 255)));
+    private static int listBackgroundColor(Theme.ResourcesProvider provider) {
+        int background = Theme.getColor(Theme.key_windowBackgroundGray, provider);
+        int card = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
+        return card == Theme.getColor(Theme.key_dialogBackground, provider)
+                ? Theme.getColor(Theme.key_dialogBackground, provider) : background;
     }
 
     private static int listSectionColor(Theme.ResourcesProvider provider) {
-        int background = Theme.getColor(Theme.key_windowBackgroundGray, provider);
-        int card = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
-        if (card == Theme.getColor(Theme.key_dialogBackground, provider)) {
-            card = background;
-            background = Theme.getColor(Theme.key_dialogBackground, provider);
-        }
-        return ColorUtils.blendARGB(background, card, .55f);
+        return ColorUtils.blendARGB(listBackgroundColor(provider), originalControlSurface(provider), .55f);
     }
 
     /** Secondary labels follow the actual surface, including muted accent fills. */
