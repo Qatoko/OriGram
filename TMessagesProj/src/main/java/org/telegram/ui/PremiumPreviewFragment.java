@@ -786,7 +786,9 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
             @Override
             public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
                 super.onScrollStateChanged(recyclerView, newState);
-                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                // The combined screen already has a persistent tab bar. Do not
+                // pull either list back to a hero snap point after a short scroll.
+                if (newState == RecyclerView.SCROLL_STATE_IDLE && !oriGramTabbed) {
                     int maxTop = actionBar.getBottom() + dp(16);
                     if (totalProgress > 0.5f) {
                         listView.smoothScrollBy(0, currentYOffset - maxTop);
