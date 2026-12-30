@@ -253,6 +253,7 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
     private PremiumButtonView premiumButtonView;
     float totalProgress;
     private final int type;
+    private boolean oriGramTabbed;
     private final boolean whiteBackground;
     private String source;
 
@@ -513,6 +514,11 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
         tiersGradientTools.cy = 0;
     }
 
+    PremiumPreviewFragment asOriGramTab() {
+        oriGramTabbed = true;
+        return this;
+    }
+
     public PremiumPreviewFragment setSelectAnnualByDefault() {
         this.selectAnnualByDefault = true;
         return this;
@@ -719,6 +725,8 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
                 float toX = dp(72) - backgroundView.titleView.getLeft();
                 float f = totalProgress > 0.3f ? (totalProgress - 0.3f) / 0.7f : 0f;
                 backgroundView.titleView.setTranslationX(toX * (1f - CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(1 - f)));
+                // The shared tab strip replaces only the collapsed title, not the native hero.
+                if (oriGramTabbed) backgroundView.titleView.setAlpha(1f - f);
 
                 backgroundView.imageView.mRenderer.gradientStartX = (backgroundView.getX() + backgroundView.imageFrameLayout.getX() + getMeasuredWidth() * 0.1f * progress) / getMeasuredWidth();
                 backgroundView.imageView.mRenderer.gradientStartY = (backgroundView.getY() + backgroundView.imageFrameLayout.getY()) / getMeasuredHeight();

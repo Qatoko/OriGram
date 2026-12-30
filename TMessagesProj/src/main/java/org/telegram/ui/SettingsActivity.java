@@ -1980,13 +1980,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     private void openMosaicPremium() {
         if (getMessagesController().premiumFeaturesBlocked()) return;
-        openMosaicActions("Premium",
-                new int[]{R.string.TelegramPremium, R.string.TelegramBusiness},
-                new int[]{R.drawable.settings_premium, R.drawable.settings_business}, true, which -> {
-                    if (getMessagesController().premiumFeaturesBlocked()) return;
-                    presentSettingFragment(which == 0 ? new PremiumPreviewFragment("settings")
-                            : new PremiumPreviewFragment(PremiumPreviewFragment.FEATURES_BUSINESS, "settings"));
-                });
+        presentSettingFragment(new OriGramPremiumPager());
     }
 
     private void openMosaicGifts() {
