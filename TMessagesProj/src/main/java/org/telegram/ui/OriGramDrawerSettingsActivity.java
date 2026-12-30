@@ -302,6 +302,8 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         OriGramPreviewLayout.SinglePage editor = inlineEditor = new OriGramPreviewLayout.SinglePage(context,
                 getResourceProvider(), ogText("main_tabs_open_drawer"), close, true);
         editor.setSample(buildEditorList(context));
+        editor.preview.setBackground(Theme.createRoundRectDrawable(dp(OriGramSettingsCapsules.SECTION_RADIUS_DP),
+                OriGramSettingsCapsules.sectionSurfaceColor(getResourceProvider())));
 
         // A short, fixed set of controls does not need a second RecyclerView.
         // Use the exact same physical groups as every other live editor.
@@ -332,6 +334,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         OriGramSettingsCapsules.wrap(inlineControls, getResourceProvider(), null, inlineControl(CLEAR_HISTORY));
         refreshInlineControls(false);
         editor.setControls(inlineControls);
+        list.setClipToPadding(true);
         list.setVerticalFadingEdgeEnabled(true);
         list.setFadingEdgeLength(dp(14));
         editor.setResetAction(getResourceProvider(), this::resetAll);
@@ -1401,15 +1404,15 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             if (view instanceof org.telegram.ui.Components.OriGramDropdown) {
                 org.telegram.ui.Components.OriGramDropdown dropdown = (org.telegram.ui.Components.OriGramDropdown) view;
                 if (inlineOwner != null) dropdown.setStandaloneOverlay(inlineOverlay);
-                if (type == SIDE) dropdown.setLabelIcon(R.drawable.origram_control_swipe_left);
-                else if (type == INDICATORS) dropdown.setLabelIcon(R.drawable.msg_notifications);
+                if (type == SIDE) dropdown.setLabelIcon(R.drawable.origram_filter_custom);
+                else if (type == INDICATORS) dropdown.setLabelIcon(R.drawable.msg2_notifications);
                 else if (type == SCRIM) dropdown.setLabelIcon(R.drawable.msg_theme);
                 else if (type == WIDTH) dropdown.setLabelIcon(R.drawable.ori_native_resize);
                 else if (type == CORNERS) dropdown.setLabelIcon(R.drawable.origram_control_roundness);
             } else if (view instanceof OriGramToggleButton) {
                 OriGramToggleButton toggle = (OriGramToggleButton) view;
                 if (type == CAPTIONS) toggle.setLabelIcon(R.drawable.origram_control_text);
-                else if (type == EDGE) toggle.setLabelIcon(R.drawable.origram_control_swipe_right);
+                else if (type == EDGE) toggle.setLabelIcon(R.drawable.origram_control_list);
                 else if (type == REMEMBER_SECTIONS) toggle.setLabelIcon(R.drawable.msg_archive);
                 else if (type == CELL_SURFACES) toggle.setLabelIcon(R.drawable.msg_customize);
                 else if (type == TALL_CELLS) toggle.setLabelIcon(R.drawable.ori_native_resize);

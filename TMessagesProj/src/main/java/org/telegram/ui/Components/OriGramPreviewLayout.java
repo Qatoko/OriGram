@@ -94,16 +94,22 @@ public final class OriGramPreviewLayout {
             int next = Math.max(minimumHeight, Math.min(maximumHeight, Math.round(resizePosition)));
             if (manualHeight != next) {
                 manualHeight = next;
+                onPreviewResizeFrame();
                 requestLayout();
+                postInvalidateOnAnimation();
             }
             return Math.max(0f, resizePosition - maximumHeight);
         }
+
+        /** Called for each changed drag height, not only after ACTION_UP. */
+        protected void onPreviewResizeFrame() {}
 
         final void finishPreviewResize(boolean cancelled) {
             if (!resizing) return;
             resizing = false;
             if (cancelled) manualHeight = previousManualHeight;
             else manualHeight = Math.max(minimumHeight, Math.min(maximumHeight, manualHeight));
+            onPreviewResizeFrame();
             requestLayout();
         }
 
@@ -264,6 +270,12 @@ public final class OriGramPreviewLayout {
             return adaptiveMinimum(natural, split ? 144 : 128);
         }
 
+        @Override protected void onPreviewResizeFrame() {
+            preview.forceLayout();
+            if (preview.getChildCount() != 0) preview.getChildAt(0).forceLayout();
+            preview.postInvalidateOnAnimation();
+        }
+
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             int available = availableHeight(heightSpec, this);
             int chrome = dp(HANDLE_DP + HEADER_DP);
@@ -281,6 +293,15 @@ public final class OriGramPreviewLayout {
             int height = split || !hasManualPreviewHeight() ? viewport : Math.min(viewport, Math.max(0, natural));
             LayoutParams params = (LayoutParams) preview.getLayoutParams();
             int topMargin = dp(PREVIEW_TOP_DP) + viewport - height;
+            if (split && preview.getChildCount() != 0) {
+                View sample = preview.getChildAt(0);
+                ViewGroup.LayoutParams sampleParams = sample.getLayoutParams();
+                int sampleHeight = Math.max(0, height - preview.getPaddingTop() - preview.getPaddingBottom());
+                if (sampleParams.height != sampleHeight) {
+                    sampleParams.height = sampleHeight;
+                    sample.forceLayout();
+                }
+            }
             if (params.height != height || params.topMargin != topMargin) {
                 params.height = height;
                 params.topMargin = topMargin;

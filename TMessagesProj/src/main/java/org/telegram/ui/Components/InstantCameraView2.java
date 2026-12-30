@@ -1395,9 +1395,18 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             decidedTop = top;
         }
         final int inset = dp(CONTAINER_INSET);
-        ((LayoutParams) cameraContainer.getLayoutParams()).topMargin = top - inset;
-        ((LayoutParams) muteImageView.getLayoutParams()).gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        ((LayoutParams) muteImageView.getLayoutParams()).topMargin = top + newSize / 2 - dp(24);
+        LayoutParams cameraParams = (LayoutParams) cameraContainer.getLayoutParams();
+        LayoutParams muteParams = (LayoutParams) muteImageView.getLayoutParams();
+        int cameraTop = top - inset;
+        int muteTop = top + newSize / 2 - dp(24);
+        if (settingsPreview && (cameraParams.topMargin != cameraTop || textureViewSize != newSize)) {
+            cameraContainer.forceLayout();
+            cameraContainer.invalidate();
+        }
+        if (settingsPreview && muteParams.topMargin != muteTop) muteImageView.forceLayout();
+        cameraParams.topMargin = cameraTop;
+        muteParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        muteParams.topMargin = muteTop;
         if (textureViewSize != newSize) {
             textureViewSize = newSize;
             cameraContainer.getLayoutParams().width = newSize + inset * 2;
