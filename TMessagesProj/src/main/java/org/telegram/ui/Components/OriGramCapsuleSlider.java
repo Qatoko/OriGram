@@ -6,7 +6,6 @@ import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
@@ -22,8 +21,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import androidx.core.graphics.ColorUtils;
-
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.Theme;
 
@@ -33,6 +30,9 @@ import java.util.function.IntFunction;
 
 /** The shared OriGram discrete capsule, with optional live changes and a secondary marker. */
 public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorable {
+    private static final int RAIL_INSET_DP = 6;
+    private static final int RAIL_BOTTOM_DP = 5;
+    private static final int RAIL_HEIGHT_DP = 3;
     private final Theme.ResourcesProvider provider;
     private String title;
     private int labelIcon;
@@ -79,7 +79,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         LinearLayout labels = new LinearLayout(context);
         labels.setOrientation(VERTICAL);
         labels.setGravity(Gravity.CENTER);
-        labels.setPadding(dp(6), dp(4), dp(6), dp(4));
+        labels.setPadding(dp(6), dp(4), dp(6), dp(14));
         labels.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         track.addView(labels, LayoutHelper.createFrame(-1, -2, Gravity.CENTER));
         label = new TextView(context);
@@ -136,7 +136,10 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
     private int surface() {
         return OriGramSettingsCapsules.controlSurfaceColor(provider);
     }
-    private int accent() { return color(Theme.key_featuredStickers_addButton); }
+    private int accent() { return OriGramSettingsCapsules.selectionLabelColor(provider, true); }
+    private int neutralIndicator() { return OriGramSettingsCapsules.secondaryTextColor(provider); }
+    private boolean hasProgress() { return index > min && max > min; }
+    private int indicatorColor() { return hasProgress() ? accent() : neutralIndicator(); }
     private int clamp(int v) { return Math.max(min, Math.min(max, v)); }
 
     /** Refresh from the model. Deferred sliders keep their preview while a finger is down. */
@@ -209,6 +212,8 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         CharSequence text = formatter.apply(index);
         value.setValue(text, Integer.compare(index, renderedIndex), !dragging && isEnabled());
         renderedIndex = index;
+        previous.invalidate();
+        next.invalidate();
         track.setContentDescription(title + ": " + text);
         float fraction = max == min ? 0f : (index - min) / (float) (max - min);
         if (Float.isNaN(displayed) || !isEnabled() || !OriGramPressMotion.canAnimate(this)) {
@@ -300,6 +305,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         colors.add(Theme.key_dialogBackground);
         colors.add(Theme.key_windowBackgroundWhiteBlackText);
         colors.add(Theme.key_featuredStickers_addButton);
+        colors.add(Theme.key_listSelector);
     }
 
     @Override protected void onAttachedToWindow() {
@@ -354,14 +360,14 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             return android.widget.Button.class.getName();
         }
         void updateColors() {
-            paint.setColor(accent());
+            paint.setColor(indicatorColor());
             GradientDrawable shape = new GradientDrawable();
             shape.setColor(surface());
             shape.setCornerRadius(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP));
             GradientDrawable mask = new GradientDrawable();
             mask.setColor(0xffffffff);
             mask.setCornerRadius(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP));
-            setBackground(new RippleDrawable(ColorStateList.valueOf(Theme.multAlpha(accent(), .20f)), shape, mask));
+            setBackground(new RippleDrawable(ColorStateList.valueOf(color(Theme.key_listSelector)), shape, mask));
             invalidate();
         }
         @Override public void setPressed(boolean pressed) {
@@ -417,6 +423,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             super.onDetachedFromWindow();
         }
         @Override protected void onDraw(Canvas canvas) {
+            paint.setColor(indicatorColor());
             float x = getWidth() / 2f + direction * dp(2) * pressProgress;
             float y = getHeight() / 2f;
             float scale = 1f - .14f * pressProgress;
@@ -430,8 +437,6 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
 
     private final class Track extends FrameLayout {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF bounds = new RectF();
-        private final Path clip = new Path();
         private final int slop;
         private boolean tracking;
         Track(Context context) {
@@ -445,30 +450,40 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            bounds.set(0, 0, getWidth(), getHeight());
-            float radius = dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP);
-            int surface = surface();
-            paint.setColor(OriGramSettingsCapsules.sectionSurfaceColor(provider));
-            canvas.drawRoundRect(bounds, radius, radius, paint);
-            clip.rewind();
-            clip.addRoundRect(bounds, radius, radius, Path.Direction.CW);
-            int save = canvas.save();
-            canvas.clipPath(clip);
-            float progress = Float.isNaN(displayed) ? (max == min ? 0f : (index - min) / (float) (max - min)) : displayed;
-            if (progress > 0) {
-                paint.setColor(OriGramSliderStyle.fillColor(surface, accent()));
-                canvas.drawRect(0, 0, getWidth() * progress, getHeight(), paint);
+            // The parent capsule provides the same neutral background as every
+            // other setting. Only the thin rail represents the current value.
+            float left = Math.min(dp(RAIL_INSET_DP), getWidth() / 2f);
+            float right = getWidth() - left;
+            if (right <= left) return;
+            float bottom = getHeight() - dp(RAIL_BOTTOM_DP);
+            float top = bottom - dp(RAIL_HEIGHT_DP);
+            paint.setColor(neutralIndicator());
+            drawRail(canvas, left, right, top, bottom);
+            float progress = Float.isNaN(displayed)
+                    ? (max == min ? 0f : (index - min) / (float) (max - min)) : displayed;
+            if (hasProgress() && progress > 0f) {
+                paint.setColor(accent());
+                drawRail(canvas, left, left + (right - left) * Math.min(1f, progress), top, bottom);
             }
-            if (marker > 0) {
+            // Keep the existing independent reference value visible without
+            // covering the main progress (ambient brightness / font default).
+            if (marker > 0f) {
                 paint.setColor(color(Theme.key_windowBackgroundWhiteBlackText));
-                float end = getWidth() * marker, thickness = dp(3), cap = Math.min(thickness / 2f, end / 2f);
-                canvas.drawRoundRect(0, getHeight() - thickness, end, getHeight(), cap, cap, paint);
-                canvas.drawRect(0, getHeight() - thickness, Math.max(0, end - cap), getHeight(), paint);
+                drawRail(canvas, left, left + (right - left) * Math.min(1f, marker),
+                        top - dp(4), top - dp(2));
             }
-            canvas.restoreToCount(save);
         }
+
+        private void drawRail(Canvas canvas, float left, float right, float top, float bottom) {
+            if (right <= left) return;
+            float radius = Math.min((bottom - top) / 2f, (right - left) / 2f);
+            canvas.drawRoundRect(left, top, right, bottom, radius, radius, paint);
+        }
+
         private void position(float x) {
-            if (getWidth() > 0) preview(min + Math.round(Math.max(0f, Math.min(1f, x / getWidth())) * (max - min)));
+            float inset = Math.min(dp(RAIL_INSET_DP), getWidth() / 2f);
+            float width = getWidth() - 2f * inset;
+            if (width > 0f) preview(min + Math.round(Math.max(0f, Math.min(1f, (x - inset) / width)) * (max - min)));
         }
         private void cancelGesture() {
             if (!tracking) return;
