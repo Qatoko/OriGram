@@ -68,7 +68,15 @@ public final class OriGramSettingsCapsules {
     private static int panelColor(Theme.ResourcesProvider provider) {
         int base = Theme.getColor(Theme.key_dialogBackground, provider);
         int surface = controlSurfaceColor(provider);
-        return ColorUtils.blendARGB(base, surface, .48f);
+        int panel = ColorUtils.blendARGB(base, surface, .48f);
+        // Some custom palettes use effectively the same color for both layers.
+        // Keep a subtle, theme-relative separation even for unchecked controls.
+        if (Math.abs(ColorUtils.calculateLuminance(panel) - ColorUtils.calculateLuminance(surface)) < .018) {
+            int contrast = ColorUtils.calculateLuminance(surface) < .45
+                    ? android.graphics.Color.WHITE : android.graphics.Color.BLACK;
+            panel = ColorUtils.blendARGB(surface, contrast, .07f);
+        }
+        return panel;
     }
 
     /** Settings-panel section, not another scroll container. Retains the original controls and listeners. */
@@ -479,13 +487,8 @@ public final class OriGramSettingsCapsules {
                         && includedView.test(view),
                 type -> included.test(type), AndroidUtilities.dp(SECTION_SIDE_DP), AndroidUtilities.dp(SECTION_RADIUS_DP),
                 (canvas, rect, top, bottom, alpha) -> {
-                    int background = Theme.getColor(Theme.key_windowBackgroundGray, provider);
-                    int card = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
-                    if (card == Theme.getColor(Theme.key_dialogBackground, provider)) {
-                        card = background;
-                        background = Theme.getColor(Theme.key_dialogBackground, provider);
-                    }
-                    paint.setColor(Theme.multAlpha(ColorUtils.blendARGB(background, card, .55f), alpha));
+                    // Same outer surface as the grouped preview editors.
+                    paint.setColor(Theme.multAlpha(panelColor(provider), alpha));
                     if (top.equals(bottom)) {
                         canvas.drawRoundRect(rect, top, top, paint);
                     } else {

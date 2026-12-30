@@ -402,13 +402,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         });
         otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
-        otherItem.addSubItem(3, R.drawable.outline_header_qr_24, getString(R.string.QrCode));
-        if (!getMessagesController().premiumPurchaseBlocked()) {
-            otherItem.addSubItem(4, R.drawable.settings_gift, getString(R.string.SendAGift));
-            if (getMessagesController().config.stargiftsMergedResaleEnabled.get()) {
-                otherItem.addSubItem(29, R.drawable.settings_business, getString(R.string.WalletOnchainGiftTitle));
-            }
-        }
         otherItem.addSubItem(28, 0, OriSettingsMosaic.dividerLabels()[0]);
         otherItem.addSubItem(2, R.drawable.msg_leave, getString(R.string.LogOut))
             .setColorKeys(Theme.key_text_RedBold, Theme.key_text_RedBold);
@@ -426,13 +419,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             () -> presentSettingFragment(new DataSettingsActivity()),
             () -> presentSettingFragment(new NotificationsSettingsActivity()),
             () -> presentSettingFragment(new FiltersSetupActivity()),
-            () -> presentSettingFragment(new PremiumPreviewFragment("settings")),
-            () -> presentSettingFragment(new PremiumPreviewFragment(PremiumPreviewFragment.FEATURES_BUSINESS, "settings")),
+            this::openMosaicPremium, this::openMosaicGifts,
             () -> presentSettingFragment(new StarsIntroActivity()),
             () -> presentSettingFragment(new SessionsActivity(0)),
             () -> presentSettingFragment(new PrivacySettingsActivity()),
             () -> presentSettingFragment(new LiteModeSettingsActivity()),
-            this::openOrigramUpdate, this::openMosaicGifts, this::openMosaicHelp,
+            this::openOrigramUpdate, this::openMosaicQr, this::openMosaicHelp,
             this::openMosaicInterface, this::openMosaicMusic, this::openMosaicLogic, this::openMosaicUtilities, this::openMosaicSounds, this::openFreeFeatures,
             () -> presentSettingFragment(new OriGramSnowSettingsActivity()),
             () -> presentSettingFragment(new PrivacyUsersActivity()),
@@ -1687,16 +1679,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             finishFragment();
         } else if (id == 2) {
             presentSettingFragment(new LogoutActivity());
-        } else if (id == 3) {
-            Bundle args = new Bundle();
-            args.putLong("user_id", getUserConfig().getClientUserId());
-            args.putBoolean(QrShareActivity.ARG_IMMEDIATE, true);
-            presentFragment(new QrShareActivity(args));
-        } else if (id == 4 && !getMessagesController().premiumPurchaseBlocked()) {
-            GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
-        } else if (id == 29 && !getMessagesController().premiumPurchaseBlocked()
-                && getMessagesController().config.stargiftsMergedResaleEnabled.get()) {
-            presentSettingFragment(ResaleGiftsFragment.createMarket(currentAccount));
         } else if (id == 28 && oriSettingsMosaic != null) {
             oriSettingsMosaic.showDividerChoices();
         }
@@ -1989,7 +1971,39 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         OriGramSystemIconInstaller.refreshUpdateStatus(this, currentAccount, false);
     }
 
+    private void openMosaicQr() {
+        Bundle args = new Bundle();
+        args.putLong("user_id", getUserConfig().getClientUserId());
+        args.putBoolean(QrShareActivity.ARG_IMMEDIATE, true);
+        presentFragment(new QrShareActivity(args));
+    }
+
+    private void openMosaicPremium() {
+        if (getMessagesController().premiumFeaturesBlocked()) return;
+        openMosaicActions("Premium",
+                new int[]{R.string.TelegramPremium, R.string.TelegramBusiness},
+                new int[]{R.drawable.settings_premium, R.drawable.settings_business}, true, which -> {
+                    if (getMessagesController().premiumFeaturesBlocked()) return;
+                    presentSettingFragment(which == 0 ? new PremiumPreviewFragment("settings")
+                            : new PremiumPreviewFragment(PremiumPreviewFragment.FEATURES_BUSINESS, "settings"));
+                });
+    }
+
     private void openMosaicGifts() {
+        boolean market = getMessagesController().config.stargiftsMergedResaleEnabled.get();
+        openMosaicActions(getString(R.string.ProfileGifts),
+                market ? new int[]{R.string.SendAGift, R.string.WalletOnchainGiftTitle} : new int[]{R.string.SendAGift},
+                market ? new int[]{R.drawable.settings_gift, R.drawable.settings_business} : new int[]{R.drawable.settings_gift},
+                !getMessagesController().premiumPurchaseBlocked(), which -> {
+                    if (getMessagesController().premiumPurchaseBlocked()) return;
+                    if (which == 0) GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
+                    else if (getMessagesController().config.stargiftsMergedResaleEnabled.get())
+                        presentSettingFragment(ResaleGiftsFragment.createMarket(currentAccount));
+                });
+    }
+
+    private void openMosaicActions(String title, int[] labels, int[] icons, boolean available,
+                                   java.util.function.IntConsumer action) {
         Activity activity = getParentActivity();
         if (activity == null) return;
         BottomSheet sheet = new BottomSheet(activity, true, getResourceProvider()) {
@@ -2004,15 +2018,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20), dp(12), dp(20), dp(16));
         TextView heading = org.telegram.ui.Components.OriGramSettingsCapsules.heading(
-                activity, getResourceProvider(), getString(R.string.ProfileGifts));
+                activity, getResourceProvider(), title);
         heading.setTextSize(16);
         content.addView(heading, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 4, 0, 12));
         final int[] chosen = {-1};
-        boolean available = !getMessagesController().premiumPurchaseBlocked();
-        boolean market = getMessagesController().config.stargiftsMergedResaleEnabled.get();
-        int[] labels = {R.string.SendAGift, R.string.WalletOnchainGiftTitle};
-        int[] icons = {R.drawable.settings_gift, R.drawable.settings_business};
-        for (int i = 0; i < (market ? 2 : 1); i++) {
+        for (int i = 0; i < labels.length; i++) {
             final int index = i;
             org.telegram.ui.Components.OriGramActionButton button = new org.telegram.ui.Components.OriGramActionButton(
                     activity, getResourceProvider(), org.telegram.ui.Components.OriGramActionButton.Kind.PAGE, getString(labels[i]));
@@ -2021,7 +2031,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             button.setEnabled(available);
             button.setAlpha(available ? 1f : .45f);
             button.setOnClickListener(v -> {
-                if (chosen[0] != -1 || getMessagesController().premiumPurchaseBlocked()) return;
+                if (chosen[0] != -1 || !available) return;
                 chosen[0] = index;
                 sheet.dismiss();
             });
@@ -2032,10 +2042,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             chosen[0] = -1;
             if (which < 0) return;
             AndroidUtilities.runOnUIThread(() -> {
-                if (getParentActivity() == null || getMessagesController().premiumPurchaseBlocked()) return;
-                if (which == 0) GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
-                else if (getMessagesController().config.stargiftsMergedResaleEnabled.get())
-                    presentSettingFragment(ResaleGiftsFragment.createMarket(currentAccount));
+                if (getParentActivity() != null) action.accept(which);
             });
         });
     }
@@ -2700,8 +2707,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(SettingCell.Factory.of(13, 0xFF1BA4ED, 0xFF1488E1, R.drawable.filled_gram_earnings, getString(R.string.GramEarnings), null, StarsIntroActivity.formatStarsAmount(tonBalance, 0.85f, ' ')));
         }
 
-        // Business already belongs to the Premium capsule; gifting and resale
-        // are available in the settings overflow. Do not duplicate these as native rows.
+        // Premium, business and gifts belong to the Premium capsule.
+        // Do not duplicate them as native rows.
         if (items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_SHADOW &&
                 items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_CUSTOM_SHADOW)
             items.add(UItem.asShadow(null));
@@ -3020,8 +3027,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         OriSettingsMosaic(Context context, Theme.ResourcesProvider resourcesProvider, Runnable openLanguage,
                           Runnable openData, Runnable openNotifications, Runnable openFolders,
-                          Runnable openPremium, Runnable openBusiness, Runnable openStars, Runnable openDevices,
-                          Runnable openPrivacy, Runnable openPerformance, Runnable openUpdate, Runnable openGifts, Runnable openHelp,
+                          Runnable openPremium, Runnable openGifts, Runnable openStars, Runnable openDevices,
+                          Runnable openPrivacy, Runnable openPerformance, Runnable openUpdate, Runnable openQr, Runnable openHelp,
                           Runnable openInterface, Runnable openMusic, Runnable openLogic, Runnable openUtilities, Runnable openSounds, Runnable openFreeFeatures, Runnable openFun, Runnable openBlocked,
                           Runnable openEmoji, Runnable openStickers) {
             super(context);
@@ -3086,9 +3093,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             Tile premiumTile = tile("Premium", 14, 0xFFB098E0, false);
             premiumTile.setOnClickListener(v -> openPremium.run());
-            CornerButton business = cornerButton(17, 0xFF85A9D0, ogText("business"), false, true, openBusiness);
+            CornerButton gifts = cornerButton(17, 0xFF85A9D0, getString(R.string.ProfileGifts), false, true, openGifts);
             starsButton = cornerButton(18, 0xFFE0B66A, getString(R.string.BotBalanceStars), true, false, openStars);
-            FrameLayout premiumGroup = withSides(premiumTile, business, starsButton, true);
+            FrameLayout premiumGroup = withSides(premiumTile, gifts, starsButton, true);
             freeFeaturesButton = new TextView(context);
             freeFeaturesButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
             freeFeaturesButton.setIncludeFontPadding(false);
@@ -3110,9 +3117,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             Tile origramTile = tile("OriGram", 13, 0xFF659FCB, false);
             origramTile.setOnClickListener(v -> openUpdate.run());
-            CornerButton gifts = cornerButton(25, 0xFF659FCB, getString(R.string.ProfileGifts), false, true, openGifts);
+            CornerButton qr = cornerButton(25, 0xFF659FCB, getString(R.string.QrCode), false, true, openQr);
             CornerButton help = cornerButton(15, 0xFF8DA8BA, getString(R.string.SettingsHelp), false, true, openHelp);
-            addWeighted(row(64), withSides(origramTile, help, gifts, false), 1f, false);
+            addWeighted(row(64), withSides(origramTile, help, qr, false), 1f, false);
             refreshStorage();
             updateColors();
         }
@@ -4165,14 +4172,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     case 14: resource = R.drawable.settings_premium; break;
                     case 15: resource = R.drawable.settings_ask; break;
                     case 16: resource = R.drawable.settings_folders; break;
-                    case 17: resource = R.drawable.settings_business; break;
+                    case 17: resource = R.drawable.settings_gift; break;
                     case 18: resource = R.drawable.settings_stars; break;
                     case 19: resource = R.drawable.msg_theme; break;
                     case 20: resource = R.drawable.msg_filled_data_music; break;
                     case 21: resource = R.drawable.ori_native_settings_fun; break;
                     case 22: resource = R.drawable.ori_native_settings_playlist; break;
                     case 24: resource = R.drawable.msg_photos; break;
-                    case 25: resource = R.drawable.settings_gift; break;
+                    case 25: resource = R.drawable.outline_header_qr_24; break;
                     case 26: resource = R.drawable.ori_native_settings_record; break;
                     case 27: resource = R.drawable.origram_pack_native_msg_block; break;
                     case 28: resource = R.drawable.msg_log; break;
