@@ -432,7 +432,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             () -> presentSettingFragment(new SessionsActivity(0)),
             () -> presentSettingFragment(new PrivacySettingsActivity()),
             () -> presentSettingFragment(new LiteModeSettingsActivity()),
-            this::openOrigramUpdate, this::openAutoUpdateSettings, this::openMosaicHelp,
+            this::openOrigramUpdate, this::openMosaicGifts, this::openMosaicHelp,
             this::openMosaicInterface, this::openMosaicMusic, this::openMosaicLogic, this::openMosaicUtilities, this::openMosaicSounds, this::openFreeFeatures,
             () -> presentSettingFragment(new OriGramSnowSettingsActivity()),
             () -> presentSettingFragment(new PrivacyUsersActivity()),
@@ -1934,6 +1934,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         install.setTextColor(getThemedColor(Theme.key_featuredStickers_buttonText));
         install.setBackground(OriSettingsMosaic.flatRipple(getThemedColor(Theme.key_featuredStickers_addButton), 0x22000000, 12));
         buttons.addView(install, new LinearLayout.LayoutParams(0, dp(46), 1f));
+        org.telegram.ui.Components.OriGramActionButton automatic = new org.telegram.ui.Components.OriGramActionButton(
+                context, getResourceProvider(), org.telegram.ui.Components.OriGramActionButton.Kind.PAGE,
+                ogText("auto_update_title") + " · " + ogText(OriGramSystemIconInstaller.isAutoUpdateEnabled() ? "auto_update_on" : "auto_update_off"));
+        org.telegram.ui.Components.OriGramInlineLabelIcon.apply(automatic, R.drawable.msg_retry);
+        panel.addView(automatic, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 0));
         android.widget.ScrollView scroll = new org.telegram.ui.Components.OriGramSheetMotion.AnimatedScrollView(context);
         scroll.addView(panel);
         builder.setCustomView(scroll);
@@ -1967,13 +1972,72 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             sheet.dismiss();
             AndroidUtilities.runOnUIThread(() -> OriGramSystemIconInstaller.openAvailableUpdate(this, currentAccount, origramStatusChanged), 300);
         });
+        final boolean[] openAutomatic = {false};
+        automatic.setOnClickListener(v -> {
+            openAutomatic[0] = true;
+            sheet.dismiss();
+        });
         OriGramSystemIconInstaller.addUpdateListener(refresh);
-        if (showDialog(sheet, dialog -> OriGramSystemIconInstaller.removeUpdateListener(refresh)) == null) {
+        if (showDialog(sheet, dialog -> {
+            OriGramSystemIconInstaller.removeUpdateListener(refresh);
+            if (openAutomatic[0]) AndroidUtilities.runOnUIThread(this::openAutoUpdateSettings);
+        }) == null) {
             OriGramSystemIconInstaller.removeUpdateListener(refresh);
             return;
         }
         refresh.run();
         OriGramSystemIconInstaller.refreshUpdateStatus(this, currentAccount, false);
+    }
+
+    private void openMosaicGifts() {
+        Activity activity = getParentActivity();
+        if (activity == null) return;
+        BottomSheet sheet = new BottomSheet(activity, true, getResourceProvider()) {
+            @Override public boolean wantsOriGramInteractiveBackground() { return false; }
+        };
+        sheet.setOriGramDragHandle(true);
+        sheet.setOriGramModalHostRequested(true);
+        sheet.setOriGramPredictiveBackRequested(true);
+        sheet.setApplyTopPadding(false);
+        sheet.setApplyBottomPadding(true);
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(12), dp(20), dp(16));
+        TextView heading = org.telegram.ui.Components.OriGramSettingsCapsules.heading(
+                activity, getResourceProvider(), getString(R.string.ProfileGifts));
+        heading.setTextSize(16);
+        content.addView(heading, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 4, 0, 12));
+        final int[] chosen = {-1};
+        boolean available = !getMessagesController().premiumPurchaseBlocked();
+        boolean market = getMessagesController().config.stargiftsMergedResaleEnabled.get();
+        int[] labels = {R.string.SendAGift, R.string.WalletOnchainGiftTitle};
+        int[] icons = {R.drawable.settings_gift, R.drawable.settings_business};
+        for (int i = 0; i < (market ? 2 : 1); i++) {
+            final int index = i;
+            org.telegram.ui.Components.OriGramActionButton button = new org.telegram.ui.Components.OriGramActionButton(
+                    activity, getResourceProvider(), org.telegram.ui.Components.OriGramActionButton.Kind.PAGE, getString(labels[i]));
+            org.telegram.ui.Components.OriGramInlineLabelIcon.apply(button, icons[i]);
+            content.addView(button, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, i == 0 ? 0 : 6, 0, 0));
+            button.setEnabled(available);
+            button.setAlpha(available ? 1f : .45f);
+            button.setOnClickListener(v -> {
+                if (chosen[0] != -1 || getMessagesController().premiumPurchaseBlocked()) return;
+                chosen[0] = index;
+                sheet.dismiss();
+            });
+        }
+        sheet.setCustomView(content);
+        showDialog(sheet, dialog -> {
+            int which = chosen[0];
+            chosen[0] = -1;
+            if (which < 0) return;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (getParentActivity() == null || getMessagesController().premiumPurchaseBlocked()) return;
+                if (which == 0) GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
+                else if (getMessagesController().config.stargiftsMergedResaleEnabled.get())
+                    presentSettingFragment(ResaleGiftsFragment.createMarket(currentAccount));
+            });
+        });
     }
 
     private void openMosaicHelp() {
@@ -2926,7 +2990,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final ArrayList<CapsuleDivider> dividers = new ArrayList<>();
         private final ArrayList<FrameLayout> snowCapsules = new ArrayList<>();
         private final android.graphics.Rect snowBounds = new android.graphics.Rect();
-        private CornerButton deviceButton, blockedButton, foldersButton, starsButton, languageButton, musicButton, batteryButton, autoUpdateButton;
+        private CornerButton deviceButton, blockedButton, foldersButton, starsButton, languageButton, musicButton, batteryButton;
         private CornerButton notificationsButton, stickersButton, emojiButton, gifButton;
         private TextView premiumInfo, freeFeaturesButton;
         private int batteryPercent = -1;
@@ -2957,7 +3021,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         OriSettingsMosaic(Context context, Theme.ResourcesProvider resourcesProvider, Runnable openLanguage,
                           Runnable openData, Runnable openNotifications, Runnable openFolders,
                           Runnable openPremium, Runnable openBusiness, Runnable openStars, Runnable openDevices,
-                          Runnable openPrivacy, Runnable openPerformance, Runnable openUpdate, Runnable openAutoUpdate, Runnable openHelp,
+                          Runnable openPrivacy, Runnable openPerformance, Runnable openUpdate, Runnable openGifts, Runnable openHelp,
                           Runnable openInterface, Runnable openMusic, Runnable openLogic, Runnable openUtilities, Runnable openSounds, Runnable openFreeFeatures, Runnable openFun, Runnable openBlocked,
                           Runnable openEmoji, Runnable openStickers) {
             super(context);
@@ -3046,10 +3110,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             Tile origramTile = tile("OriGram", 13, 0xFF659FCB, false);
             origramTile.setOnClickListener(v -> openUpdate.run());
-            autoUpdateButton = cornerButton(25, 0xFF659FCB, ogText("auto_update_title"), true, false, openAutoUpdate);
+            CornerButton gifts = cornerButton(25, 0xFF659FCB, getString(R.string.ProfileGifts), false, true, openGifts);
             CornerButton help = cornerButton(15, 0xFF8DA8BA, getString(R.string.SettingsHelp), false, true, openHelp);
-            updateAutoUpdateButton();
-            addWeighted(row(64), withSides(origramTile, help, autoUpdateButton, false), 1f, false);
+            addWeighted(row(64), withSides(origramTile, help, gifts, false), 1f, false);
             refreshStorage();
             updateColors();
         }
@@ -3744,12 +3807,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (premiumInfo.getMaxLines() != lines) premiumInfo.setMaxLines(lines);
         }
 
-        private void updateAutoUpdateButton() {
-            if (autoUpdateButton != null) autoUpdateButton.setValue(ogText(OriGramSystemIconInstaller.isAutoUpdateEnabled() ? "auto_update_on" : "auto_update_off"));
-        }
-
         void updateVersionStatus(int account) {
-            updateAutoUpdateButton();
             if (versionStatus == null) return;
             String value = slogan();
             boolean downloading = OriGramSystemIconInstaller.isDownloading(account);
@@ -4114,7 +4172,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     case 21: resource = R.drawable.ori_native_settings_fun; break;
                     case 22: resource = R.drawable.ori_native_settings_playlist; break;
                     case 24: resource = R.drawable.msg_photos; break;
-                    case 25: resource = R.drawable.msg_retry; break;
+                    case 25: resource = R.drawable.settings_gift; break;
                     case 26: resource = R.drawable.ori_native_settings_record; break;
                     case 27: resource = R.drawable.origram_pack_native_msg_block; break;
                     case 28: resource = R.drawable.msg_log; break;
