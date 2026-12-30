@@ -388,11 +388,26 @@ public final class OriGramPreviewLayout {
         }
 
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
-            int cap = overviewHeightLimit(this);
-            if (MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED)
-                cap = Math.min(cap, MeasureSpec.getSize(heightSpec));
-            super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
-            setMeasuredDimension(getMeasuredWidthAndState(), Math.min(cap, getMeasuredHeight()));
+            final int mode = MeasureSpec.getMode(heightSpec);
+            final int available = mode == MeasureSpec.UNSPECIFIED ? Integer.MAX_VALUE : MeasureSpec.getSize(heightSpec);
+            final int cap = Math.min(overviewHeightLimit(this), available);
+            final int relaxedCap = Math.min(available, Math.max(cap, overviewFitHeightLimit(this)));
+            // A sample slightly taller than the usual cap is better shown in full.
+            // Measure once at the relaxed limit; only genuinely tall content needs
+            // the compact scrolling viewport.
+            super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(relaxedCap, MeasureSpec.AT_MOST));
+            int naturalHeight = getPaddingTop() + getPaddingBottom();
+            if (getChildCount() != 0) {
+                View child = getChildAt(0);
+                naturalHeight += child.getMeasuredHeight();
+                if (child.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                    ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) child.getLayoutParams();
+                    naturalHeight += lp.topMargin + lp.bottomMargin;
+                }
+            }
+            if (naturalHeight > relaxedCap && relaxedCap > cap) {
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
+            }
         }
 
         @Override public void draw(Canvas canvas) {
@@ -543,8 +558,13 @@ public final class OriGramPreviewLayout {
                 boolean newContent = content != lastContent;
                 lastRange = range;
                 lastContent = content;
-                if (newContent) towardBottom = true;
-                pauseAutoScroll();
+                if (newContent || range == 0) towardBottom = true;
+                if (range == 0) {
+                    stopAutoScroll();
+                    if (getScrollY() != 0) scrollTo(0, 0);
+                } else {
+                    pauseAutoScroll();
+                }
             } else if (autoScroll == null && !scheduled) {
                 schedule(TOUCH_PAUSE_MS);
             }
@@ -625,6 +645,7 @@ public final class OriGramPreviewLayout {
     }
 
     public static final int OVERVIEW_MAX_DP = 252;
+    private static final int OVERVIEW_FIT_EXTRA_DP = 64;
     public static final long OVERVIEW_EDGE_PAUSE_MS = 350L, OVERVIEW_TOUCH_PAUSE_MS = 0L;
 
     private static RecyclerView overviewList(View view) {
@@ -675,6 +696,14 @@ public final class OriGramPreviewLayout {
         int heightDp = view.getResources().getConfiguration().screenHeightDp;
         return heightDp > 0 ? Math.min(dp(OVERVIEW_MAX_DP), Math.max(1, dp(heightDp * .43f)))
                 : dp(OVERVIEW_MAX_DP);
+    }
+
+    /** Extra room for nearly fitting samples, bounded by the current window. */
+    private static int overviewFitHeightLimit(View view) {
+        int base = overviewHeightLimit(view);
+        int heightDp = view.getResources().getConfiguration().screenHeightDp;
+        int windowLimit = heightDp > 0 ? dp(heightDp * .55f) : base + dp(OVERVIEW_FIT_EXTRA_DP);
+        return Math.max(base, Math.min(base + dp(OVERVIEW_FIT_EXTRA_DP), windowLimit));
     }
 
     public static final int PREVIEW_SIDE_DP = 12;
