@@ -221,6 +221,34 @@ public final class OriGramQuickSwipe {
         }
     }
 
+    /** Separate, in-memory sample sequence; never reads or mutates RECENT. */
+    public static final class SampleVisits {
+        private final ArrayList<Integer> visits = new ArrayList<>();
+        private ArrayList<Integer> frozen;
+
+        public SampleVisits(List<Integer> newestFirst) {
+            for (Integer id : newestFirst) if (id != null && !visits.contains(id)) visits.add(id);
+        }
+
+        public void visit(int id, boolean independentSelection) {
+            visits.remove(Integer.valueOf(id));
+            visits.add(0, id);
+            if (independentSelection) frozen = null;
+        }
+
+        public int rank(int id) { return visits.indexOf(id); }
+
+        public void resetSequence() { frozen = null; }
+
+        public Integer neighbor(int current, Predicate<Integer> eligible, int direction) {
+            if (frozen == null || !frozen.contains(current)) {
+                visit(current, false);
+                frozen = new ArrayList<>(visits);
+            }
+            return OriGramQuickSwipe.neighbor(frozen, id -> id == current, eligible, direction);
+        }
+    }
+
     public static <T> T neighbor(List<T> ordered, Predicate<T> current, Predicate<T> eligible, int direction) {
         if (ordered == null || direction != NEXT && direction != PREVIOUS) return null;
         int n = ordered.size();

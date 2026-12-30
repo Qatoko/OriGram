@@ -157,6 +157,23 @@ public class OriGramQuickSwipeTest {
         assertEquals(140L, OriGramQuickSwipe.screenSettleDuration(400, 260, 3000));
     }
 
+    @Test public void sampleVisitsFreezeSwipeOrderButUpdatePanelRanks() {
+        OriGramQuickSwipe.SampleVisits visits = new OriGramQuickSwipe.SampleVisits(Arrays.asList(2, 4, 0, 3, 1));
+        assertEquals(Integer.valueOf(4), visits.neighbor(2, i -> true, 1));
+        visits.visit(4, false);
+        assertEquals(0, visits.rank(4));
+        assertEquals(Integer.valueOf(0), visits.neighbor(4, i -> true, 1));
+        assertEquals(Integer.valueOf(2), visits.neighbor(4, i -> true, -1));
+        assertNull(visits.neighbor(4, i -> i == 1, -1));
+        visits.visit(1, true);
+        assertEquals(Integer.valueOf(4), visits.neighbor(1, i -> true, 1));
+        assertNull(visits.neighbor(1, i -> true, -1));
+        visits.visit(4, false);
+        visits.resetSequence();
+        assertNull(visits.neighbor(4, i -> true, -1));
+        assertEquals(Integer.valueOf(1), visits.neighbor(4, i -> true, 1));
+    }
+
     @Test public void recentHistoryIsBoundedAndIsolated() {
         OriGramQuickSwipe.RecentHistory history = new OriGramQuickSwipe.RecentHistory();
         history.visit(0, 100, 0, 10);

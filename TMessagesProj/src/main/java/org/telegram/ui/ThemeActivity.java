@@ -3568,6 +3568,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             private final FrameLayout movingContent;
             private final TextView unreadBadge;
             private final java.util.List<Integer> sampleOrder = java.util.Arrays.asList(0, 1, 2, 3, 4);
+            private final org.telegram.messenger.OriGramQuickSwipe.SampleVisits sampleVisits =
+                    new org.telegram.messenger.OriGramQuickSwipe.SampleVisits(java.util.Arrays.asList(2, 4, 0, 3, 1));
+            private boolean recentOrder = MessageOption.HEADER_SWIPE_RECENT.enabled();
             private final int[] sampleUnread = {4, 0, 0, 0, 7};
             private int sampleIndex = 2, renderedSampleIndex = 2;
             private float downX, downY;
@@ -3612,7 +3615,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         || downEnabled != MessageOption.HEADER_SWIPE_DOWN.enabled()
                         || downSearch != MessageOption.HEADER_SWIPE_DOWN_SEARCH.enabled()
                         || reversed != MessageOption.HEADER_SWIPE_REVERSE.enabled()
-                        || unreadOnly != MessageOption.HEADER_SWIPE_UNREAD.enabled();
+                        || unreadOnly != MessageOption.HEADER_SWIPE_UNREAD.enabled()
+                        || recentOrder != MessageOption.HEADER_SWIPE_RECENT.enabled();
             }
 
             private void refreshDescription() {
@@ -3637,6 +3641,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 if (tracking && gestureOptionsChanged()) {
                     releaseParent();
                     resetMotion();
+                }
+                boolean nextRecent = MessageOption.HEADER_SWIPE_RECENT.enabled();
+                if (nextRecent != recentOrder || !MessageOption.HEADER_SWIPE_HORIZONTAL.enabled()) {
+                    sampleVisits.resetSequence();
+                    recentOrder = nextRecent;
                 }
                 refreshDescription();
             }
@@ -3673,6 +3682,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 final float offset = movingContent.getTranslationX();
                 final boolean changed = target != sampleIndex;
                 sampleIndex = target;
+                if (changed) sampleVisits.visit(target, !recentOrder);
                 if (!changed && offset == 0f) return;
                 if (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()
                         || !MessagesController.getGlobalMainSettings().getBoolean("view_animations", true)) {
@@ -3728,7 +3738,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 for (int i = 0; i < sampleUnread.length; i++) {
                     entries.add(new org.telegram.ui.Components.OriGramQuickChatPanel.Entry(i, null, null,
                             searchOnly ? messages[i] : sampleTitle(i), searchOnly ? 0 : sampleUnread[i],
-                            false, i == sampleIndex ? 0 : i + 1));
+                            false, sampleVisits.rank(i)));
                 }
                 final BottomSheet[] sheet = new BottomSheet[1];
                 org.telegram.ui.Components.OriGramQuickChatPanel panel = new org.telegram.ui.Components.OriGramQuickChatPanel(
@@ -3736,6 +3746,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     if (!searchOnly && !closing && isAttachedToWindow() && isShown()
                             && id >= 0 && id < sampleUnread.length) {
                         sampleIndex = (int) (long) id;
+                        sampleVisits.visit(sampleIndex, true);
                         applySample();
                     }
                     if (sheet[0] != null) sheet[0].dismiss();
@@ -3760,6 +3771,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     if (downX < dp(48) || downX > getWidth() - dp(16)) return false;
                     reversed = MessageOption.HEADER_SWIPE_REVERSE.enabled();
                     unreadOnly = MessageOption.HEADER_SWIPE_UNREAD.enabled();
+                    boolean nextRecent = MessageOption.HEADER_SWIPE_RECENT.enabled();
+                    if (nextRecent != recentOrder) sampleVisits.resetSequence();
+                    recentOrder = nextRecent;
                     tracking = true;
                     claimed = false;
                     // Reserve the downward gesture until direction is known; rejected
@@ -3806,10 +3820,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             : org.telegram.messenger.OriGramQuickSwipe.PREVIOUS;
                     int target = sampleIndex;
                     if (claimed && org.telegram.messenger.OriGramQuickSwipe.shouldCommit(physical, dx, dy, Math.max(dp(48), slop))) {
-                        Integer next = org.telegram.messenger.OriGramQuickSwipe.neighbor(sampleOrder,
-                                index -> index == sampleIndex,
-                                index -> org.telegram.messenger.OriGramQuickSwipe.matchesUnread(unreadOnly, sampleUnread[index], 0, false),
-                                org.telegram.messenger.OriGramQuickSwipe.neighborDirection(physical, reversed));
+                        int direction = org.telegram.messenger.OriGramQuickSwipe.neighborDirection(physical, reversed);
+                        java.util.function.Predicate<Integer> eligible = index ->
+                                org.telegram.messenger.OriGramQuickSwipe.matchesUnread(unreadOnly, sampleUnread[index], 0, false);
+                        Integer next = recentOrder ? sampleVisits.neighbor(sampleIndex, eligible, direction)
+                                : org.telegram.messenger.OriGramQuickSwipe.neighbor(sampleOrder,
+                                        index -> index == sampleIndex, eligible, direction);
                         if (next != null) target = next;
                     }
                     releaseParent();
