@@ -223,10 +223,11 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         percentages(R.string.OriGramCameraSensitivity,SharedSettings.roundVideoZoomSensitivity,50,75,100,125,150,200);
         header(R.string.OriGramCameraRecording);
         value(R.string.RoundVideoOutputResolution, () -> SharedSettings.roundVideoOutputResolution.get().getSize()+"p",
-                new String[]{"480p","360p"}, i -> SharedSettings.roundVideoOutputResolution.set(i == 0 ? RoundVideoSession.OutputResolution.P480 : RoundVideoSession.OutputResolution.P360));
+                new String[]{"360p","480p"}, i -> SharedSettings.roundVideoOutputResolution.set(i == 0 ? RoundVideoSession.OutputResolution.P360 : RoundVideoSession.OutputResolution.P480));
         String[] resolutions = strings(R.string.RoundVideoCameraResolutionHigh,R.string.RoundVideoCameraResolutionMedium,R.string.RoundVideoCameraResolutionLow);
         value(R.string.RoundVideoCameraResolution, () -> resolutions[SharedSettings.roundVideoCameraResolution.get().ordinal()],
-                resolutions, i -> SharedSettings.roundVideoCameraResolution.set(RoundVideoSession.CameraResolution.values()[i]));
+                new String[]{resolutions[2], resolutions[1], resolutions[0]},
+                i -> SharedSettings.roundVideoCameraResolution.set(RoundVideoSession.CameraResolution.values()[2 - i]));
         value(R.string.RoundVideoFrameRate, () -> SharedSettings.roundVideoFrameRate.get().getValue()+" FPS",
                 new String[]{"30 FPS","60 FPS"}, i -> SharedSettings.roundVideoFrameRate.set(i == 0 ? RoundVideoSession.FrameRate.FPS_30 : RoundVideoSession.FrameRate.FPS_60));
         String[] bitrates = new String[BITRATES.length];
