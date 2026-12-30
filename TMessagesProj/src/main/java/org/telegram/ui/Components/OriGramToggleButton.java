@@ -19,6 +19,9 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
     private boolean dependentStyle;
     private boolean morphLabelHidden;
     private android.animation.ValueAnimator colorAnimator;
+    private int animatedTargetText;
+    private int surfaceColor, selectorColor;
+    private boolean surfaceInitialized;
 
     public OriGramToggleButton(Context context, Theme.ResourcesProvider provider, CharSequence title) {
         super(context);
@@ -58,6 +61,7 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
             return;
         }
         final int targetText = textColor(checked);
+        animatedTargetText = targetText;
 
         setSelected(checked);
         colorAnimator = OriGramPreviewTransition.stateAnimator(0f, 1f);
@@ -72,8 +76,8 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
             @Override public void onAnimationEnd(android.animation.Animator animation) {
                 if (colorAnimator != animation) return;
                 colorAnimator = null;
-
-                updateColors();
+                setTextColor(targetText);
+                invalidate();
             }
         });
         colorAnimator.start();
@@ -96,6 +100,7 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
     }
 
     @Override protected void onDetachedFromWindow() {
+        cancelColorAnimation();
         updateColors();
         super.onDetachedFromWindow();
     }
@@ -140,12 +145,21 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
     }
 
     @Override public void updateColors() {
-        cancelColorAnimation();
-
         int normal = OriGramSettingsCapsules.controlSurfaceColor(provider);
         int pressed = Theme.getColor(Theme.key_listSelector, provider);
-        setTextColor(textColor(checked));
-        setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), normal, pressed, 0xFF000000));
+        int target = textColor(checked);
+        // Retain the stateful selector during ordinary rebinding and color morphs.
+        // Replacing it during a second press restarts or cuts off its feedback.
+        if (!surfaceInitialized || getBackground() == null || surfaceColor != normal || selectorColor != pressed) {
+            surfaceInitialized = true;
+            surfaceColor = normal;
+            selectorColor = pressed;
+            setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), normal, pressed, 0xFF000000));
+        }
+        if (colorAnimator == null || animatedTargetText != target || !isEnabled() || !OriGramPressMotion.canAnimate(this)) {
+            cancelColorAnimation();
+            setTextColor(target);
+        }
         setSelected(checked);
         invalidate();
     }
