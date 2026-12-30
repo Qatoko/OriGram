@@ -146,6 +146,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
     private static final int VIEW_TYPE_SECTION_LOADING = 12;
     private static final int VIEW_TYPE_CLEAR_CACHE_BUTTON = 13;
     public static final int VIEW_TYPE_MAX_CACHE_SIZE = 14;
+    private static final int VIEW_TYPE_GALLERY_CACHE = 15;
 
     public static final int KEEP_MEDIA_TYPE_USER = 0;
     public static final int KEEP_MEDIA_TYPE_GROUP = 1;
@@ -764,6 +765,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
             sectionsEndRow = -1;
         }
 
+        itemInners.add(new ItemInner(VIEW_TYPE_GALLERY_CACHE));
         itemInners.add(new ItemInner(VIEW_TYPE_KEEP_MEDIA_CELL, KEEP_MEDIA_TYPE_USER));
         itemInners.add(ItemInner.asInfo(LocaleController.getString(R.string.KeepMediaInfoPart)));
 
@@ -2424,22 +2426,340 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                 String value = CacheByChatsController.getKeepMediaString(controller.getKeepMedia(types[i]));
                 int count = controller.getKeepMediaExceptions(types[i]).size();
                 if (count > 0) value += " · " + LocaleController.formatPluralString("ExceptionShort", count, count);
-                android.text.SpannableStringBuilder label = new android.text.SpannableStringBuilder(title);
-                label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, title.length(),
-                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                label.append('\n');
-                int start = label.length();
-                label.append(value);
-                label.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, label.length(),
-                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                label.setSpan(new android.text.style.ForegroundColorSpan(OriGramSettingsCapsules.secondaryTextColor(getResourceProvider())),
-                        start, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                buttons[i].setText(label);
+                buttons[i].setText(OriGramSettingsCapsules.labelWithHint(title, value,
+                        getResourceProvider(), true));
                 // Reapply the inline icon after changing the centered label.
                 OriGramInlineLabelIcon.apply(buttons[i], icons[i]);
                 buttons[i].setContentDescription(title + ", " + value);
             }
         }
+    }
+
+    private static String galleryText(String key) {
+        return org.telegram.messenger.OriGramSettingsStrings.ogText(key);
+    }
+
+    private static String galleryLimitLabel(int limit) {
+        if (limit < 0) return galleryText("gallery_cache_off");
+        if (limit == 0) return galleryText("gallery_cache_unlimited");
+        // These are discrete binary storage budgets, not measured decimal file sizes.
+        boolean gigabytes = limit >= 1024 && limit % 1024 == 0;
+        return org.telegram.messenger.OriGramSettingsStrings.ogText(
+            gigabytes ? "gallery_cache_limit_gb" : "gallery_cache_limit_mb",
+            java.text.NumberFormat.getIntegerInstance().format(gigabytes ? limit / 1024 : limit));
+    }
+
+    private static final int[] GALLERY_CACHE_LIMITS = {-1, 512, 1024, 2048, 4096, 8192, 16384, 0};
+
+    private interface GalleryLimitConfirmation {
+        void request(int oldLimit, int newLimit, Runnable apply, Runnable cancel);
+    }
+
+    /** Independent gallery-thumbnail section, separate from Telegram media retention. */
+    private final class GalleryCacheControls extends LinearLayout {
+        private final TextView cacheStatus;
+        private String clearSummary;
+        private final org.telegram.ui.Components.OriGramCapsuleSlider slider;
+        private final OriGramActionButton clear;
+        private int[] limits = GALLERY_CACHE_LIMITS;
+        private int index;
+        private boolean confirmationPending;
+        private final GalleryLimitConfirmation requestLimitConfirmation;
+        private final Runnable refresh = new Runnable() {
+            @Override public void run() {
+                if (!isAttachedToWindow() || getWindowVisibility() != View.VISIBLE) return;
+                refreshStats();
+                postDelayed(this, 750);
+            }
+        };
+
+        GalleryCacheControls(Context context, Runnable requestClear, GalleryLimitConfirmation requestLimitConfirmation) {
+            super(context);
+            this.requestLimitConfirmation = requestLimitConfirmation;
+            setOrientation(VERTICAL);
+            setPadding(dp(OriGramSettingsCapsules.SECTION_SIDE_DP), 0,
+                    dp(OriGramSettingsCapsules.SECTION_SIDE_DP), 0);
+            setTag(RecyclerListView.TAG_NOT_SECTION);
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            slider = new OriGramCapsuleSlider(context, getResourceProvider(),
+                LocaleController.getString(R.string.MaxCacheSize), i -> galleryLimitLabel(limits[i]), i -> {
+                    index = i;
+                    commit();
+                }, false, false);
+            slider.setLabelIcon(R.drawable.msg_filled_storageusage);
+            addView(slider, new LinearLayout.LayoutParams(-1, -2));
+            cacheStatus = value(context);
+            cacheStatus.setSingleLine(false);
+            cacheStatus.setEllipsize(null);
+            cacheStatus.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(6), AndroidUtilities.dp(4), AndroidUtilities.dp(3));
+            addView(cacheStatus, new LinearLayout.LayoutParams(-1, -2));
+            clear = new OriGramActionButton(context, getResourceProvider(),
+                    OriGramActionButton.Kind.ACTION, "");
+            clear.setMaxLines(3);
+            clear.setOnClickListener(v -> requestClear.run());
+            addView(clear, new LinearLayout.LayoutParams(-1, -2));
+            OriGramSettingsCapsules.wrap(this, getResourceProvider(),
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(),
+                            galleryText("gallery_cache_title")), slider, cacheStatus, clear);
+            reload();
+        }
+
+        private int secondaryText() {
+            return OriGramSettingsCapsules.secondaryTextColor(getResourceProvider());
+        }
+
+        void refreshColors() {
+            slider.updateColors();
+            clear.updateColors();
+            cacheStatus.setTextColor(secondaryText());
+            clearSummary = null;
+            refreshStats();
+        }
+
+        private TextView value(Context context) {
+            TextView v = new TextView(context);
+            v.setGravity(Gravity.CENTER);
+            v.setTextSize(13);
+            v.setTextColor(secondaryText());
+            v.setSingleLine(true);
+            v.setEllipsize(TextUtils.TruncateAt.END);
+            return v;
+        }
+
+        private void commit() {
+            if (confirmationPending) return;
+            final int value = limits[index];
+            final int old = org.telegram.utils.gallery.GalleryThumbnailCache.limitMb();
+            if (old == value) return;
+            final long size = org.telegram.utils.gallery.GalleryThumbnailCache.sizeBytes();
+            final boolean reducing = value < 0 || value > 0 && (old == 0 || old > value);
+            final long cap = value < 0 ? 0L : value * 1024L * 1024L;
+            final boolean mayRemove = reducing && (size > cap || size < 0
+                && org.telegram.utils.gallery.GalleryThumbnailCache.existsOnDisk());
+            if (!mayRemove) {
+                org.telegram.utils.gallery.GalleryThumbnailCache.setLimitMb(value);
+                org.telegram.utils.gallery.GalleryThumbnailCache.prepareFromSettings();
+                reload();
+                return;
+            }
+            confirmationPending = true;
+            slider.setEnabled(false);
+            requestLimitConfirmation.request(old, value, () -> {
+                if (!confirmationPending) return;
+                org.telegram.utils.gallery.GalleryThumbnailCache.setLimitMb(value);
+                org.telegram.utils.gallery.GalleryThumbnailCache.prepareFromSettings();
+                confirmationPending = false;
+                reload();
+            }, () -> {
+                if (!confirmationPending) return;
+                confirmationPending = false;
+                reload();
+            });
+        }
+
+        void reload() {
+            if (!slider.isDragging() && !confirmationPending) {
+                int current = org.telegram.utils.gallery.GalleryThumbnailCache.limitMb();
+                // Preserve an existing retired limit until the user chooses
+                // another value. Do not silently increase their disk budget.
+                limits = current == 128 || current == 256
+                    ? new int[]{-1, current, 512, 1024, 2048, 4096, 8192, 16384, 0}
+                    : GALLERY_CACHE_LIMITS;
+                index = limits.length - 1;
+                for (int i = 0; i < limits.length; i++) {
+                    if (limits[i] == current) { index = i; break; }
+                }
+                slider.setState(0, limits.length - 1, index);
+                slider.setEnabled(true);
+                slider.updateColors();
+                clear.updateColors();
+                cacheStatus.setTextColor(secondaryText());
+            }
+            refreshStats();
+            if (isAttachedToWindow() && getWindowVisibility() == View.VISIBLE) {
+                removeCallbacks(refresh);
+                postDelayed(refresh, 750);
+            }
+        }
+
+        private void refreshStats() {
+            long bytes = org.telegram.utils.gallery.GalleryThumbnailCache.sizeBytes();
+            int count = org.telegram.utils.gallery.GalleryThumbnailCache.thumbnailCount();
+            String size = bytes < 0 ? (org.telegram.utils.gallery.GalleryThumbnailCache.existsOnDisk() ? "—" : "0") :
+                org.telegram.messenger.OriGramSettingsStrings.formatFileSize(bytes);
+            String n = count < 0 ? (org.telegram.utils.gallery.GalleryThumbnailCache.existsOnDisk() ? "—" : "0") :
+                java.text.NumberFormat.getIntegerInstance().format(count);
+            String text = org.telegram.messenger.OriGramSettingsStrings.ogText("gallery_cache_stats", size, n);
+            if (!TextUtils.equals(clearSummary, text)) {
+                clearSummary = text;
+                clear.setText(OriGramSettingsCapsules.labelWithHint(
+                        galleryText("gallery_cache_clear"), text, getResourceProvider(), true));
+                OriGramInlineLabelIcon.apply(clear, R.drawable.msg_delete);
+            }
+            String key = org.telegram.utils.gallery.GalleryThumbnailCache.statusKey();
+            String status = "gallery_cache_status_filling".equals(key)
+                ? org.telegram.messenger.OriGramSettingsStrings.ogText(key,
+                    org.telegram.utils.gallery.GalleryThumbnailCache.progressPercent() + "%")
+                : "gallery_cache_status_preparing".equals(key)
+                    ? org.telegram.messenger.OriGramSettingsStrings.ogText("gallery_cache_status_preparing_progress",
+                        org.telegram.utils.gallery.GalleryThumbnailCache.preparationPercent() + "%")
+                    : galleryText(key);
+            if (!TextUtils.equals(cacheStatus.getText(), status)) cacheStatus.setText(status);
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            org.telegram.utils.gallery.GalleryThumbnailCache.prepareFromSettings();
+            reload();
+            removeCallbacks(refresh);
+            post(refresh);
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (refresh == null || cacheStatus == null || clear == null) return;
+            removeCallbacks(refresh);
+            if (visibility == View.VISIBLE && isAttachedToWindow()) {
+                refreshStats();
+                postDelayed(refresh, 750);
+            }
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            removeCallbacks(refresh);
+            super.onDetachedFromWindow();
+        }
+    }
+
+    private void confirmGalleryCacheLimit(int oldLimit, int newLimit, Runnable apply, Runnable cancel) {
+        if (getParentActivity() == null || getParentActivity().isFinishing()) {
+            cancel.run();
+            return;
+        }
+        Context context = getParentActivity();
+        org.telegram.ui.ActionBar.BottomSheet.Builder builder =
+            new org.telegram.ui.ActionBar.BottomSheet.Builder(context, false, getResourceProvider());
+        LinearLayout panel = new LinearLayout(context);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(16), AndroidUtilities.dp(20), AndroidUtilities.dp(16));
+
+        TextView title = new TextView(context);
+        title.setGravity(Gravity.CENTER);
+        title.setTextSize(20);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider()));
+        title.setText(galleryText("gallery_cache_limit_confirm_title"));
+        panel.addView(title, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
+
+        TextView description = new TextView(context);
+        description.setTextSize(15);
+        description.setGravity(Gravity.CENTER);
+        description.setTextColor(Theme.getColor(Theme.key_dialogTextGray2, getResourceProvider()));
+        description.setText(galleryText(newLimit < 0 ? "gallery_cache_disable_confirm_info" : "gallery_cache_limit_confirm_info"));
+        panel.addView(description, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
+
+        TextView change = new TextView(context);
+        change.setGravity(Gravity.CENTER);
+        change.setTextSize(15);
+        change.setTypeface(AndroidUtilities.bold());
+        change.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider()));
+        change.setText(galleryLimitLabel(oldLimit) + " → " + galleryLimitLabel(newLimit));
+        panel.addView(change, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
+
+        TextView confirm = new TextView(context);
+        confirm.setText(galleryText("gallery_cache_limit_apply"));
+        confirm.setTextSize(15);
+        confirm.setTypeface(AndroidUtilities.bold());
+        confirm.setGravity(Gravity.CENTER);
+        confirm.setMinHeight(AndroidUtilities.dp(48));
+        int red = Theme.getColor(Theme.key_text_RedRegular, getResourceProvider());
+        confirm.setTextColor(red);
+        int background = Theme.getColor(Theme.key_dialogBackground, getResourceProvider());
+        confirm.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16),
+            androidx.core.graphics.ColorUtils.blendARGB(background, red, .13f),
+            androidx.core.graphics.ColorUtils.blendARGB(background, red, .25f)));
+        panel.addView(confirm, LayoutHelper.createLinear(-1, -2));
+
+        builder.setCustomView(panel);
+        builder.setApplyTopPadding(false);
+        builder.setApplyBottomPadding(true);
+        org.telegram.ui.ActionBar.BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        final boolean[] accepted = {false};
+        confirm.setOnClickListener(v -> {
+            if (accepted[0]) return;
+            accepted[0] = true;
+            confirm.setEnabled(false);
+            apply.run();
+            sheet.dismiss();
+        });
+        if (showDialog(sheet, dialog -> {
+            if (!accepted[0]) cancel.run();
+        }) == null) cancel.run();
+    }
+
+    private void confirmClearGalleryCache() {
+        if (getParentActivity() == null || getParentActivity().isFinishing()) return;
+        Context context = getParentActivity();
+        org.telegram.ui.ActionBar.BottomSheet.Builder builder =
+            new org.telegram.ui.ActionBar.BottomSheet.Builder(context, false, getResourceProvider());
+        LinearLayout panel = new LinearLayout(context);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(16), AndroidUtilities.dp(20), AndroidUtilities.dp(16));
+
+        TextView title = new TextView(context);
+        title.setGravity(Gravity.CENTER);
+        title.setTextSize(20);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider()));
+        title.setText(galleryText("gallery_cache_confirm_title"));
+        panel.addView(title, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
+
+        TextView description = new TextView(context);
+        description.setTextSize(15);
+        description.setGravity(Gravity.CENTER);
+        description.setTextColor(Theme.getColor(Theme.key_dialogTextGray2, getResourceProvider()));
+        description.setText(galleryText("gallery_cache_confirm_info"));
+        panel.addView(description, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
+
+        long bytes = org.telegram.utils.gallery.GalleryThumbnailCache.sizeBytes();
+        int count = org.telegram.utils.gallery.GalleryThumbnailCache.thumbnailCount();
+        if (bytes >= 0 && count >= 0) {
+            TextView stats = new TextView(context);
+            stats.setGravity(Gravity.CENTER);
+            stats.setTextSize(14);
+            stats.setTextColor(Theme.getColor(Theme.key_dialogTextGray2, getResourceProvider()));
+            stats.setText(org.telegram.messenger.OriGramSettingsStrings.ogText("gallery_cache_stats",
+                org.telegram.messenger.OriGramSettingsStrings.formatFileSize(bytes),
+                java.text.NumberFormat.getIntegerInstance().format(count)));
+            panel.addView(stats, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
+        }
+
+        TextView confirm = new TextView(context);
+        confirm.setText(galleryText("gallery_cache_clear"));
+        confirm.setTextSize(15);
+        confirm.setTypeface(AndroidUtilities.bold());
+        confirm.setGravity(Gravity.CENTER);
+        confirm.setMinHeight(AndroidUtilities.dp(48));
+        int red = Theme.getColor(Theme.key_text_RedRegular, getResourceProvider());
+        confirm.setTextColor(red);
+        int background = Theme.getColor(Theme.key_dialogBackground, getResourceProvider());
+        confirm.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16),
+            androidx.core.graphics.ColorUtils.blendARGB(background, red, .13f),
+            androidx.core.graphics.ColorUtils.blendARGB(background, red, .25f)));
+        panel.addView(confirm, LayoutHelper.createLinear(-1, -2));
+
+        builder.setCustomView(panel);
+        builder.setApplyTopPadding(false);
+        builder.setApplyBottomPadding(true);
+        org.telegram.ui.ActionBar.BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        confirm.setOnClickListener(v -> {
+            confirm.setEnabled(false);
+            org.telegram.utils.gallery.GalleryThumbnailCache.clear();
+            sheet.dismiss();
+        });
+        showDialog(sheet);
     }
 
     private final class CacheLimitSettings extends LinearLayout {
@@ -2460,6 +2780,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                         if (i >= 0 && i < options.size())
                             SharedConfig.getPreferences().edit().putInt("cache_limit", options.get(i)).apply();
                     }, false, false);
+            slider.setLabelIcon(R.drawable.msg_filled_storageusage);
             addView(slider, new LinearLayout.LayoutParams(-1, -2));
             OriGramSettingsCapsules.wrap(this, getResourceProvider(), null, slider);
             refresh();
@@ -2632,6 +2953,10 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                 case VIEW_TYPE_MAX_CACHE_SIZE:
                     view = new CacheLimitSettings(mContext);
                     break;
+                case VIEW_TYPE_GALLERY_CACHE:
+                    view = new GalleryCacheControls(mContext, CacheControlActivity.this::confirmClearGalleryCache,
+                            CacheControlActivity.this::confirmGalleryCacheLimit);
+                    break;
             }
             return new RecyclerListView.Holder(view);
         }
@@ -2679,6 +3004,9 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                     break;
                 case VIEW_TYPE_MAX_CACHE_SIZE:
                     ((CacheLimitSettings) holder.itemView).refresh();
+                    break;
+                case VIEW_TYPE_GALLERY_CACHE:
+                    ((GalleryCacheControls) holder.itemView).reload();
                     break;
                 case VIEW_TYPE_TEXT_SETTINGS:
                     TextSettingsCell textCell = (TextSettingsCell) holder.itemView;
@@ -3152,7 +3480,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                 if (viewType == VIEW_TYPE_CHAT && entities != null && itemInner.entities != null) {
                     return entities.dialogId == itemInner.entities.dialogId;
                 }
-                if (viewType == VIEW_TYPE_CACHE_VIEW_PAGER || viewType == VIEW_TYPE_CHOOSER || viewType == VIEW_TYPE_STORAGE || viewType == VIEW_TYPE_TEXT_SETTINGS || viewType == VIEW_TYPE_CLEAR_CACHE_BUTTON || viewType == VIEW_TYPE_MAX_CACHE_SIZE) {
+                if (viewType == VIEW_TYPE_CACHE_VIEW_PAGER || viewType == VIEW_TYPE_CHOOSER || viewType == VIEW_TYPE_STORAGE || viewType == VIEW_TYPE_TEXT_SETTINGS || viewType == VIEW_TYPE_CLEAR_CACHE_BUTTON || viewType == VIEW_TYPE_MAX_CACHE_SIZE || viewType == VIEW_TYPE_GALLERY_CACHE) {
                     return true;
                 }
                 if (viewType == VIEW_TYPE_HEADER) {
@@ -3305,6 +3633,8 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                     for (OriGramActionButton button : row.buttons) button.updateColors();
                 } else if (child instanceof CacheLimitSettings) {
                     ((CacheLimitSettings) child).slider.updateColors();
+                } else if (child instanceof GalleryCacheControls) {
+                    ((GalleryCacheControls) child).refreshColors();
                 }
             }
         }
