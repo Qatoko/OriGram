@@ -2394,11 +2394,17 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     /** The row of islands sits on the stop's (lock's) centre line, from the composer's left edge. */
     private void placeRow() {
         if (!settingsPreview && !delegate.getRecordControlsAnchor(anchorLoc)) {
-            buttonsLayout.setTranslationX(dp(16) - dp(3));
+            shapeIsland.setOpen(false);
+            buttonsLayout.animate().cancel();
+            rowBaseX = dp(16) - dp(3);
+            buttonsLayout.setTranslationX(rowBaseX);
             buttonsLayout.setTranslationY(getMeasuredHeight() - getPaddingBottom() - dp(ISLAND + 3 + 40));
             shapeIsland.setVisibility(GONE);
             return;
         }
+        // Restore the shape picker when the composer anchor returns.
+        shapeIsland.setVisibility(plainRound ? GONE : VISIBLE);
+        final boolean shapeVisible = shapeIsland.getVisibility() != GONE;
         final int lockCx = anchorLoc[0], lockCy = anchorLoc[1];
         getLocationInWindow(anchorLoc);
         final int y = settingsPreview ? getMeasuredHeight() - dp(ISLAND + 6 + 8)
@@ -2412,9 +2418,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
             if (buttonsLayout.getChildAt(i).getVisibility() != GONE) n++;
         }
-        // The layout is anchored at the top left. Move the controls inside the space before
-        // the lock and reserve a slot for the shape picker, even when zoom reset appears.
-        final int slots = settingsPreview ? Math.max(1, n + (shapeIsland.getVisibility() == GONE ? 0 : 1)) : n + 1;
+        // The real recorder and settings preview reserve space only for visible controls.
+        final int slots = Math.max(1, n + (shapeVisible ? 1 : 0));
         final int free = lockLeft - rowLeft - slots * dp(ISLAND);
         final int maxGap = Math.max(0, free / slots);
         int gap = maxGap;
@@ -2429,7 +2434,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 break;
         }
         rowBaseX = rowLeft - dp(3);
-        buttonsLayout.setTranslationX(rowBaseX + (shapeIsland.isOpen() ? -dp(VideoMessageShapeIsland.OPEN_DP - VideoMessageShapeIsland.CLOSED_DP) : 0));
+        buttonsLayout.setTranslationX(rowBaseX + (shapeVisible && shapeIsland.isOpen() ? -dp(VideoMessageShapeIsland.OPEN_DP - VideoMessageShapeIsland.CLOSED_DP) : 0));
         // the shapes island's closed circle right before the stop, the view reaching left for the open one
         shapeIsland.setTranslationX(rowLeft + n * (dp(ISLAND) + gap) + dp(ISLAND + 3) - shapeIsland.getLayoutParams().width);
         shapeIsland.setTranslationY(buttonsLayout.getTranslationY());
