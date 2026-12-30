@@ -448,7 +448,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             bounds.set(0, 0, getWidth(), getHeight());
             float radius = dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP);
             int surface = surface();
-            paint.setColor(ColorUtils.blendARGB(surface, color(Theme.key_windowBackgroundWhiteBlackText), .055f));
+            paint.setColor(OriGramSettingsCapsules.sectionSurfaceColor(provider));
             canvas.drawRoundRect(bounds, radius, radius, paint);
             clip.rewind();
             clip.addRoundRect(bounds, radius, radius, Path.Direction.CW);

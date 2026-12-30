@@ -559,18 +559,14 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             header.addView(resetButton, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.LEFT | Gravity.CENTER_VERTICAL));
             addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
             OriGramPreviewEditor.TabStrip strip = new OriGramPreviewEditor.TabStrip(context,
-                    () -> getThemedColor(Theme.key_windowBackgroundGray));
+                    () -> org.telegram.ui.Components.OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()));
             strip.setTabGestures(this::switchEffect);
             tabStrip = strip;
             strip.setOrientation(HORIZONTAL);
             strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             stripSurface.setCornerRadius(dp(OriGramPreviewEditor.TAB_RADIUS));
             // Same theme-aware contrast fallback as the Chats editor.
-            int tabSurface = getThemedColor(Theme.key_windowBackgroundWhite);
-            if (tabSurface == getThemedColor(Theme.key_dialogBackground)) {
-                tabSurface = getThemedColor(Theme.key_windowBackgroundGray);
-            }
-            stripSurface.setColor(tabSurface);
+            stripSurface.setColor(tabSurfaceColor());
             strip.setBackground(stripSurface);
             strip.setClipToOutline(true);
             strip.setPadding(dp(3), dp(3), dp(3), dp(3));
@@ -696,9 +692,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
 
         private int tabSurfaceColor() {
-            int surface = getThemedColor(Theme.key_windowBackgroundWhite);
-            return surface == getThemedColor(Theme.key_dialogBackground)
-                    ? getThemedColor(Theme.key_windowBackgroundGray) : surface;
+            return org.telegram.ui.Components.OriGramSettingsCapsules.sectionSurfaceColor(getResourceProvider());
         }
 
         @Override public void updateColors() {

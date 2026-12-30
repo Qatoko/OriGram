@@ -37,28 +37,18 @@ public final class OriGramSettingsCapsules {
     public static final int LABEL_ICON_DP = 18;
     public static final int LABEL_ICON_GAP_DP = 5;
 
-    private static int originalControlSurface(Theme.ResourcesProvider provider) {
+    public static int sectionSurfaceColor(Theme.ResourcesProvider provider) {
         int base = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
         return base == Theme.getColor(Theme.key_dialogBackground, provider)
                 ? Theme.getColor(Theme.key_windowBackgroundGray, provider) : base;
     }
 
-    /** One neutral control tone, derived from the existing page and capsule palette.
-     * Keep the page, section and inner controls distinct without chasing a
-     * contrast ratio or mixing in black/white as additional theme colors. */
+    /** Reuse the selected-tab tone for every neutral inner control.
+     * The only other neutral capsule tone is sectionSurfaceColor. */
     public static int controlSurfaceColor(Theme.ResourcesProvider provider) {
-        return ColorUtils.blendARGB(listBackgroundColor(provider), listSectionColor(provider), .25f);
-    }
-
-    private static int listBackgroundColor(Theme.ResourcesProvider provider) {
-        int background = Theme.getColor(Theme.key_windowBackgroundGray, provider);
-        int card = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
-        return card == Theme.getColor(Theme.key_dialogBackground, provider)
-                ? Theme.getColor(Theme.key_dialogBackground, provider) : background;
-    }
-
-    private static int listSectionColor(Theme.ResourcesProvider provider) {
-        return ColorUtils.blendARGB(listBackgroundColor(provider), originalControlSurface(provider), .55f);
+        int base = Theme.getColor(Theme.key_windowBackgroundGray, provider);
+        return base == sectionSurfaceColor(provider)
+                ? Theme.getColor(Theme.key_dialogBackground, provider) : base;
     }
 
     /** Secondary labels follow the actual surface, including muted accent fills. */
@@ -82,12 +72,6 @@ public final class OriGramSettingsCapsules {
                 controlSurfaceColor(provider));
     }
 
-    private static int panelColor(Theme.ResourcesProvider provider) {
-        int base = Theme.getColor(Theme.key_dialogBackground, provider);
-        int surface = originalControlSurface(provider);
-        return ColorUtils.blendARGB(base, surface, .48f);
-    }
-
     /** Settings-panel section, not another scroll container. Retains the original controls and listeners. */
     public static final class Group extends LinearLayout implements Theme.Colorable {
         private final Theme.ResourcesProvider provider;
@@ -103,10 +87,10 @@ public final class OriGramSettingsCapsules {
             updateColors();
         }
 
-        int morphSurfaceColor() { return panelColor(provider); }
+        int morphSurfaceColor() { return sectionSurfaceColor(provider); }
 
         @Override public void updateColors() {
-            surface.setColor(panelColor(provider));
+            surface.setColor(sectionSurfaceColor(provider));
             invalidate();
         }
 
@@ -469,7 +453,7 @@ public final class OriGramSettingsCapsules {
                 // An offscreen continuation must not acquire artificial rounded corners.
                 rect.set(horizontalInset, first ? top : Math.min(top, -radius),
                         parent.getWidth() - horizontalInset, last ? bottom + AndroidUtilities.dp(4) : Math.max(bottom, parent.getHeight() + radius));
-                paint.setColor(listSectionColor(provider));
+                paint.setColor(sectionSurfaceColor(provider));
                 radii[0] = radii[1] = radii[2] = radii[3] = first ? radius : 0f;
                 radii[4] = radii[5] = radii[6] = radii[7] = last ? radius : 0f;
                 path.rewind();
@@ -490,7 +474,7 @@ public final class OriGramSettingsCapsules {
                         && includedView.test(view),
                 type -> included.test(type), AndroidUtilities.dp(SECTION_SIDE_DP), AndroidUtilities.dp(SECTION_RADIUS_DP),
                 (canvas, rect, top, bottom, alpha) -> {
-                    paint.setColor(Theme.multAlpha(listSectionColor(provider), alpha));
+                    paint.setColor(Theme.multAlpha(sectionSurfaceColor(provider), alpha));
                     if (top.equals(bottom)) {
                         canvas.drawRoundRect(rect, top, top, paint);
                     } else {

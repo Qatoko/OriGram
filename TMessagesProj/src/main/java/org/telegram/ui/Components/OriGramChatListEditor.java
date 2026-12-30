@@ -252,13 +252,13 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         panel.addView(header, new LayoutParams(-1, dp(48)));
 
         OriGramPreviewEditor.TabStrip tabs = new OriGramPreviewEditor.TabStrip(context,
-                () -> color(Theme.key_windowBackgroundGray));
+                () -> OriGramSettingsCapsules.controlSurfaceColor(provider));
         tabStrip = tabs;
         tabs.setTabGestures(this::select);
         tabs.setOrientation(HORIZONTAL);
         tabs.setLayoutDirection(LAYOUT_DIRECTION_LTR);
         tabs.setPadding(dp(3), dp(3), dp(3), dp(3));
-        tabs.setBackground(OriGramPreviewEditor.tabSurface(color(Theme.key_windowBackgroundWhite)));
+        tabs.setBackground(OriGramPreviewEditor.tabSurface(OriGramSettingsCapsules.sectionSurfaceColor(provider)));
         for (int i = 0; i < icons.length; i++) {
             final int index = i;
             icons[i] = new TabIcon(context, i);
@@ -2413,8 +2413,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         back.setFocusable(true);
         back.setOnClickListener(v->openAvatarEditor(-1));
         row.addView(back,new LayoutParams(dp(28),dp(OriGramPreviewEditor.TAB_HEIGHT)));
-        OriGramPreviewEditor.TabStrip tabs=new OriGramPreviewEditor.TabStrip(getContext(),()->color(Theme.key_windowBackgroundGray));
-        tabs.setBackground(OriGramPreviewEditor.tabSurface(color(Theme.key_windowBackgroundWhite)));
+        OriGramPreviewEditor.TabStrip tabs=new OriGramPreviewEditor.TabStrip(getContext(),()->OriGramSettingsCapsules.controlSurfaceColor(provider));
+        tabs.setBackground(OriGramPreviewEditor.tabSurface(OriGramSettingsCapsules.sectionSurfaceColor(provider)));
         row.addView(tabs,new LinearLayout.LayoutParams(0,dp(OriGramPreviewEditor.TAB_HEIGHT),1f));
         final LinearLayout host=new LinearLayout(getContext());host.setOrientation(VERTICAL);
         java.util.function.IntConsumer selectType=index->{

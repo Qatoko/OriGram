@@ -3435,7 +3435,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             panel.addView(panelHeader, LayoutHelper.createLinear(-1, 48, 12, 0, 12, 0));
 
             tabs = new OriGramPreviewEditor.TabStrip(context,
-                    () -> Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()));
+                    () -> OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()));
             tabs.setTabGestures(this::selectEditorTab);
             tabs.setOrientation(HORIZONTAL);
             tabs.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -4723,11 +4723,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private int getTabSurface() {
-            int normal = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
-            if (normal == Theme.getColor(Theme.key_dialogBackground, getResourceProvider())) {
-                normal = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
-            }
-            return normal;
+            return OriGramSettingsCapsules.sectionSurfaceColor(getResourceProvider());
         }
 
         private void applyTabColorFrame() {

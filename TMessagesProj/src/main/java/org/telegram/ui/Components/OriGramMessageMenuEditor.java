@@ -1614,8 +1614,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
         header.addView(gestureButton, LayoutHelper.createFrame(48, 48, Gravity.RIGHT));
 
         OriGramPreviewEditor.TabStrip tabStrip = new OriGramPreviewEditor.TabStrip(context,
-                () -> color(Theme.key_windowBackgroundGray));
-        tabStrip.setBackground(OriGramPreviewEditor.tabSurface(color(Theme.key_windowBackgroundWhite)));
+                () -> OriGramSettingsCapsules.controlSurfaceColor(provider));
+        tabStrip.setBackground(OriGramPreviewEditor.tabSurface(OriGramSettingsCapsules.sectionSurfaceColor(provider)));
         tabStrip.setClipToOutline(true);
         tabSurface = tabStrip;
         tabStrip.setTabGestures(this::selectSection);
@@ -3126,7 +3126,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 int tint = color(selected ? Theme.key_featuredStickers_addButton : Theme.key_dialogTextBlack);
                 FrameLayout button = new FrameLayout(getContext());
                 button.setPadding(dp(8), 0, dp(8), 0);
-                button.setBackground(OriGramPreviewEditor.tabSurface(color(Theme.key_windowBackgroundGray)));
+                button.setBackground(OriGramPreviewEditor.tabSurface(OriGramSettingsCapsules.controlSurfaceColor(provider)));
                 button.setSelected(selected);
                 button.setTag("morph:gesture:" + slot);
                 GestureMarkers icon = new GestureMarkers(getContext());
