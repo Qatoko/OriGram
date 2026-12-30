@@ -93,9 +93,9 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             tabs[id] = tab;
             preview.addView(tab);
             preview.addTabToIgnoreClick(tab);
-            preview.setViewVisible(tab, isShown(id), false);
+            preview.setViewVisible(tab, isTabShown(id), false);
             tab.setOnClickListener(v -> {
-                if (!isShown(id)) return;
+                if (!isTabShown(id)) return;
                 selected = id;
                 refresh(true);
             });
@@ -139,10 +139,10 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             control.setOnClickListener(v -> {
                 if (!OriGramMainTabOrder.available(id, news, calls)) return;
                 cancelPreviewDrag();
-                overrides = OriGramMainTabOrder.setVisible(overrides, id, !isShown(id));
+                overrides = OriGramMainTabOrder.setVisible(overrides, id, !isTabShown(id));
                 MainTabsActivity.saveOriGramTabVisibilityOverrides(overrides);
-                if (isShown(id)) selected = id;
-                else if (!isShown(selected)) selected = OriGramMainTabOrder.CHATS;
+                if (isTabShown(id)) selected = id;
+                else if (!isTabShown(selected)) selected = OriGramMainTabOrder.CHATS;
                 refresh(true);
             });
             content.addView(control, new LinearLayout.LayoutParams(-1, -2));
@@ -165,7 +165,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         return root;
     }
 
-    private boolean isShown(int id) {
+    private boolean isTabShown(int id) {
         return OriGramMainTabOrder.visible(id, news, calls, overrides);
     }
 
@@ -181,12 +181,12 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         animated = animated && preview.isShown() && preview.hasWindowFocus()
                 && (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled());
         MainTabsActivity.applyOriGramTabOrder(preview, tabs, order);
-        if (!isShown(selected)) selected = OriGramMainTabOrder.CHATS;
+        if (!isTabShown(selected)) selected = OriGramMainTabOrder.CHATS;
         boolean labels = MainTabsActivity.oriGramTabLabelsVisible();
         labelsToggle.setChecked(labels);
         for (int id : order) {
             tabs[id].setOriGramMainTabLabelsVisible(labels, animated);
-            boolean shown = isShown(id);
+            boolean shown = isTabShown(id);
             preview.setViewVisible(tabs[id], shown, animated);
             tabs[id].setEnabled(shown);
             tabs[id].setImportantForAccessibility(shown ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
@@ -260,7 +260,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             int nearest = source;
             float best = Math.abs(x - centers[source]);
             for (int id : initialOrder) {
-                if (!isShown(id)) continue;
+                if (!isTabShown(id)) continue;
                 float distance = Math.abs(x - centers[id]);
                 if (distance < best) {
                     nearest = id;

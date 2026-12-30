@@ -319,7 +319,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         drag = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(
                 ItemTouchHelper.UP | ItemTouchHelper.DOWN | ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT, 0) {
             @Override public int getDragDirs(@NonNull RecyclerView recycler, @NonNull RecyclerView.ViewHolder holder) {
-                Entry e = entry(holder.getBindingAdapterPosition());
+                Entry e = entry(holder.getAdapterPosition());
                 return e != null && e.type == ACTIVE ? super.getDragDirs(recycler, holder) : 0;
             }
 
@@ -333,7 +333,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             @Override public void onSelectedChanged(RecyclerView.ViewHolder holder, int state) {
                 super.onSelectedChanged(holder, state);
                 if (state != ItemTouchHelper.ACTION_STATE_DRAG || holder == null) return;
-                Entry e = entry(holder.getBindingAdapterPosition());
+                Entry e = entry(holder.getAdapterPosition());
                 if (e == null || e.type != ACTIVE) return;
                 lifted = holder;
                 dragGeneration++;
@@ -801,13 +801,13 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             View.OnLongClickListener hold = v -> {
                 if (drag == null || lifted != null || destroyed || isPaused() || list == null
                         || !list.isAttachedToWindow() || !list.hasWindowFocus()
-                        || holder.getBindingAdapterPosition() == RecyclerView.NO_POSITION) return false;
+                        || holder.getAdapterPosition() == RecyclerView.NO_POSITION) return false;
                 drag.startDrag(holder);
                 return lifted == holder;
             };
             if (e.blockKey != null || OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT) {
                 label.setOnClickListener(v -> {
-                    if (lifted != null || destroyed || holder.getBindingAdapterPosition() == RecyclerView.NO_POSITION) return;
+                    if (lifted != null || destroyed || holder.getAdapterPosition() == RecyclerView.NO_POSITION) return;
                     ItemOptions options = ItemOptions.makeOptions(OriGramDrawerSettingsActivity.this, v);
                     if (e.blockKey != null) {
                         for (int limit : new int[]{3, 5, 10}) {
