@@ -41,6 +41,9 @@ public final class GridZoomRenderer {
          * The radius of the first row's outer corners, 0 for none. The renderer draws them: the cells' own rounding is
          * off while zooming (a child drawn in both grids of a frame has one display list, whichever slot it is in).
          */
+        /** Keep the native geometry, but ease the opacity of the two grids. */
+        default boolean useSoftPinchTransition() { return false; }
+
         default int getFirstRowCornerRadius() {
             return 0;
         }
@@ -95,7 +98,9 @@ public final class GridZoomRenderer {
         final GridZoomModel model = controller.getModel();
         for (int grid = GridZoomModel.SMALL; grid <= GridZoomModel.LARGE; grid++) {
             for (int draw = GridZoomModel.DRAW_SOLID; draw <= GridZoomModel.DRAW_FADE_IN; draw++) {
-                final float alpha = model.alphaOf(draw);
+                final float rawAlpha = model.alphaOf(draw);
+                final float alpha = host.useSoftPinchTransition()
+                        ? rawAlpha * rawAlpha * (3f - 2f * rawAlpha) : rawAlpha;
                 if (alpha <= 0f || !passBounds(grid, draw, position)) {
                     continue;
                 }

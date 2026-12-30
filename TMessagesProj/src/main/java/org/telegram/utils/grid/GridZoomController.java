@@ -71,6 +71,10 @@ public final class GridZoomController implements GridZoomGesture.Callback {
 
         void onZoomStart();
 
+        default boolean isPinchEnabled() { return true; }
+        default boolean useSoftPinchTransition() { return false; }
+        default void onPinchColumnChanged(int columns) {}
+
         /** A frame of the zoom: everything drawn from the model (a decoration, the glass over the list) redraws. */
         void onZoomFrame();
 
@@ -90,6 +94,7 @@ public final class GridZoomController implements GridZoomGesture.Callback {
 
     private int state = IDLE;
     private int startColumns;
+    private int feedbackColumns;
     private int layoutColumns;
     private boolean layoutPending;
     private float startCell;
@@ -175,7 +180,7 @@ public final class GridZoomController implements GridZoomGesture.Callback {
 
     @Override
     public boolean canStartPinch(float focusX, float focusY) {
-        return state == IDLE && host.canZoom(focusX, focusY);
+        return state == IDLE && host.isPinchEnabled() && host.canZoom(focusX, focusY);
     }
 
     @Override
@@ -185,7 +190,7 @@ public final class GridZoomController implements GridZoomGesture.Callback {
 
     @Override
     public boolean onPinchBegin(float focusX, float focusY) {
-        return state == IDLE && host.canZoom(focusX, focusY) && begin(focusX, focusY);
+        return state == IDLE && host.isPinchEnabled() && host.canZoom(focusX, focusY) && begin(focusX, focusY);
     }
 
     /**
@@ -217,6 +222,7 @@ public final class GridZoomController implements GridZoomGesture.Callback {
             return false;
         }
         startColumns = layoutColumns = host.getLayoutColumns();
+        feedbackColumns = startColumns;
         if (!model.isCount(startColumns)) {
             return false;
         }
@@ -266,6 +272,17 @@ public final class GridZoomController implements GridZoomGesture.Callback {
         }
         model.setFocus(focusX, focusY);
         update(startCell * scale);
+        int nearest = model.nearestColumns();
+        if (nearest != feedbackColumns) {
+            // A small dead band around the geometric midpoint avoids buzzing
+            // when the fingers hesitate between two neighbouring counts.
+            float middle = (float) Math.sqrt((double) model.getCellSize(nearest) * model.getCellSize(feedbackColumns));
+            float current = model.getCell();
+            if (nearest > feedbackColumns ? current < middle * .98f : current > middle * 1.02f) {
+                feedbackColumns = nearest;
+                host.onPinchColumnChanged(nearest);
+            }
+        }
     }
 
     @Override
@@ -274,8 +291,14 @@ public final class GridZoomController implements GridZoomGesture.Callback {
             return;
         }
         // a fling carries the count on in its direction: where the cell would be after a short while at that speed
-        final float carried = Math.max(-0.4f, Math.min(0.4f, velocity * 0.12f));
+        final float carry = host.useSoftPinchTransition() ? .055f : .12f;
+        final float limit = host.useSoftPinchTransition() ? .18f : .4f;
+        final float carried = Math.max(-limit, Math.min(limit, velocity * carry));
         final int target = model.nearestColumns((float) (model.getCell() * Math.exp(carried)));
+        if (target != feedbackColumns) {
+            feedbackColumns = target;
+            host.onPinchColumnChanged(target);
+        }
         settleTo(target);
     }
 

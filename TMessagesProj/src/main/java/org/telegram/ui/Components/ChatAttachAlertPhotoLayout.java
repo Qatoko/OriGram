@@ -434,7 +434,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     /** The grid's columns: the cells' size and the gaps' insets (see GridSpacingDecoration). */
     private final GridSpacing gridSpacing = new GridSpacing();
 
-    private static final int MIN_COLUMNS = 2, MAX_COLUMNS = 6;
+    private static final int MIN_COLUMNS = org.telegram.messenger.OriGramMediaPickerSettings.MIN_COLUMNS,
+            MAX_COLUMNS = org.telegram.messenger.OriGramMediaPickerSettings.MAX_COLUMNS;
     private int zoomBaseColumns;
     /** The columns the user zoomed to, as a change from the screen's own count (see restingColumns); absent for none. */
     private static final String COLUMNS_CHANGE_KEY = "attachGridColumnsChange";
@@ -5726,8 +5727,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     /** The count the grid rests at: the screen's own, changed by the user's zoom (kept as a change, so it follows the screen). */
     private int restingColumns() {
-        final int change = MessagesController.getGlobalMainSettings().getInt(COLUMNS_CHANGE_KEY, 0);
-        return Math.max(MIN_COLUMNS, Math.min(MAX_COLUMNS, baseColumns() + change));
+        return org.telegram.messenger.OriGramMediaPickerSettings.columns(baseColumns());
     }
 
     /** The gap between the cells at {@code columns}: smaller with smaller cells, {@link #GAP} at most. */
@@ -5855,6 +5855,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     /** How the zoom draws the grid: the camera's tile, the first row's corners on the sheet. */
     private final class GridZoomDrawing implements GridZoomRenderer.Host {
+        @Override public boolean useSoftPinchTransition() {
+            return org.telegram.messenger.OriGramMediaPickerSettings.softTransition();
+        }
 
         @Override
         public int keyOf(@NonNull View child) {
@@ -5889,6 +5892,15 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
      * cells take their size from the layout) and drawn by its model.
      */
     private final class GridZoomHost implements GridZoomController.Host {
+        @Override public boolean isPinchEnabled() {
+            return org.telegram.messenger.OriGramMediaPickerSettings.pinchEnabled();
+        }
+        @Override public boolean useSoftPinchTransition() {
+            return org.telegram.messenger.OriGramMediaPickerSettings.softTransition();
+        }
+        @Override public void onPinchColumnChanged(int columns) {
+            org.telegram.messenger.OriGramMediaPickerSettings.tick(gridView);
+        }
 
         @Override
         public boolean canZoom(float x, float y) {

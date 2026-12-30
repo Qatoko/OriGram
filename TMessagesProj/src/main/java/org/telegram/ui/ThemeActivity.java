@@ -717,6 +717,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int mediaSoundHeaderRow, otherHeaderRow;
     private int cameraEditorRow, drawerEditorRow, mainTabsEditorRow, chatListHeaderEditorRow;
     private int headerOverviewGap, tabsOverviewGap, drawerOverviewGap, cameraOverviewGap;
+    private int mediaPickerEditorRow, mediaPickerOverviewGap;
     @Keep
     private int liteModeRow;
     private int liteModeInfoRow;
@@ -4886,8 +4887,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case 2:
                     sample = OriGramDrawerSettingsActivity.createOverviewSample(getContext(), getResourceProvider(), currentAccount);
                     break;
-                default:
+                case 3:
                     sample = OriGramCameraSettingsActivity.createOverviewSample(getContext(), getResourceProvider(), currentAccount);
+                    break;
+                default:
+                    sample = OriGramMediaPickerSettingsActivity.createOverviewSample(getContext(), getResourceProvider());
                     break;
             }
             addView(sample, new LinearLayout.LayoutParams(-1, -2));
@@ -4900,6 +4904,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             case 1: presentFragment(new OriGramMainTabsSettingsActivity()); break;
             case 2: presentFragment(new OriGramDrawerSettingsActivity()); break;
             case 3: presentFragment(new OriGramCameraSettingsActivity()); break;
+            case 4: presentFragment(new OriGramMediaPickerSettingsActivity()); break;
         }
     }
 
@@ -4908,7 +4913,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             case 0: return ogText("list_header_editor");
             case 1: return ogText("main_tabs_editor");
             case 2: return ogText("main_tabs_open_drawer");
-            default: return getString(R.string.OriGramCameraCamera);
+            case 3: return getString(R.string.OriGramCameraCamera);
+            default: return OriGramMediaPickerSettingsActivity.title();
         }
     }
 
@@ -5007,6 +5013,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         mainTabsEditorRow = -1;
         chatListHeaderEditorRow = -1;
         headerOverviewGap = tabsOverviewGap = drawerOverviewGap = cameraOverviewGap = -1;
+        mediaPickerEditorRow = mediaPickerOverviewGap = -1;
         otherHeaderRow = -1;
         mediaSoundSectionRow = -1;
         otherSectionRow = -1;
@@ -5125,6 +5132,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             drawerOverviewGap = rowCount++;
             cameraEditorRow = rowCount++;
             cameraOverviewGap = rowCount++;
+            mediaPickerEditorRow = rowCount++;
+            mediaPickerOverviewGap = rowCount++;
 
         } else if (currentType == THEME_TYPE_LOGIC) {
             messagesHeaderRow = rowCount++;
@@ -7722,7 +7731,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final static int TYPE_ORIGRAM_CHAT_LIST_PREVIEW = 27;
         private final static int TYPE_ORIGRAM_MENU_PREVIEW = 28;
         private final static int TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL = 30;
-        private final static int TYPE_INTERFACE_HEADER = 38, TYPE_INTERFACE_TABS = 39, TYPE_INTERFACE_DRAWER = 40, TYPE_INTERFACE_CAMERA = 41;
+        private final static int TYPE_INTERFACE_HEADER = 38, TYPE_INTERFACE_TABS = 39, TYPE_INTERFACE_DRAWER = 40, TYPE_INTERFACE_CAMERA = 41, TYPE_INTERFACE_MEDIA_PICKER = 42;
         private final static int TYPE_LOGIC_TOGGLE = 31, TYPE_LOGIC_DROPDOWN = 32, TYPE_LOGIC_BROWSER = 33, TYPE_LOGIC_HEADER = 34, TYPE_LOGIC_GAP = 35, TYPE_UTILITY_SPEECH = 36, TYPE_APPEARANCE_ASSETS_PREVIEW = 37;
 
 
@@ -7746,7 +7755,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     type == TYPE_TEXT_PREFERENCE || type == 18 || type == TYPE_APP_ICON || type == TYPE_CHOOSE_COLOR ||
                     type == TYPE_CHAT_APPEARANCE_PREVIEW || type == TYPE_ORIGRAM_MENU_PREVIEW || type == TYPE_APPEARANCE_ASSETS_PREVIEW ||
                     type == TYPE_LOGIC_TOGGLE || type == TYPE_LOGIC_DROPDOWN || type == TYPE_LOGIC_BROWSER || type == TYPE_UTILITY_SPEECH ||
-                    type >= TYPE_INTERFACE_HEADER && type <= TYPE_INTERFACE_CAMERA;
+                    type >= TYPE_INTERFACE_HEADER && type <= TYPE_INTERFACE_MEDIA_PICKER;
         }
 
         private void showOptionsForTheme(Theme.ThemeInfo themeInfo, View anchor) {
@@ -7872,7 +7881,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case TYPE_INTERFACE_HEADER:
                 case TYPE_INTERFACE_TABS:
                 case TYPE_INTERFACE_DRAWER:
-                case TYPE_INTERFACE_CAMERA: {
+                case TYPE_INTERFACE_CAMERA:
+                case TYPE_INTERFACE_MEDIA_PICKER: {
                     final int kind = viewType - TYPE_INTERFACE_HEADER;
                     InterfaceOverviewSample preview = new InterfaceOverviewSample(mContext, kind);
                     view = new PersonalizationPreviewCell(mContext, interfaceOverviewTitle(kind), preview, () -> openInterfaceOverview(kind));
@@ -8166,6 +8176,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case TYPE_INTERFACE_TABS:
                 case TYPE_INTERFACE_DRAWER:
                 case TYPE_INTERFACE_CAMERA:
+                case TYPE_INTERFACE_MEDIA_PICKER:
                     ((InterfaceOverviewSample) previewContent(holder)).refresh();
                     break;
                 case TYPE_APPEARANCE_ASSETS_PREVIEW:
@@ -8550,8 +8561,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 if (position == mainTabsEditorRow) return TYPE_INTERFACE_TABS;
                 if (position == drawerEditorRow) return TYPE_INTERFACE_DRAWER;
                 if (position == cameraEditorRow) return TYPE_INTERFACE_CAMERA;
+                if (position == mediaPickerEditorRow) return TYPE_INTERFACE_MEDIA_PICKER;
                 if (position == headerOverviewGap || position == tabsOverviewGap ||
-                        position == drawerOverviewGap || position == cameraOverviewGap) return TYPE_SHADOW;
+                        position == drawerOverviewGap || position == cameraOverviewGap || position == mediaPickerOverviewGap) return TYPE_SHADOW;
             }
             if (position == scheduleFromRow || position == distanceRow ||
                     position == scheduleToRow || position == scheduleUpdateLocationRow ||
