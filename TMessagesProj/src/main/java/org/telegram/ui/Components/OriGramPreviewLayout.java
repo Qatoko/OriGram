@@ -55,14 +55,17 @@ public final class OriGramPreviewLayout {
     /** Common in-fragment vertical container for a preview and its settings panel. */
     public static class Host extends LinearLayout {
         private final OriGramSheetMotion.HeightMotion previewMotion = new OriGramSheetMotion.HeightMotion();
-        private int manualHeight = -1, measuredHeight, maximumHeight;
+        private int manualHeight = -1, measuredHeight, minimumHeight, maximumHeight;
         private int dragStart, previousManualHeight;
         private boolean resizing;
 
         /** The measured viewport is the source of truth for both the panel and its sample. */
-        protected final int resolvePreviewHeight(int cap, int naturalHeight) {
+        protected final int resolvePreviewHeight(int cap, int naturalHeight, int minimumVisibleHeight) {
             maximumHeight = Math.max(0, cap);
-            measuredHeight = Math.max(0, Math.min(maximumHeight,
+            // Each editor supplies its own useful minimum; never exceed the space
+            // available after reserving the sheet chrome and system insets.
+            minimumHeight = Math.min(maximumHeight, Math.max(dp(1), minimumVisibleHeight));
+            measuredHeight = Math.max(minimumHeight, Math.min(maximumHeight,
                     manualHeight >= 0 ? manualHeight : naturalHeight));
             return measuredHeight;
         }
@@ -83,7 +86,7 @@ public final class OriGramPreviewLayout {
         final float resizePreview(float delta) {
             if (!resizing) return 0f;
             float requested = dragStart + delta;
-            int next = Math.max(0, Math.min(maximumHeight, Math.round(requested)));
+            int next = Math.max(minimumHeight, Math.min(maximumHeight, Math.round(requested)));
             if (manualHeight != next) {
                 manualHeight = next;
                 requestLayout();
@@ -95,7 +98,7 @@ public final class OriGramPreviewLayout {
             if (!resizing) return;
             resizing = false;
             if (cancelled) manualHeight = previousManualHeight;
-            else if (manualHeight <= dp(12)) manualHeight = 0;
+            else manualHeight = Math.max(minimumHeight, Math.min(maximumHeight, manualHeight));
             requestLayout();
         }
 
@@ -107,13 +110,18 @@ public final class OriGramPreviewLayout {
         /** Animate toward the measured natural preview height, preserving the
          * remaining space for the settings panel. Never impose a fixed height. */
         protected final int smoothPreviewHeight(int widthSpec, int cap, int naturalHeight) {
-            int target = resolvePreviewHeight(cap, naturalHeight);
+            return smoothPreviewHeight(widthSpec, cap, naturalHeight, adaptiveMinimum(naturalHeight, 128));
+        }
+
+        protected final int smoothPreviewHeight(int widthSpec, int cap, int naturalHeight, int minimumVisibleHeight) {
+            int target = resolvePreviewHeight(cap, naturalHeight, minimumVisibleHeight);
             if (hasManualPreviewHeight()) {
                 previewMotion.reset();
                 return target;
             }
             measuredHeight = previewMotion.measure(this, widthSpec,
                     MeasureSpec.makeMeasureSpec(Math.max(0, cap), MeasureSpec.AT_MOST), target);
+            measuredHeight = Math.max(minimumHeight, Math.min(maximumHeight, measuredHeight));
             return measuredHeight;
         }
 
@@ -259,7 +267,7 @@ public final class OriGramPreviewLayout {
                         MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
                 natural = sample.getMeasuredHeight();
             }
-            int viewport = smoothPreviewHeight(widthSpec, cap, natural);
+            int viewport = smoothPreviewHeight(widthSpec, cap, natural, adaptiveMinimum(natural, split ? 144 : 128));
             int height = split || !hasManualPreviewHeight() ? viewport : Math.min(viewport, Math.max(0, natural));
             LayoutParams params = (LayoutParams) preview.getLayoutParams();
             int topMargin = dp(PREVIEW_TOP_DP) + viewport - height;
@@ -688,6 +696,11 @@ public final class OriGramPreviewLayout {
         int heightDp = view.getResources().getConfiguration().screenHeightDp;
         int windowLimit = heightDp > 0 ? dp(heightDp * .55f) : base + dp(OVERVIEW_FIT_EXTRA_DP);
         return Math.max(base, Math.min(base + dp(OVERVIEW_FIT_EXTRA_DP), windowLimit));
+    }
+
+    /** Short samples remain fully visible; taller samples keep a useful portion. */
+    public static int adaptiveMinimum(int naturalHeight, int preferredDp) {
+        return Math.min(Math.max(0, naturalHeight), dp(preferredDp));
     }
 
     public static final int PREVIEW_SIDE_DP = 12;

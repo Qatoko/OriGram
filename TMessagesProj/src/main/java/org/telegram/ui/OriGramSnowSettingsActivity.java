@@ -442,7 +442,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             cap = hasManualPreviewHeight() ? fullCap : defaultCap;
             measurePreview(MeasureSpec.getSize(widthSpec));
             int naturalPreviewHeight = panel.chatPreview == null ? 0 : panel.chatPreview.getMeasuredHeight();
-            int previewHeight = smoothPreviewHeight(widthSpec, fullCap, naturalPreviewHeight);
+            int previewHeight = smoothPreviewHeight(widthSpec, fullCap, naturalPreviewHeight,
+                    OriGramPreviewLayout.adaptiveMinimum(naturalPreviewHeight, 144));
             cap = previewHeight;
             panel.getLayoutParams().height = OriGramPreviewLayout.panelHeight(height, previewHeight);
             super.onMeasure(widthSpec, heightSpec);

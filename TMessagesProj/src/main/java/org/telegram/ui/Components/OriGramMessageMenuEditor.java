@@ -1258,7 +1258,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 // No unused space below a short menu. The lower panel owns the
                 // remainder; long menus retain their scrollable viewport limit.
                 int fullLimit = OriGramPreviewLayout.fitPreview(available, available, chrome, bottomPadding + dp(48));
-                int resizedViewport = resolvePreviewHeight(fullLimit, viewport);
+                int minimum = OriGramPreviewLayout.adaptiveMinimum(
+                        adapter == null ? viewport : desiredMenuViewportHeight(), 96);
+                int resizedViewport = resolvePreviewHeight(fullLimit, viewport, minimum);
                 if (previewHost != null) {
                     LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) previewHost.getLayoutParams();
                     int sampleHeight = hasManualPreviewHeight() ? Math.min(resizedViewport, adapter == null
