@@ -5,10 +5,10 @@ import java.util.ArrayList;
 /** Stable button IDs, independent of pager positions and app-config availability. */
 public final class OriGramMainTabOrder {
     private OriGramMainTabOrder() {}
-    public static final int CHATS = 0, NEWS = 1, CONTACTS = 2, SETTINGS = 3, CALLS = 4, PROFILE = 5, SAVED = 6;
-    public static final int COUNT = 7;
-    private static final String[] KEYS = {"chats", "news", "contacts", "settings", "calls", "profile", "saved"};
-    private static final int[] DEFAULT = {NEWS, CHATS, CONTACTS, SETTINGS, CALLS, PROFILE, SAVED};
+    public static final int CHATS = 0, NEWS = 1, CONTACTS = 2, SETTINGS = 3, CALLS = 4, PROFILE = 5, SAVED = 6, DRAFTS = 7;
+    public static final int COUNT = 8;
+    private static final String[] KEYS = {"chats", "news", "contacts", "settings", "calls", "profile", "saved", "drafts"};
+    private static final int[] DEFAULT = {NEWS, CHATS, CONTACTS, SETTINGS, CALLS, PROFILE, SAVED, DRAFTS};
 
     public static int[] parse(String stored) {
         ArrayList<Integer> ids = new ArrayList<>();
@@ -37,7 +37,7 @@ public final class OriGramMainTabOrder {
     }
 
     /** Shortcuts open a normal fragment; they do not have a pager position. */
-    public static boolean isAction(int id) { return id == SETTINGS || id == SAVED; }
+    public static boolean isAction(int id) { return id == SETTINGS || id == SAVED || id == DRAFTS; }
 
     // Chats and Profile remain recovery anchors.
     public static boolean canHide(int id) { return id == NEWS || id == CONTACTS || id == CALLS || isAction(id); }
@@ -47,7 +47,7 @@ public final class OriGramMainTabOrder {
     }
 
     public static int normalizeActions(int mask) {
-        return mask & ((1 << SETTINGS) | (1 << SAVED));
+        return mask & ((1 << SETTINGS) | (1 << SAVED) | (1 << DRAFTS));
     }
 
     /** Overrides hide stock optional pages, but enable opt-in action buttons.

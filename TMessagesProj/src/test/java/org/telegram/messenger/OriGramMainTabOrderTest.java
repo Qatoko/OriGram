@@ -6,9 +6,9 @@ import static org.telegram.messenger.OriGramMainTabOrder.*;
 
 public class OriGramMainTabOrderTest {
     @Test public void stableKeysRestoreMissingAndIgnoreDuplicates() {
-        assertArrayEquals(new int[]{NEWS, CHATS, CONTACTS, SETTINGS, CALLS, PROFILE, SAVED}, parse(""));
+        assertArrayEquals(new int[]{NEWS, CHATS, CONTACTS, SETTINGS, CALLS, PROFILE, SAVED, DRAFTS}, parse(""));
         int[] order = parse("profile,garbage,chats,profile");
-        assertArrayEquals(new int[]{PROFILE, CHATS, NEWS, CONTACTS, SETTINGS, CALLS, SAVED}, order);
+        assertArrayEquals(new int[]{PROFILE, CHATS, NEWS, CONTACTS, SETTINGS, CALLS, SAVED, DRAFTS}, order);
         assertArrayEquals(order, parse(encode(order)));
     }
 
@@ -24,10 +24,26 @@ public class OriGramMainTabOrderTest {
         assertFalse(visible(CONTACTS, false, true, overrides));
         assertFalse(visible(SAVED, false, true, 0));
         assertTrue(moveTo(oldOrder, SAVED, CHATS, false, true, overrides));
-        assertArrayEquals(new int[]{NEWS, SAVED, CONTACTS, CHATS, SETTINGS, CALLS, PROFILE}, oldOrder);
+        assertArrayEquals(new int[]{NEWS, SAVED, CONTACTS, CHATS, SETTINGS, CALLS, PROFILE, DRAFTS}, oldOrder);
         assertFalse(visible(SETTINGS, false, true, setVisible(overrides, SETTINGS, false)));
         assertTrue(isAction(SAVED));
         assertFalse(isAction(PROFILE));
+    }
+
+    @Test public void draftsAreAnOptInShortcutAndPreserveOlderOrders() {
+        int[] oldOrder = parse("profile,saved,chats,news,contacts,settings,calls");
+        assertArrayEquals(new int[]{PROFILE, SAVED, CHATS, NEWS, CONTACTS, SETTINGS, CALLS, DRAFTS}, oldOrder);
+        assertTrue(isAction(DRAFTS));
+        assertTrue(available(DRAFTS, true, true));
+        assertFalse(visible(DRAFTS, true, true, 0));
+        int overrides = setVisible(setVisible(0, SAVED, true), DRAFTS, true);
+        assertEquals((1 << SAVED) | (1 << DRAFTS), normalizeActions(overrides));
+        assertEquals(0, normalizeHidden(overrides));
+        assertTrue(moveTo(oldOrder, DRAFTS, PROFILE, true, true, overrides));
+        assertEquals(DRAFTS, oldOrder[0]);
+        assertArrayEquals(oldOrder, parse(encode(oldOrder)));
+        assertFalse(visible(DRAFTS, true, true, setVisible(overrides, DRAFTS, false)));
+        assertTrue(visible(SAVED, true, true, setVisible(overrides, DRAFTS, false)));
     }
 
     @Test public void hiddenButtonsRemainRestorableAndAnchorsStayVisible() {
@@ -41,7 +57,7 @@ public class OriGramMainTabOrderTest {
         assertEquals(hidden, normalizeHidden(hidden | (1 << PROFILE) | (1 << SETTINGS)));
         int[] order = parse("");
         assertTrue(move(order, CHATS, 1, false, true, hidden));
-        assertArrayEquals(new int[]{NEWS, CALLS, CONTACTS, SETTINGS, CHATS, PROFILE, SAVED}, order);
+        assertArrayEquals(new int[]{NEWS, CALLS, CONTACTS, SETTINGS, CHATS, PROFILE, SAVED, DRAFTS}, order);
         assertFalse(moveTo(order, PROFILE, CONTACTS, false, true, hidden));
         assertTrue(visible(CONTACTS, false, true, setVisible(hidden, CONTACTS, true)));
         assertFalse(visible(NEWS, false, true, 0));
@@ -50,7 +66,7 @@ public class OriGramMainTabOrderTest {
     @Test public void dragInsertsAcrossVisibleSlotsAndPreservesHiddenSlots() {
         int[] order = parse("");
         assertTrue(moveTo(order, CHATS, PROFILE, false, true));
-        assertArrayEquals(new int[]{NEWS, CONTACTS, CALLS, SETTINGS, PROFILE, CHATS, SAVED}, order);
+        assertArrayEquals(new int[]{NEWS, CONTACTS, CALLS, SETTINGS, PROFILE, CHATS, SAVED, DRAFTS}, order);
         assertTrue(moveTo(order, CHATS, CONTACTS, false, true));
         assertArrayEquals(parse(""), order);
         assertFalse(moveTo(order, CHATS, NEWS, false, true));
@@ -61,7 +77,7 @@ public class OriGramMainTabOrderTest {
         int[] order = parse("");
         assertFalse(move(order, CHATS, -1, false, false));
         assertTrue(move(order, PROFILE, -1, false, false));
-        assertArrayEquals(new int[]{NEWS, CHATS, PROFILE, SETTINGS, CALLS, CONTACTS, SAVED}, order);
+        assertArrayEquals(new int[]{NEWS, CHATS, PROFILE, SETTINGS, CALLS, CONTACTS, SAVED, DRAFTS}, order);
         assertFalse(move(order, NEWS, 1, false, false));
         assertTrue(available(NEWS, true, false));
         assertTrue(available(SETTINGS, true, true));

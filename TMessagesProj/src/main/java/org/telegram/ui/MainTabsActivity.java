@@ -118,6 +118,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private static final int INDEX_CALLS = org.telegram.messenger.OriGramMainTabOrder.CALLS;
     private static final int INDEX_PROFILE = org.telegram.messenger.OriGramMainTabOrder.PROFILE;
     private static final int INDEX_SAVED = org.telegram.messenger.OriGramMainTabOrder.SAVED;
+    private static final int INDEX_DRAFTS = org.telegram.messenger.OriGramMainTabOrder.DRAFTS;
     private static final String ORIGRAM_TAB_ORDER = "origram_main_tab_order";
     private static final String ORIGRAM_TAB_HIDDEN = "origram_main_tab_hidden";
     private static final String ORIGRAM_TAB_ACTIONS = "origram_main_tab_actions";
@@ -198,6 +199,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             case INDEX_CALLS: return GlassTabView.createMainTab(context, provider, GlassTabView.TabAnimation.CALLS, R.string.MainTabsCalls);
             case INDEX_PROFILE: return GlassTabView.createAvatar(context, provider, account, R.string.MainTabsProfile);
             case INDEX_SAVED: return GlassTabView.createMainTab(context, provider, GlassTabView.TabAnimation.ORIGRAM_SAVED, R.string.SavedMessages);
+            case INDEX_DRAFTS: {
+                GlassTabView tab = GlassTabView.createMainTab(context, provider, GlassTabView.TabAnimation.ORIGRAM_DRAFTS, R.string.OriGramDrawerDraftInventory);
+                tab.setText(OriGramAttachmentDraftsActivity.title());
+                return tab;
+            }
             default: throw new IllegalArgumentException("Unknown main tab " + id);
         }
     }
@@ -673,6 +679,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             Bundle args = new Bundle();
             args.putLong("user_id", self);
             destination = new ChatActivity(args);
+        } else if (id == INDEX_DRAFTS) {
+            if (getUserConfig().getClientUserId() == 0) return;
+            destination = new OriGramAttachmentDraftsActivity();
         } else {
             return;
         }
@@ -1181,6 +1190,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         menu.addGap();
         menu.add(R.drawable.msg_settings_old, getString(R.string.Settings), () -> openOriGramTabAction(INDEX_SETTINGS, null));
         menu.add(R.drawable.outline_saved_24, getString(R.string.SavedMessages), () -> openOriGramTabAction(INDEX_SAVED, null));
+        if (org.telegram.messenger.OriGramMainTabOrder.visible(INDEX_DRAFTS, newsTabShown, callsTabShown, oriGramTabVisibilityOverrides())) {
+            menu.add(R.drawable.filled_fab_compose_32, OriGramAttachmentDraftsActivity.title(),
+                    () -> openOriGramTabAction(INDEX_DRAFTS, null));
+        }
         menu.addGap();
         menu.add(org.telegram.messenger.OriGramSettingsStrings.ogText("main_tabs_open_drawer"), () -> openOriGramDrawer(source));
         menu.setGravity(Gravity.LEFT);

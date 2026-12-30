@@ -123,16 +123,19 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         // One composition, one preview: hidden buttons and opt-in shortcuts can be added here.
         java.util.ArrayList<View> controls = new java.util.ArrayList<>();
         for (final int id : new int[]{OriGramMainTabOrder.NEWS, OriGramMainTabOrder.CONTACTS, OriGramMainTabOrder.CALLS,
-                OriGramMainTabOrder.SETTINGS, OriGramMainTabOrder.SAVED}) {
+                OriGramMainTabOrder.SETTINGS, OriGramMainTabOrder.SAVED, OriGramMainTabOrder.DRAFTS}) {
             int title = id == OriGramMainTabOrder.NEWS ? R.string.NewsTitle
                     : id == OriGramMainTabOrder.CONTACTS ? R.string.MainTabsContacts
                     : id == OriGramMainTabOrder.CALLS ? R.string.MainTabsCalls
-                    : id == OriGramMainTabOrder.SETTINGS ? R.string.Settings : R.string.SavedMessages;
+                    : id == OriGramMainTabOrder.SETTINGS ? R.string.Settings
+                    : R.string.SavedMessages;
             OriGramToggleButton control = new OriGramToggleButton(context, getResourceProvider(),
-                    org.telegram.messenger.LocaleController.getString(title));
+                    id == OriGramMainTabOrder.DRAFTS ? OriGramAttachmentDraftsActivity.title()
+                            : org.telegram.messenger.LocaleController.getString(title));
             visibilityControls[id] = control;
             if (id == OriGramMainTabOrder.SETTINGS) control.setLabelIcon(R.drawable.msg_settings_old);
             if (id == OriGramMainTabOrder.SAVED) control.setLabelIcon(R.drawable.outline_saved_24);
+            if (id == OriGramMainTabOrder.DRAFTS) control.setLabelIcon(R.drawable.filled_fab_compose_32);
             control.setOnClickListener(v -> {
                 if (!OriGramMainTabOrder.available(id, news, calls)) return;
                 cancelPreviewDrag();
