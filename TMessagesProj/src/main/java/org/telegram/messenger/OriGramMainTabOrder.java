@@ -32,6 +32,8 @@ public final class OriGramMainTabOrder {
     }
 
     public static boolean available(int id, boolean news, boolean calls) {
+        // Keep the retired ID in stored order for compatibility, but never expose its shortcut.
+        if (id == DRAFTS) return false;
         return id == CHATS || id == PROFILE || isAction(id) || id == NEWS && news
                 || id == CONTACTS && !news || id == CALLS && calls;
     }
@@ -40,14 +42,14 @@ public final class OriGramMainTabOrder {
     public static boolean isAction(int id) { return id == SETTINGS || id == SAVED || id == DRAFTS; }
 
     // Chats and Profile remain recovery anchors.
-    public static boolean canHide(int id) { return id == NEWS || id == CONTACTS || id == CALLS || isAction(id); }
+    public static boolean canHide(int id) { return id != DRAFTS && (id == NEWS || id == CONTACTS || id == CALLS || isAction(id)); }
 
     public static int normalizeHidden(int mask) {
         return mask & ((1 << NEWS) | (1 << CONTACTS) | (1 << CALLS));
     }
 
     public static int normalizeActions(int mask) {
-        return mask & ((1 << SETTINGS) | (1 << SAVED) | (1 << DRAFTS));
+        return mask & ((1 << SETTINGS) | (1 << SAVED));
     }
 
     /** Overrides hide stock optional pages, but enable opt-in action buttons.

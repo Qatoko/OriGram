@@ -76,6 +76,8 @@ public final class OriGramDrawerItems {
             }
         }
         for (Item item : Item.values()) if (!result.contains(item)) result.add(item);
+        // Retire the redundant all-drafts screen, not the per-chat drafts.
+        result.remove(Item.DRAFT_INVENTORY);
         return result;
     }
 
@@ -86,12 +88,14 @@ public final class OriGramDrawerItems {
     }
 
     public static boolean isVisible(Item item) {
+        if (item == Item.DRAFT_INVENTORY) return false;
         SharedPreferences preferences = prefs();
         if (preferences.getStringSet(HIDDEN, java.util.Collections.emptySet()).contains(item.key)) return false;
         return item.defaultVisible || preferences.getStringSet(SHOWN, java.util.Collections.emptySet()).contains(item.key);
     }
 
     public static void setVisible(Item item, boolean visible) {
+        if (item == Item.DRAFT_INVENTORY) return;
         SharedPreferences preferences = prefs();
         Set<String> hidden = new HashSet<>(preferences.getStringSet(HIDDEN, java.util.Collections.emptySet()));
         Set<String> shown = new HashSet<>(preferences.getStringSet(SHOWN, java.util.Collections.emptySet()));

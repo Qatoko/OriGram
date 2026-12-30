@@ -29,6 +29,8 @@ import org.telegram.ui.Components.AnimatedLinearLayout;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
+import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
+import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
 import org.telegram.ui.Components.glass.GlassTabView;
 
 import java.util.HashSet;
@@ -55,6 +57,24 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         this.resourcesProvider = resourcesProvider;
         setClipToPadding(false);
         setClipToOutline(false);
+    }
+
+    /** The real capsule and every settings sample use the same inset and material. */
+    public void configureMainCapsuleGeometry() {
+        setClipChildren(false);
+        int pad = dp(DialogsActivity.MAIN_TABS_MARGIN + 4);
+        setPadding(pad, pad, pad, pad);
+        setMaxWidth(dp(328 + DialogsActivity.MAIN_TABS_MARGIN * 2));
+    }
+
+    public BlurredBackgroundDrawable installMainCapsuleBackground(BlurredBackgroundDrawableViewFactory factory) {
+        factory.setLiquidGlassEffectAllowed(true);
+        BlurredBackgroundDrawable background = factory.create(this,
+                BlurredBackgroundProviderImpl.mainTabs(resourcesProvider));
+        background.setRadius(dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f));
+        background.setPadding(dp(DialogsActivity.MAIN_TABS_MARGIN - .334f));
+        setBackground(background);
+        return background;
     }
 
     private static final float[] PASS_TEXT_SIZES_DP = {12f, 12f, 10f};

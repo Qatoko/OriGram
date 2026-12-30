@@ -128,7 +128,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         FrameLayout host = new FrameLayout(context);
         host.setPadding(0, dp(8), 0, dp(8));
         preview = new ReorderPreview(context);
-        styleSample(preview, getResourceProvider());
+        styleSample(preview, host, getResourceProvider());
         tabs = new GlassTabView[OriGramMainTabOrder.COUNT];
         for (final int id : order) {
             GlassTabView tab = MainTabsActivity.createOriGramTab(context, getResourceProvider(), currentAccount, id);
@@ -165,19 +165,17 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         // One composition, one preview: hidden buttons and opt-in shortcuts can be added here.
         java.util.ArrayList<View> controls = new java.util.ArrayList<>();
         for (final int id : new int[]{OriGramMainTabOrder.NEWS, OriGramMainTabOrder.CONTACTS, OriGramMainTabOrder.CALLS,
-                OriGramMainTabOrder.SETTINGS, OriGramMainTabOrder.SAVED, OriGramMainTabOrder.DRAFTS}) {
+                OriGramMainTabOrder.SETTINGS, OriGramMainTabOrder.SAVED}) {
             int title = id == OriGramMainTabOrder.NEWS ? R.string.NewsTitle
                     : id == OriGramMainTabOrder.CONTACTS ? R.string.MainTabsContacts
                     : id == OriGramMainTabOrder.CALLS ? R.string.MainTabsCalls
                     : id == OriGramMainTabOrder.SETTINGS ? R.string.Settings
                     : R.string.SavedMessages;
             OriGramToggleButton control = new OriGramToggleButton(context, getResourceProvider(),
-                    id == OriGramMainTabOrder.DRAFTS ? OriGramAttachmentDraftsActivity.title()
-                            : org.telegram.messenger.LocaleController.getString(title));
+                    org.telegram.messenger.LocaleController.getString(title));
             visibilityControls[id] = control;
             if (id == OriGramMainTabOrder.SETTINGS) control.setLabelIcon(R.drawable.msg_settings_old);
             if (id == OriGramMainTabOrder.SAVED) control.setLabelIcon(R.drawable.outline_saved_24);
-            if (id == OriGramMainTabOrder.DRAFTS) control.setLabelIcon(R.drawable.filled_fab_compose_32);
             control.setOnClickListener(v -> {
                 if (!OriGramMainTabOrder.available(id, news, calls)) return;
                 cancelPreviewDrag();
@@ -206,13 +204,16 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         return host;
     }
 
-    private static void styleSample(MainTabsLayout sample, Theme.ResourcesProvider provider) {
-        sample.setClipChildren(false);
-        int pad = dp(DialogsActivity.MAIN_TABS_MARGIN + 4);
-        sample.setPadding(pad, pad, pad, pad);
-        sample.setMaxWidth(dp(328 + DialogsActivity.MAIN_TABS_MARGIN * 2));
-        sample.setBackground(Theme.createRoundRectDrawable(dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f),
-                Theme.getColor(Theme.key_windowBackgroundWhite, provider)));
+    private static void styleSample(MainTabsLayout sample, FrameLayout host, Theme.ResourcesProvider provider) {
+        sample.configureMainCapsuleGeometry();
+        // A theme-colored local source, not a capture of the user's real chat list.
+        org.telegram.utils.glass.source.GlassSourceColor source = new org.telegram.utils.glass.source.GlassSourceColor();
+        int background = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
+        source.setColor(background);
+        host.setBackgroundColor(background);
+        org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory factory =
+                new org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory(source);
+        sample.installMainCapsuleBackground(factory);
     }
 
     static View createOverviewSample(Context context, Theme.ResourcesProvider provider, int account) {
@@ -220,7 +221,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         content.setOrientation(LinearLayout.VERTICAL);
         FrameLayout host = new FrameLayout(context);
         MainTabsLayout sample = new MainTabsLayout(context, provider);
-        styleSample(sample, provider);
+        styleSample(sample, host, provider);
         org.telegram.messenger.MessagesController controller = org.telegram.messenger.MessagesController.getInstance(account);
         int overrides = MainTabsActivity.oriGramTabVisibilityOverrides();
         boolean labels = MainTabsActivity.oriGramTabLabelsVisible();
