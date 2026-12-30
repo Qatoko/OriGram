@@ -95,7 +95,7 @@ public final class OriGramPreviewLayout {
             android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
             float corner = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
             surface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
-            surface.setColor(Theme.getColor(Theme.key_dialogBackground, provider));
+            surface.setColor(OriGramSettingsCapsules.controlSurfaceColor(provider));
             panel.setBackground(surface);
             addView(panel, new LayoutParams(-1, 0, 1f));
             View handle = new View(context) {

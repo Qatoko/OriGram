@@ -1,5 +1,6 @@
 package org.telegram.ui.Components;
 
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.content.Context;
@@ -51,13 +52,34 @@ public final class OriGramSettingsCapsules {
 
     /** Same foreground accent as the preview tabs; selection does not tint the surface. */
     public static int selectionLabelColor(Theme.ResourcesProvider provider, boolean selected) {
-        return Theme.getColor(selected ? Theme.key_featuredStickers_addButton
+        int foreground = Theme.getColor(selected ? Theme.key_featuredStickers_addButton
                 : Theme.key_windowBackgroundWhiteBlackText, provider);
+        return readableForeground(foreground, controlSurfaceColor(provider), 5.5);
+    }
+
+    /** Adjust only low-contrast theme colors, retaining their hue as far as possible. */
+    static int readableForeground(int foreground, int surface, double minimumContrast) {
+        int background = ColorUtils.setAlphaComponent(surface, 255);
+        if (ColorUtils.calculateContrast(foreground, background) >= minimumContrast) return foreground;
+        int opaque = ColorUtils.compositeColors(foreground, background);
+        double light = ColorUtils.calculateContrast(Color.WHITE, background);
+        double dark = ColorUtils.calculateContrast(Color.BLACK, background);
+        int target = light >= dark ? Color.WHITE : Color.BLACK;
+        if (Math.max(light, dark) < minimumContrast) return target;
+        float low = 0f, high = 1f;
+        for (int i = 0; i < 10; i++) {
+            float mid = (low + high) / 2f;
+            int candidate = ColorUtils.blendARGB(opaque, target, mid);
+            if (ColorUtils.calculateContrast(candidate, background) >= minimumContrast) high = mid;
+            else low = mid;
+        }
+        return ColorUtils.blendARGB(opaque, target, high);
     }
 
     /** Secondary labels follow the current (possibly animated) foreground. */
     public static int secondaryTextColor(int primary, int surface) {
-        return ColorUtils.blendARGB(primary, surface, .25f);
+        int readable = readableForeground(primary, surface, 5.5);
+        return readableForeground(ColorUtils.blendARGB(readable, surface, .25f), surface, 4.5);
     }
 
     /** A centered two-line label whose hint follows the foreground on every draw. */

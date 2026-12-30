@@ -1,5 +1,8 @@
 package org.telegram.messenger;
 
+import android.content.Context;
+import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.text.TextUtils;
 import android.util.SparseArray;
 
@@ -171,19 +174,44 @@ public final class OriGramSettingsStrings {
         return TextUtils.isEmpty(value) ? null : value;
     }
 
-    // Only intercept the explicitly registered client resources; leave all Telegram strings alone.
+    // Telegram 13.5 uses generated localization tables, which may omit client XML resources.
+    // Keep dictionary-backed translations first, then resolve only OriGram's own XML strings
+    // using the selected Telegram locale without changing the app-wide configuration.
     static String getResourceText(String name, int res, LocaleController.LocaleInfo info, Locale locale) {
         String key = res != 0 ? RESOURCE_KEYS.get(res) : null;
         if (key == null && name != null && name.startsWith("OriGram")) key = NAMED_KEYS.get(name);
-        if (key == null) return null;
-        JSONObject translations = dictionary();
-        String language = language(info, locale, translations);
-        String value = lookup(key, language, translations);
-        if ("update_fallback".equals(key) && value != null) {
-            String sky = lookup("icon_sky", language, translations);
-            return sky == null ? null : String.format(Locale.ROOT, value, sky);
+        if (key != null) {
+            JSONObject translations = dictionary();
+            String language = language(info, locale, translations);
+            String value = lookup(key, language, translations);
+            if ("update_fallback".equals(key) && value != null) {
+                String sky = lookup("icon_sky", language, translations);
+                if (sky != null) return String.format(Locale.ROOT, value, sky);
+            } else if (value != null) {
+                return value;
+            }
         }
-        return value;
+        return getClientXmlText(name, res, locale);
+    }
+
+    private static String getClientXmlText(String name, int res, Locale locale) {
+        Context context = ApplicationLoader.applicationContext;
+        if (context == null || (res == 0 && (name == null || !name.startsWith("OriGram")))) return null;
+        try {
+            Resources resources = context.getResources();
+            int id = res;
+            if (id == 0) id = resources.getIdentifier(name, "string", context.getPackageName());
+            if (id == 0 || !resources.getResourceEntryName(id).startsWith("OriGram")
+                    || !"string".equals(resources.getResourceTypeName(id))) return null;
+            if (locale != null && !locale.equals(resources.getConfiguration().locale)) {
+                Configuration config = new Configuration(resources.getConfiguration());
+                config.setLocale(locale);
+                resources = context.createConfigurationContext(config).getResources();
+            }
+            return resources.getString(id);
+        } catch (Resources.NotFoundException e) {
+            return null;
+        }
     }
 
     public static String ogText(String key, Object... args) {
