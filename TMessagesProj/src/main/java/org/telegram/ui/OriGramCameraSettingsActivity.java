@@ -291,6 +291,17 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
             }
         }
     }
+    static View createOverviewSample(Context context, Theme.ResourcesProvider provider, int account) {
+        OriGramCameraSettingsActivity sample = new OriGramCameraSettingsActivity();
+        sample.setCurrentAccount(account);
+        sample.setResourceProvider(provider);
+        FrameLayout host = new FrameLayout(context);
+        Preview preview = sample.new Preview(context);
+        preview.label.setVisibility(View.GONE);
+        host.addView(preview, new FrameLayout.LayoutParams(-1, dp(246)));
+        return host;
+    }
+
     private class Preview extends FrameLayout{
         final View scene;
         final LinearLayout controls;

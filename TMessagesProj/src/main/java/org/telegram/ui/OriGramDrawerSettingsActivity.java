@@ -17,6 +17,7 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.core.view.OneShotPreDrawListener;
@@ -141,6 +142,43 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
 
     private Entry entry(int position) {
         return position < 0 || position >= entries.size() ? null : entries.get(position);
+    }
+
+    static View createOverviewSample(Context context, Theme.ResourcesProvider provider, int account) {
+        LinearLayout sample = new LinearLayout(context);
+        sample.setOrientation(LinearLayout.VERTICAL);
+        int side = OriGramDrawerItems.side();
+        int[] panels = side == OriGramDrawerItems.SPLIT
+                ? new int[]{OriGramDrawerItems.LEFT, OriGramDrawerItems.RIGHT}
+                : new int[]{OriGramDrawerItems.BOTH};
+        for (int panel : panels) {
+            LinearLayout body = new LinearLayout(context);
+            body.setOrientation(LinearLayout.VERTICAL);
+            body.setPadding(dp(8), dp(8), dp(8), dp(8));
+            body.setBackground(Theme.createRoundRectDrawable(dp(OriGramDrawerItems.cornerRadiusDp()),
+                    Theme.getColor(Theme.key_windowBackgroundWhite, provider)));
+            if (panel != OriGramDrawerItems.BOTH) {
+                TextView heading = OriGramSettingsCapsules.heading(context, provider, getString(panel == OriGramDrawerItems.LEFT
+                        ? R.string.OriGramDrawerLeftPanel : R.string.OriGramDrawerRightPanel));
+                body.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+            }
+            if (panel == OriGramDrawerItems.BOTH || OriGramDrawerItems.profileSide() == panel) {
+                LinearLayout profile = org.telegram.ui.Components.OriGramDrawer.createProfileCard(
+                        context, provider, account, OriGramDrawerItems.compactProfile());
+                body.addView(profile, new LinearLayout.LayoutParams(-1, -2));
+            }
+            LinearLayout destinations = new LinearLayout(context);
+            destinations.setOrientation(LinearLayout.VERTICAL);
+            org.telegram.ui.Components.OriGramDrawerContent.populate(destinations, provider, account,
+                    provider != null ? provider.isDark() : Theme.isCurrentThemeDark(), panel,
+                    item -> true, item -> {}, did -> {}, null, java.util.Collections.emptyList(),
+                    new java.util.HashSet<>(OriGramDrawerLayout.collapsedSections(account, panel)), null);
+            body.addView(destinations, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            if (sample.getChildCount() != 0) lp.topMargin = dp(6);
+            sample.addView(body, lp);
+        }
+        return sample;
     }
 
     private void appendPanel(int panel) {

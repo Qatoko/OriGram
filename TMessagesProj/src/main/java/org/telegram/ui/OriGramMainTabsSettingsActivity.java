@@ -80,13 +80,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         FrameLayout host = new FrameLayout(context);
         host.setPadding(0, dp(8), 0, dp(8));
         preview = new ReorderPreview(context);
-        preview.setClipChildren(false);
-        int pad = dp(DialogsActivity.MAIN_TABS_MARGIN + 4);
-        preview.setPadding(pad, pad, pad, pad);
-        preview.setMaxWidth(dp(328 + DialogsActivity.MAIN_TABS_MARGIN * 2));
-        // A flat theme surface in the editor: no real page or blur source behind it.
-        preview.setBackground(Theme.createRoundRectDrawable(dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f),
-                getThemedColor(Theme.key_windowBackgroundWhite)));
+        styleSample(preview, getResourceProvider());
         tabs = new GlassTabView[OriGramMainTabOrder.COUNT];
         for (final int id : order) {
             GlassTabView tab = MainTabsActivity.createOriGramTab(context, getResourceProvider(), currentAccount, id);
@@ -163,6 +157,45 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         fragmentView = root;
         refresh(false);
         return root;
+    }
+
+    private static void styleSample(MainTabsLayout sample, Theme.ResourcesProvider provider) {
+        sample.setClipChildren(false);
+        int pad = dp(DialogsActivity.MAIN_TABS_MARGIN + 4);
+        sample.setPadding(pad, pad, pad, pad);
+        sample.setMaxWidth(dp(328 + DialogsActivity.MAIN_TABS_MARGIN * 2));
+        sample.setBackground(Theme.createRoundRectDrawable(dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f),
+                Theme.getColor(Theme.key_windowBackgroundWhite, provider)));
+    }
+
+    static View createOverviewSample(Context context, Theme.ResourcesProvider provider, int account) {
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout host = new FrameLayout(context);
+        MainTabsLayout sample = new MainTabsLayout(context, provider);
+        styleSample(sample, provider);
+        org.telegram.messenger.MessagesController controller = org.telegram.messenger.MessagesController.getInstance(account);
+        int overrides = MainTabsActivity.oriGramTabVisibilityOverrides();
+        boolean labels = MainTabsActivity.oriGramTabLabelsVisible();
+        GlassTabView selected = null;
+        for (int id : MainTabsActivity.oriGramTabOrder()) {
+            GlassTabView tab = MainTabsActivity.createOriGramTab(context, provider, account, id);
+            sample.addView(tab);
+            sample.addTabToIgnoreClick(tab);
+            tab.setOriGramMainTabLabelsVisible(labels, false);
+            sample.setViewVisible(tab, OriGramMainTabOrder.visible(id, controller.newsFeedAllowed(), controller.callsTabShown(), overrides), false);
+            if (id == OriGramMainTabOrder.CHATS) selected = tab;
+        }
+        if (selected != null) sample.setTabSelected(selected, false);
+        boolean hidden = MainTabsActivity.isOriGramCapsuleHidden();
+        sample.setAlpha(hidden ? .6f : 1f);
+        host.addView(sample, new FrameLayout.LayoutParams(-1, dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS), Gravity.CENTER));
+        content.addView(host, new LinearLayout.LayoutParams(-1, -2));
+        if (hidden) {
+            TextView label = OriGramSettingsCapsules.heading(context, provider, ogText("main_tabs_preview_hidden"));
+            content.addView(label, new LinearLayout.LayoutParams(-1, -2));
+        }
+        return content;
     }
 
     private boolean isTabShown(int id) {

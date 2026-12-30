@@ -716,6 +716,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int stickersSectionRow, mediaSoundSectionRow, otherSectionRow;
     private int mediaSoundHeaderRow, otherHeaderRow;
     private int cameraEditorRow, drawerEditorRow, mainTabsEditorRow, chatListHeaderEditorRow;
+    private int headerOverviewGap, tabsOverviewGap, drawerOverviewGap, cameraOverviewGap;
     @Keep
     private int liteModeRow;
     private int liteModeInfoRow;
@@ -4853,9 +4854,61 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     addView(viewport, OriGramPreviewLayout.wallpaperCardParams());
                 } else {
                     viewport.addView(preview, new ScrollView.LayoutParams(-1, -2));
-                    addView(viewport, new LinearLayout.LayoutParams(-1, -2));
+                    viewport.roundOverview(12);
+                    addView(viewport, OriGramPreviewLayout.wallpaperCardParams());
                 }
             }
+        }
+    }
+
+    /** Passive content: tapping opens the editor, never changes a setting or opens a chat. */
+    private final class InterfaceOverviewSample extends LinearLayout {
+        final int kind;
+        InterfaceOverviewSample(Context context, int kind) {
+            super(context);
+            this.kind = kind;
+            setOrientation(VERTICAL);
+            setClipChildren(true);
+            setClipToPadding(true);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        }
+        @Override public boolean dispatchTouchEvent(MotionEvent event) { return false; }
+        void refresh() {
+            removeAllViews();
+            View sample;
+            switch (kind) {
+                case 0:
+                    sample = OriGramChatListHeaderSettingsActivity.createOverviewSample(getContext(), getResourceProvider(), currentAccount);
+                    break;
+                case 1:
+                    sample = OriGramMainTabsSettingsActivity.createOverviewSample(getContext(), getResourceProvider(), currentAccount);
+                    break;
+                case 2:
+                    sample = OriGramDrawerSettingsActivity.createOverviewSample(getContext(), getResourceProvider(), currentAccount);
+                    break;
+                default:
+                    sample = OriGramCameraSettingsActivity.createOverviewSample(getContext(), getResourceProvider(), currentAccount);
+                    break;
+            }
+            addView(sample, new LinearLayout.LayoutParams(-1, -2));
+        }
+    }
+
+    private void openInterfaceOverview(int kind) {
+        switch (kind) {
+            case 0: presentFragment(new OriGramChatListHeaderSettingsActivity()); break;
+            case 1: presentFragment(new OriGramMainTabsSettingsActivity()); break;
+            case 2: presentFragment(new OriGramDrawerSettingsActivity()); break;
+            case 3: presentFragment(new OriGramCameraSettingsActivity()); break;
+        }
+    }
+
+    private CharSequence interfaceOverviewTitle(int kind) {
+        switch (kind) {
+            case 0: return ogText("list_header_editor");
+            case 1: return ogText("main_tabs_editor");
+            case 2: return ogText("main_tabs_open_drawer");
+            default: return getString(R.string.OriGramCameraCamera);
         }
     }
 
@@ -4953,6 +5006,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         drawerEditorRow = -1;
         mainTabsEditorRow = -1;
         chatListHeaderEditorRow = -1;
+        headerOverviewGap = tabsOverviewGap = drawerOverviewGap = cameraOverviewGap = -1;
         otherHeaderRow = -1;
         mediaSoundSectionRow = -1;
         otherSectionRow = -1;
@@ -5064,9 +5118,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             chatListRow = rowCount++;
             chatListInfoRow = rowCount++;
             chatListHeaderEditorRow = rowCount++;
+            headerOverviewGap = rowCount++;
             mainTabsEditorRow = rowCount++;
+            tabsOverviewGap = rowCount++;
             drawerEditorRow = rowCount++;
+            drawerOverviewGap = rowCount++;
             cameraEditorRow = rowCount++;
+            cameraOverviewGap = rowCount++;
 
         } else if (currentType == THEME_TYPE_LOGIC) {
             messagesHeaderRow = rowCount++;
@@ -7664,6 +7722,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final static int TYPE_ORIGRAM_CHAT_LIST_PREVIEW = 27;
         private final static int TYPE_ORIGRAM_MENU_PREVIEW = 28;
         private final static int TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL = 30;
+        private final static int TYPE_INTERFACE_HEADER = 38, TYPE_INTERFACE_TABS = 39, TYPE_INTERFACE_DRAWER = 40, TYPE_INTERFACE_CAMERA = 41;
         private final static int TYPE_LOGIC_TOGGLE = 31, TYPE_LOGIC_DROPDOWN = 32, TYPE_LOGIC_BROWSER = 33, TYPE_LOGIC_HEADER = 34, TYPE_LOGIC_GAP = 35, TYPE_UTILITY_SPEECH = 36, TYPE_APPEARANCE_ASSETS_PREVIEW = 37;
 
 
@@ -7686,7 +7745,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     type == TYPE_NIGHT_THEME || type == TYPE_THEME_LIST || type == TYPE_THEME_ACCENT_LIST ||
                     type == TYPE_TEXT_PREFERENCE || type == 18 || type == TYPE_APP_ICON || type == TYPE_CHOOSE_COLOR ||
                     type == TYPE_CHAT_APPEARANCE_PREVIEW || type == TYPE_ORIGRAM_MENU_PREVIEW || type == TYPE_APPEARANCE_ASSETS_PREVIEW ||
-                    type == TYPE_LOGIC_TOGGLE || type == TYPE_LOGIC_DROPDOWN || type == TYPE_LOGIC_BROWSER || type == TYPE_UTILITY_SPEECH;
+                    type == TYPE_LOGIC_TOGGLE || type == TYPE_LOGIC_DROPDOWN || type == TYPE_LOGIC_BROWSER || type == TYPE_UTILITY_SPEECH ||
+                    type >= TYPE_INTERFACE_HEADER && type <= TYPE_INTERFACE_CAMERA;
         }
 
         private void showOptionsForTheme(Theme.ThemeInfo themeInfo, View anchor) {
@@ -7809,6 +7869,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL:
                     view = new VideoSeekIntervalCell(mContext);
                     break;
+                case TYPE_INTERFACE_HEADER:
+                case TYPE_INTERFACE_TABS:
+                case TYPE_INTERFACE_DRAWER:
+                case TYPE_INTERFACE_CAMERA: {
+                    final int kind = viewType - TYPE_INTERFACE_HEADER;
+                    InterfaceOverviewSample preview = new InterfaceOverviewSample(mContext, kind);
+                    view = new PersonalizationPreviewCell(mContext, interfaceOverviewTitle(kind), preview, () -> openInterfaceOverview(kind));
+                    break;
+                }
                 case TYPE_APPEARANCE_ASSETS_PREVIEW: {
                     AppearanceAssetsPreview preview = new AppearanceAssetsPreview(mContext);
                     preview.setOnClickListener(v -> openAppearanceAssets());
@@ -8092,6 +8161,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     break;
                 case TYPE_BUBBLE_RADIUS:
                     ((BubbleRadiusCell) holder.itemView).reload();
+                    break;
+                case TYPE_INTERFACE_HEADER:
+                case TYPE_INTERFACE_TABS:
+                case TYPE_INTERFACE_DRAWER:
+                case TYPE_INTERFACE_CAMERA:
+                    ((InterfaceOverviewSample) previewContent(holder)).refresh();
                     break;
                 case TYPE_APPEARANCE_ASSETS_PREVIEW:
                     ((AppearanceAssetsPreview) previewContent(holder)).refresh(false);
@@ -8470,6 +8545,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
             if (position == iconPackRow && currentType == THEME_TYPE_BASIC) return TYPE_APPEARANCE_ASSETS_PREVIEW;
             if (position == videoSeekIntervalRow) return TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL;
+            if (currentType == THEME_TYPE_BASIC) {
+                if (position == chatListHeaderEditorRow) return TYPE_INTERFACE_HEADER;
+                if (position == mainTabsEditorRow) return TYPE_INTERFACE_TABS;
+                if (position == drawerEditorRow) return TYPE_INTERFACE_DRAWER;
+                if (position == cameraEditorRow) return TYPE_INTERFACE_CAMERA;
+                if (position == headerOverviewGap || position == tabsOverviewGap ||
+                        position == drawerOverviewGap || position == cameraOverviewGap) return TYPE_SHADOW;
+            }
             if (position == scheduleFromRow || position == distanceRow ||
                     position == scheduleToRow || position == scheduleUpdateLocationRow ||
                     position == contactsReimportRow || position == contactsSortRow ||

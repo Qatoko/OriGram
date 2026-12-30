@@ -396,11 +396,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         sample.setOrientation(LinearLayout.VERTICAL);
         sample.setBackground(Theme.createRoundRectDrawable(dp(20), getThemedColor(Theme.key_windowBackgroundWhite)));
         sample.setClipToOutline(true);
-        preview = new ActionBar(context, getResourceProvider());
-        preview.setOccupyStatusBar(false);
-        preview.setBackButtonDrawable(new MenuDrawable());
-        preview.setItemsColor(getThemedColor(Theme.key_actionBarDefaultIcon), false);
-        preview.setTitleColor(getThemedColor(Theme.key_actionBarDefaultTitle));
+        preview = createSampleBar(context, getResourceProvider());
         ActionBarMenu previewMenu = preview.createMenu();
         // Keep additional pointers in the same button gesture instead of
         // dispatching a separate tap to another demonstration button.
@@ -559,6 +555,52 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         refresh();
         fragmentView = root;
         return root;
+    }
+
+    private static ActionBar createSampleBar(Context context, Theme.ResourcesProvider provider) {
+        ActionBar bar = new ActionBar(context, provider);
+        bar.setOccupyStatusBar(false);
+        bar.setBackButtonDrawable(new MenuDrawable());
+        bar.setItemsColor(Theme.getColor(Theme.key_actionBarDefaultIcon, provider), false);
+        bar.setTitleColor(Theme.getColor(Theme.key_actionBarDefaultTitle, provider));
+        return bar;
+    }
+
+    static View createOverviewSample(Context context, Theme.ResourcesProvider provider, int account) {
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setBackground(Theme.createRoundRectDrawable(dp(16), Theme.getColor(Theme.key_windowBackgroundWhite, provider)));
+        content.setClipToOutline(true);
+        String title = usesFolderTitle() ? getString(R.string.FilterAllChats) : "OriGram";
+        for (boolean stories : new boolean[]{false, true}) {
+            // Same ActionBar, order and story renderer as the full editor.
+            OriGramChatListHeaderSettingsActivity sample = new OriGramChatListHeaderSettingsActivity();
+            sample.setCurrentAccount(account);
+            sample.setResourceProvider(provider);
+            ActionBar bar = sample.preview = createSampleBar(context, provider);
+            bar.setCenterTitleAndGlass(isCentered());
+            bar.setOriGramRegularTitle(regularTitle());
+            bar.setTitle(stories ? null : title);
+            ActionBarMenu menu = bar.createMenu();
+            ActionBarMenuItem lock = menu.addItem(1, R.drawable.outline_header_lock_24);
+            ActionBarMenuItem downloads = menu.addItem(3, R.drawable.msg_download);
+            ActionBarMenuItem options = menu.addItem(4, R.drawable.ic_ab_other);
+            applyButtonOrder(menu, lock, downloads, options);
+            lock.setVisibility(stories ? View.GONE : View.VISIBLE);
+            downloads.setVisibility(!stories || alwaysShowDownloads() ? View.VISIBLE : View.GONE);
+            FrameLayout frame = new FrameLayout(context);
+            frame.addView(bar, new FrameLayout.LayoutParams(-1, -2));
+            if (stories) {
+                StoryHeaderSample story = sample.new StoryHeaderSample(context);
+                story.title = showStoryCount() ? org.telegram.messenger.LocaleController.formatPluralString("Stories", 3) : title;
+                story.count = compactStories() ? 1 : 3;
+                story.centered = isCentered() && !showStoryCount();
+                story.trailing = storiesOnRight();
+                frame.addView(story, new FrameLayout.LayoutParams(-1, -1));
+            }
+            content.addView(frame, new LinearLayout.LayoutParams(-1, -2));
+        }
+        return content;
     }
 
     private TextView sampleFolder(Context context, String title, boolean personal) {
