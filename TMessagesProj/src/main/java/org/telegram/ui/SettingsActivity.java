@@ -4012,36 +4012,36 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 switch (type) {
                     case 0: resource = R.drawable.msg_palette; break;
                     case 1: resource = R.drawable.msg_list; break;
-                    case 2: resource = R.drawable.settings_sounds; break;
+                    case 2: resource = R.drawable.msg_voice_speaker; break;
                     case 3: resource = R.drawable.msg_photos; break;
-                    case 4: resource = R.drawable.settings_privacy; break;
+                    case 4: resource = R.drawable.msg2_secret; break;
                     case 5: resource = R.drawable.ori_native_settings_logic; break;
-                    case 6: resource = R.drawable.menu_premium_tools; break;
+                    case 6: resource = R.drawable.msg_customize; break;
                     case 7: resource = R.drawable.msg_speed; break;
-                    case 8: resource = R.drawable.settings_devices; break;
-                    case 9: resource = R.drawable.settings_data; break;
-                    case 10: resource = R.drawable.origram_pack_native_msg_notifications; break;
-                    case 11: resource = R.drawable.settings_language; break;
+                    case 8: resource = R.drawable.msg2_devices; break;
+                    case 9: resource = R.drawable.msg2_data; break;
+                    case 10: resource = R.drawable.msg_notifications; break;
+                    case 11: resource = R.drawable.msg2_language; break;
                     case 12: resource = R.drawable.msg_location; break;
-                    case 14: resource = R.drawable.settings_premium; break;
-                    case 15: resource = R.drawable.settings_ask; break;
-                    case 16: resource = R.drawable.settings_folders; break;
-                    case 17: resource = R.drawable.settings_gift; break;
-                    case 18: resource = R.drawable.settings_stars; break;
+                    case 14: resource = R.drawable.msg_fave; break;
+                    case 15: resource = R.drawable.msg2_ask_question; break;
+                    case 16: resource = R.drawable.msg2_folder; break;
+                    case 17: resource = R.drawable.menu_gift; break;
+                    case 18: resource = R.drawable.msg_fave; break;
                     case 19: resource = R.drawable.msg_theme; break;
-                    case 20: resource = R.drawable.msg_filled_data_music; break;
-                    case 21: resource = R.drawable.ori_native_settings_fun; break;
+                    case 20: resource = R.drawable.msg_tone_on; break;
+                    case 21: resource = R.drawable.outline_craft; break;
                     case 22: resource = R.drawable.ori_native_settings_playlist; break;
                     case 24: resource = R.drawable.msg_photos; break;
                     case 25: resource = R.drawable.outline_header_qr_24; break;
-                    case 26: resource = R.drawable.ori_native_settings_record; break;
-                    case 27: resource = R.drawable.origram_pack_native_msg_block; break;
+                    case 26: resource = R.drawable.msg_video; break;
+                    case 27: resource = R.drawable.msg_block; break;
                     case 28: resource = R.drawable.msg_log; break;
                     case 29: resource = R.drawable.msg_emoji_smiles; break;
                     case 30: resource = R.drawable.msg_sticker; break;
                     case 31: resource = R.drawable.msg_gif; break;
                     case 13: resource = R.drawable.origram_icon_sky_foreground; break;
-                    case 23: resource = 0; break;
+                    case 23: resource = R.drawable.ori_settings_battery_outline; break;
                     default: resource = R.drawable.msg_settings_old; break;
                 }
                 artwork = resource == 0 ? null : context.getDrawable(
@@ -4083,22 +4083,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     int left = (getWidth() - w) / 2, top = (getHeight() - h) / 2;
                     artwork.setBounds(left, top, left + w, top + h);
                     artwork.draw(c);
-                    return;
+                    if (!isBattery) return;
                 }
-                if (!isBattery) return;
+                if (!isBattery || batteryLevel <= 0) return;
+                // The shell and terminal are the actual settings_power path;
+                // only the charge fill follows the device's current percentage.
                 c.save();
                 c.translate((getWidth() - size) / 2f, (getHeight() - size) / 2f);
-                c.scale(size / 24f, size / 24f);
-                // Match the native settings_power silhouette, keeping the live charge fill.
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(1.45f);
-                c.drawRoundRect(3.5f, 6.7f, 18.2f, 17.3f, 2.4f, 2.4f, p);
+                c.scale(size / 72f, size / 72f);
                 p.setStyle(Paint.Style.FILL);
-                c.drawRoundRect(19.8f, 9.4f, 21.3f, 14.6f, .75f, .75f, p);
-                if (batteryLevel > 0) {
-                    float right = 5.6f + 10.5f * Math.min(batteryLevel, 100) / 100f;
-                    c.drawRoundRect(5.6f, 8.8f, right, 15.2f, .9f, .9f, p);
-                }
+                float right = 16.1f + 33.6f * Math.min(batteryLevel, 100) / 100f;
+                c.drawRoundRect(16.1f, 25.1025641f, right, 46.8974359f,
+                        Math.min(3.2f, (right - 16.1f) / 2f), 3.2f, p);
                 c.restore();
             }
         }

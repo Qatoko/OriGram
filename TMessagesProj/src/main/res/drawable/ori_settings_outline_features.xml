@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M9 17V15C5.8 13.3 5.2 9.4 7.3 6.5C9.6 3.2 14.4 3.2 16.7 6.5C18.8 9.4 18.2 13.3 15 15V17Z M9.5 20H14.5 M12 7V11 M10 9H14" />
-</vector>
+<!-- Compatibility name: original Telegram drawable, without redrawing its path. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/menu_lightbulb"
+    android:insetLeft="0dp" android:insetTop="0dp"
+    android:insetRight="0dp" android:insetBottom="0dp" />
