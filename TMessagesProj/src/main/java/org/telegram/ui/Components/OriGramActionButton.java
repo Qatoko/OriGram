@@ -160,7 +160,6 @@ public class OriGramActionButton extends OriGramPressMotion.Text implements Them
 
     @Override public void updateColors() {
         int base = OriGramSettingsCapsules.controlSurfaceColor(provider);
-        int surrounding = color(Theme.key_dialogBackground);
         if (exceptionStyle && kind != Kind.DESTRUCTIVE) {
             int accent = exceptionAccent(base);
             base = ColorUtils.blendARGB(base, accent, .14f);
@@ -170,8 +169,8 @@ public class OriGramActionButton extends OriGramPressMotion.Text implements Them
         }
         Drawable front = Theme.createSimpleSelectorRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), base, color(Theme.key_listSelector), 0xFF000000);
         if (kind == Kind.COLLECTION) {
-            Drawable far = Theme.createRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), ColorUtils.blendARGB(surrounding, base, .48f));
-            Drawable near = Theme.createRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), ColorUtils.blendARGB(surrounding, base, .76f));
+            Drawable far = Theme.createRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), OriGramSettingsCapsules.controlSurfaceColor(provider));
+            Drawable near = Theme.createRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), OriGramSettingsCapsules.sectionSurfaceColor(provider));
             LayerDrawable layers = new LayerDrawable(new Drawable[]{far, near, front});
             layers.setLayerInset(0, dp(12), 0, dp(12), dp(10));
             layers.setLayerInset(1, dp(6), dp(5), dp(6), dp(5));

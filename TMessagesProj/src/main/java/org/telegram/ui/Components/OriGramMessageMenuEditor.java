@@ -2763,7 +2763,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private ArrayList<OriGramControlMorph.Tile> captureTiles() {
-        return OriGramControlMorph.captureScroll(additionsScroll, color(Theme.key_dialogBackground), view -> {
+        return OriGramControlMorph.captureScroll(additionsScroll, OriGramSettingsCapsules.controlSurfaceColor(provider), view -> {
             if (view instanceof OriGramSettingsCapsules.Group) return OriGramControlMorph.SECTION_SURFACE;
             if (sectionChanging && view instanceof CenteredRow && view.getTag() instanceof String
                     && ((String) view.getTag()).startsWith("morph:action:")) {

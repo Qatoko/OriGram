@@ -4476,15 +4476,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private ArrayList<OriGramControlMorph.Tile> captureTiles() {
-            int surface = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
-            if (surface == Theme.getColor(Theme.key_dialogBackground, getResourceProvider()))
-                surface = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
             if (selectedTab == 1 || selectedTab == 2) {
                 View host = tabHost(selectedTab);
                 return OriGramControlMorph.capture(host, editorContent, host.getLeft(), host.getTop(),
-                        surface, view -> OriGramControlMorph.NATIVE_VIEWPORT);
+                        OriGramSettingsCapsules.sectionSurfaceColor(getResourceProvider()), view -> OriGramControlMorph.NATIVE_VIEWPORT);
             }
-            return OriGramControlMorph.captureScroll(settingsScroll, editorContent, surface, view -> {
+            return OriGramControlMorph.captureScroll(settingsScroll, editorContent,
+                    OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()), view -> {
                 if (view instanceof OriGramSettingsCapsules.Group) return OriGramControlMorph.ARTWORK;
                 if (view instanceof org.telegram.ui.Components.OriGramCapsuleSlider
                         || view == quickReactionCell
