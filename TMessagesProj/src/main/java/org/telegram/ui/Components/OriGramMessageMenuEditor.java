@@ -656,7 +656,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             slide = value;
             invalidate();
         });
-        private boolean dragging, vertical, touching, interruptedSettle;
+        private boolean dragging, vertical, touching, interruptedSettle, ignoreTouchSequence;
         private long lastFrame;
         private float scrollVelocity;
         private ValueAnimator settle;
@@ -710,10 +710,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         public void setSelectedSection(int section) {
             if (section < 0 || section >= PASSIVE_SECTION_COUNT) return;
             if (selected == section && slide == 0f && settle == null && !dragging) return;
-            carouselFollow.stop();
-            if (settle != null) settle.cancel();
-            settle = null;
-            slide = 0f;
+            resetCarouselMotion();
             selected = section;
             updateDescription();
             invalidate();
@@ -740,19 +737,28 @@ public final class OriGramMessageMenuEditor extends Dialog {
             listMotion.attach(this);
             refresh();
         }
-        @Override protected void onDetachedFromWindow() {
+        private void resetCarouselMotion() {
             carouselFollow.stop();
+            ValueAnimator previous = settle;
+            settle = null;
+            if (previous != null) previous.cancel();
+            if (touching || dragging) ignoreTouchSequence = true;
+            if (dragging && getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+            slide = 0f;
+            dragging = vertical = touching = interruptedSettle = false;
+            lastFrame = 0;
+            scrollVelocity = 0f;
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            resetCarouselMotion();
             if (observer != null && observer.isAlive()) {
                 observer.removeOnScrollChangedListener(scrollListener);
                 observer.removeOnGlobalLayoutListener(layoutListener);
             }
             observer = null;
             listMotion.detach();
-            if (settle != null) settle.cancel();
-            settle = null;
-            slide = 0f;
-            dragging = vertical = touching = false;
-            scrollVelocity = 0f;
+            ignoreTouchSequence = false;
             java.util.Arrays.fill(cards, null);
             lastFrame = 0;
             super.onDetachedFromWindow();
@@ -760,12 +766,21 @@ public final class OriGramMessageMenuEditor extends Dialog {
         @Override public void onWindowFocusChanged(boolean focused) {
             super.onWindowFocusChanged(focused);
             lastFrame = 0;
-            if (focused) invalidate();
+            if (!focused) resetCarouselMotion();
+            invalidate();
         }
         @Override protected void onVisibilityChanged(View changed, int visibility) {
             super.onVisibilityChanged(changed, visibility);
+            if (carouselFollow == null) return;
             lastFrame = 0;
-            if (visibility == VISIBLE) invalidate();
+            if (visibility != VISIBLE) resetCarouselMotion();
+            else invalidate();
+        }
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (carouselFollow == null) return;
+            if (visibility != VISIBLE) resetCarouselMotion();
+            else invalidate();
         }
         @Override protected void onMeasure(int w, int h) {
             int width = MeasureSpec.getSize(w);
@@ -1047,9 +1062,27 @@ public final class OriGramMessageMenuEditor extends Dialog {
             settleTo(target - selected, target);
         }
 
+        private void commitCarouselSection(int target) {
+            int previous = selected;
+            selected = index(target);
+            slide = 0f;
+            if (previous != selected && sectionChanged != null) sectionChanged.accept(selected);
+            pauseUntil[selected] = android.os.SystemClock.uptimeMillis() + OriGramPreviewLayout.OVERVIEW_EDGE_PAUSE_MS;
+            lastFrame = 0;
+            scrollVelocity = 0f;
+            updateDescription();
+            invalidate();
+        }
+
         private void settleTo(int delta, int targetSection) {
             carouselFollow.stop();
-            if (settle != null) settle.cancel();
+            ValueAnimator previous = settle;
+            settle = null;
+            if (previous != null) previous.cancel();
+            if (!OriGramPressMotion.canAnimate(this)) {
+                commitCarouselSection(targetSection);
+                return;
+            }
             ValueAnimator animation = ValueAnimator.ofFloat(slide, -delta * stride());
             settle = animation;
             animation.setDuration(240);
@@ -1062,14 +1095,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     if (settle != animation) return;
                     settle = null;
                     if (!cancelled) {
-                        selected = index(selected + delta);
-                        slide = 0;
-                        if (sectionChanged != null) sectionChanged.accept(selected);
-                        pauseUntil[selected] = android.os.SystemClock.uptimeMillis() + OriGramPreviewLayout.OVERVIEW_EDGE_PAUSE_MS;
-                        lastFrame = 0;
-                        scrollVelocity = 0f;
-                        updateDescription();
-                        invalidate();
+                        commitCarouselSection(selected + delta);
                         if (selected != targetSection) settleToSection(targetSection);
                     }
                 }
@@ -1078,7 +1104,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
 
         @Override public boolean onTouchEvent(MotionEvent event) {
-            switch (event.getActionMasked()) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) ignoreTouchSequence = false;
+            else if (ignoreTouchSequence) return true;
+            switch (action) {
                 case MotionEvent.ACTION_DOWN:
                     interruptedSettle = settle != null;
                     if (interruptedSettle) {
@@ -1111,7 +1140,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
                         } else vertical = true;
                     }
                     if (dragging) {
-                        carouselFollow.setTarget(boundedSlide(dragStartSlide + dx));
+                        float target = boundedSlide(dragStartSlide + dx);
+                        if (OriGramPressMotion.canAnimate(this)) carouselFollow.setTarget(target);
+                        else carouselFollow.snap(target);
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
@@ -1137,6 +1168,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     return true;
                 case MotionEvent.ACTION_CANCEL:
                 case MotionEvent.ACTION_POINTER_DOWN:
+                    // Ignore the remaining fingers until the next fresh DOWN; otherwise
+                    // the final UP could accidentally open the editor.
+                    ignoreTouchSequence = true;
                     if (dragging || interruptedSettle) settleTo(0);
                     dragging = vertical = touching = false;
                     pauseUntil[selected] = android.os.SystemClock.uptimeMillis() + OriGramPreviewLayout.OVERVIEW_TOUCH_PAUSE_MS;
@@ -1145,6 +1179,27 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     return true;
             }
             return true;
+        }
+
+        @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setScrollable(PASSIVE_SECTION_COUNT > 1);
+            if (selected < PASSIVE_SECTION_COUNT - 1) info.addAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+            if (selected > 0) info.addAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+        }
+
+        @Override public boolean performAccessibilityAction(int action, android.os.Bundle arguments) {
+            int direction = action == android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD ? 1
+                    : action == android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD ? -1 : 0;
+            if (direction != 0) {
+                int target = index(selected + direction);
+                if (target == selected) return false;
+                resetCarouselMotion();
+                commitCarouselSection(target);
+                sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_SELECTED);
+                return true;
+            }
+            return super.performAccessibilityAction(action, arguments);
         }
 
         @Override public boolean performClick() {
