@@ -582,8 +582,10 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
             super(context);
         }
 
-        private Paint paint = new Paint();
-        private Path path = new Path();
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint sheetHandlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final OriGramSheetMotion.TopRim sheetTopRim = new OriGramSheetMotion.TopRim();
+        private final Path path = new Path();
         private Boolean lastOpen = null;
         boolean attached;
         SparseArray<ArrayList<EmojiImageView>> viewsGroupedByLines = new SparseArray<>();
@@ -630,7 +632,8 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
             if (!attached) {
                 return;
             }
-            paint.setColor(getThemedColor(Theme.key_dialogBackground));
+            final int sheetSurface = getThemedColor(Theme.key_dialogBackground) | 0xff000000;
+            paint.setColor(sheetSurface);
             Theme.applyDefaultShadow(paint);
             path.reset();
             float y = lastY = getListTop();
@@ -654,7 +657,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
                 }
             }
 
-            float r = dp((1f - statusBarT) * 14);
+            float r = AndroidUtilities.dpf2((1f - statusBarT) * OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
             AndroidUtilities.rectTmp.set(getPaddingLeft(), y, getWidth() - getPaddingRight(), getBottom() + r);
             path.addRoundRect(AndroidUtilities.rectTmp, r, r, Path.Direction.CW);
             canvas.drawPath(path, paint);
@@ -664,12 +667,15 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
                 updateLightStatusBar(lastOpen = open);
             }
 
-            Theme.dialogs_onlineCirclePaint.setColor(getThemedColor(Theme.key_sheet_scrollUp));
-            Theme.dialogs_onlineCirclePaint.setAlpha((int) (MathUtils.clamp(y / (float) AndroidUtilities.dp(20), 0, 1) * Theme.dialogs_onlineCirclePaint.getAlpha()));
-            int w = AndroidUtilities.dp(36);
-            y += AndroidUtilities.dp(10);
-            AndroidUtilities.rectTmp.set((getMeasuredWidth() - w) / 2, y, (getMeasuredWidth() + w) / 2, y + AndroidUtilities.dp(4));
-            canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(2), AndroidUtilities.dp(2), Theme.dialogs_onlineCirclePaint);
+            // The emoji sheet has a scrolling top edge rather than a fixed sheet container.
+            // Reuse the standard OriGram chrome at that actual edge.
+            final float chromeVisibility = MathUtils.clamp(y / (float) dp(20), 0f, 1f);
+            sheetTopRim.draw(canvas, getPaddingLeft(), y, getWidth() - getPaddingRight(),
+                    r, sheetSurface, chromeVisibility);
+            OriGramSheetMotion.drawHandle(canvas, sheetHandlePaint, getWidth() / 2f,
+                    y + dp(5), getThemedColor(Theme.key_dialogTextGray2),
+                    Math.round(96 * chromeVisibility));
+            y += dp(10);
 
             shadowView.setVisibility(listView.canScrollVertically(1) || removeButtonView.getVisibility() == View.VISIBLE ? View.VISIBLE : View.INVISIBLE);
             if (listView != null) {
