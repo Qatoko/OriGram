@@ -153,7 +153,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         previewCard.setBackground(rounded(color(Theme.key_windowBackgroundWhite), 16));
         previewCard.setClipToOutline(true);
         previewCard.setClickable(true);
-        previewArea.addView(previewCard, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL,
+        previewArea.addView(previewCard, LayoutHelper.createFrame(-1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL,
                 OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_TOP_DP,
                 OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_BOTTOM_DP));
         preview = new RecyclerView(context) {
@@ -902,8 +902,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             controlsScroll.forceLayout();
             panel.forceLayout();
         }
-        if (previewCard.getLayoutParams().height != previewSize) {
-            previewCard.getLayoutParams().height = previewSize;
+        int cardSize = Math.min(previewSize, previewHeight());
+        if (previewCard.getLayoutParams().height != cardSize) {
+            previewCard.getLayoutParams().height = cardSize;
             previewCard.forceLayout();
             preview.forceLayout();
             previewArea.forceLayout();

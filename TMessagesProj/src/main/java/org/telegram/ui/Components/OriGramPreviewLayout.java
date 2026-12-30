@@ -55,6 +55,49 @@ public final class OriGramPreviewLayout {
     /** Common in-fragment vertical container for a preview and its settings panel. */
     public static class Host extends LinearLayout {
         private final OriGramSheetMotion.HeightMotion previewMotion = new OriGramSheetMotion.HeightMotion();
+        private int manualHeight = -1, measuredHeight, maximumHeight;
+        private int dragStart, previousManualHeight;
+        private boolean resizing;
+
+        /** The measured viewport is the source of truth for both the panel and its sample. */
+        protected final int resolvePreviewHeight(int cap, int naturalHeight) {
+            maximumHeight = Math.max(0, cap);
+            measuredHeight = Math.max(0, Math.min(maximumHeight,
+                    manualHeight >= 0 ? manualHeight : naturalHeight));
+            return measuredHeight;
+        }
+
+        protected final boolean hasManualPreviewHeight() { return manualHeight >= 0; }
+
+        final boolean canResizePreview() { return maximumHeight > 0 && isLaidOut(); }
+
+        final void beginPreviewResize() {
+            previousManualHeight = manualHeight;
+            dragStart = measuredHeight;
+            manualHeight = dragStart;
+            resizing = true;
+            previewMotion.reset();
+        }
+
+        /** Only travel beyond the maximum viewport is eligible to dismiss the editor. */
+        final float resizePreview(float delta) {
+            if (!resizing) return 0f;
+            float requested = dragStart + delta;
+            int next = Math.max(0, Math.min(maximumHeight, Math.round(requested)));
+            if (manualHeight != next) {
+                manualHeight = next;
+                requestLayout();
+            }
+            return Math.max(0f, requested - maximumHeight);
+        }
+
+        final void finishPreviewResize(boolean cancelled) {
+            if (!resizing) return;
+            resizing = false;
+            if (cancelled) manualHeight = previousManualHeight;
+            else if (manualHeight <= dp(12)) manualHeight = 0;
+            requestLayout();
+        }
 
         public Host(Context context) {
             super(context);
@@ -64,9 +107,14 @@ public final class OriGramPreviewLayout {
         /** Animate toward the measured natural preview height, preserving the
          * remaining space for the settings panel. Never impose a fixed height. */
         protected final int smoothPreviewHeight(int widthSpec, int cap, int naturalHeight) {
-            return previewMotion.measure(this, widthSpec,
-                    MeasureSpec.makeMeasureSpec(Math.max(0, cap), MeasureSpec.AT_MOST),
-                    Math.max(0, Math.min(cap, naturalHeight)));
+            int target = resolvePreviewHeight(cap, naturalHeight);
+            if (hasManualPreviewHeight()) {
+                previewMotion.reset();
+                return target;
+            }
+            measuredHeight = previewMotion.measure(this, widthSpec,
+                    MeasureSpec.makeMeasureSpec(Math.max(0, cap), MeasureSpec.AT_MOST), target);
+            return measuredHeight;
         }
 
         @Override protected void onDetachedFromWindow() {
@@ -211,9 +259,13 @@ public final class OriGramPreviewLayout {
                         MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
                 natural = sample.getMeasuredHeight();
             }
-            int height = smoothPreviewHeight(widthSpec, cap, natural);
-            if (preview.getLayoutParams().height != height) {
-                preview.getLayoutParams().height = height;
+            int viewport = smoothPreviewHeight(widthSpec, cap, natural);
+            int height = split ? viewport : Math.min(viewport, Math.max(0, natural));
+            LayoutParams params = (LayoutParams) preview.getLayoutParams();
+            int topMargin = dp(PREVIEW_TOP_DP) + viewport - height;
+            if (params.height != height || params.topMargin != topMargin) {
+                params.height = height;
+                params.topMargin = topMargin;
                 preview.forceLayout();
                 panel.forceLayout();
             }

@@ -404,7 +404,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     if (preview == null) return;
                     int width = preview.getMeasuredWidth(), height = preview.getMeasuredHeight();
                     int x = (getWidth() - width) / 2;
-                    int y = dp(OriGramPreviewLayout.PREVIEW_TOP_DP);
+                    int y = Math.max(dp(OriGramPreviewLayout.PREVIEW_TOP_DP),
+                            getHeight() - dp(OriGramPreviewLayout.PREVIEW_BOTTOM_DP) - height);
                     preview.layout(x, y, x + width, y + height);
                 }
             };
@@ -433,11 +434,16 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             updateInsets();
             int height = OriGramPreviewLayout.availableHeight(heightSpec, this);
-            cap = OriGramPreviewLayout.fitPreview(height, Math.round(MeasureSpec.getSize(heightSpec) * .42f),
-                    OriGramPreviewLayout.panelChrome(0), panel.scroll.getPaddingBottom() + dp(44));
+            int chrome = OriGramPreviewLayout.panelChrome(0);
+            int minimumBody = panel.scroll.getPaddingBottom() + dp(44);
+            int defaultCap = OriGramPreviewLayout.fitPreview(height,
+                    Math.round(MeasureSpec.getSize(heightSpec) * .42f), chrome, minimumBody);
+            int fullCap = OriGramPreviewLayout.fitPreview(height, height, chrome, minimumBody);
+            cap = hasManualPreviewHeight() ? fullCap : defaultCap;
             measurePreview(MeasureSpec.getSize(widthSpec));
             int naturalPreviewHeight = panel.chatPreview == null ? 0 : panel.chatPreview.getMeasuredHeight();
-            int previewHeight = smoothPreviewHeight(widthSpec, cap, naturalPreviewHeight);
+            int previewHeight = smoothPreviewHeight(widthSpec, fullCap, naturalPreviewHeight);
+            cap = previewHeight;
             panel.getLayoutParams().height = OriGramPreviewLayout.panelHeight(height, previewHeight);
             super.onMeasure(widthSpec, heightSpec);
         }
