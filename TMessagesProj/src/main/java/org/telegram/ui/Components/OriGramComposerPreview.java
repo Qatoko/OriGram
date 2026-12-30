@@ -13,6 +13,9 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Menu;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.messenger.LocaleController;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -39,6 +42,8 @@ public final class OriGramComposerPreview extends FrameLayout {
     private final ImageView undo, redo, demoEdit;
     private boolean historyEnabled;
     private ItemOptions sampleMenu;
+    private AlertDialog mediaSample;
+    private int sampleActionIcon;
     private final Runnable updateHistory = this::refreshHistoryButtons;
     private int scrollOptions = -1;
     private int composerTextSize = -1;
@@ -160,7 +165,9 @@ public final class OriGramComposerPreview extends FrameLayout {
     }
 
     private void openSampleActions() {
-        if (!MessageOption.COMPOSER_CALCULATOR.enabled()) {
+        boolean calculator = MessageOption.COMPOSER_CALCULATOR.enabled();
+        boolean media = MessageOption.COMPOSER_QUICK_MEDIA.enabled();
+        if (!calculator && !media) {
             if (MessageOption.COMPOSER_UNDO.enabled()) editSample();
             return;
         }
@@ -173,7 +180,7 @@ public final class OriGramComposerPreview extends FrameLayout {
             });
         }
         final Editable text = field.getText();
-        if (text != null) {
+        if (calculator && text != null) {
             int a = field.getSelectionStart(), b = field.getSelectionEnd();
             final int start = a < 0 || b < 0 || a == b ? 0 : Math.min(a, b);
             final int end = a < 0 || b < 0 || a == b ? text.length() : Math.max(a, b);
@@ -185,11 +192,63 @@ public final class OriGramComposerPreview extends FrameLayout {
                         () -> applySampleCalculation(draft, start, end, result));
             }
         }
-        menu.add(R.drawable.iv_math, "12 × (3 + 2)", () -> insertCalculation("12 × (3 + 2)"));
-        menu.add(R.drawable.iv_math, "2.5 km → m", () -> insertCalculation("2.5 km → m"));
+        if (calculator) {
+            menu.add(R.drawable.iv_math, "12 × (3 + 2)", () -> insertCalculation("12 × (3 + 2)"));
+            menu.add(R.drawable.iv_math, "2.5 km → m", () -> insertCalculation("2.5 km → m"));
+        }
+        OriGramComposerQuickMediaMenu.add(menu, media, () -> showMediaSample(false),
+                media, () -> showMediaSample(true));
+        menu.forceTop(true);
         sampleMenu = menu;
         menu.setOnDismiss(() -> { if (sampleMenu == menu) sampleMenu = null; });
         menu.show();
+    }
+
+    private void dismissMediaSample() {
+        AlertDialog old = mediaSample;
+        mediaSample = null;
+        if (old != null) old.dismiss();
+    }
+
+    /** Demonstration only: never opens a gallery, EmojiView, or a sending flow. */
+    private void showMediaSample(boolean stickers) {
+        if (!isAttachedToWindow() || !isShown() || !MessageOption.COMPOSER_QUICK_MEDIA.enabled()) return;
+        dismissSampleMenu();
+        dismissMediaSample();
+        Context context = getContext();
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(8), dp(20), dp(8));
+        if (stickers) {
+            LinearLayout row = new LinearLayout(context);
+            row.setGravity(Gravity.CENTER);
+            for (String emoji : new String[]{"😺", "🐈", "🐾"}) {
+                TextView sample = new TextView(context);
+                sample.setText(emoji);
+                sample.setTextSize(32);
+                sample.setGravity(Gravity.CENTER);
+                row.addView(sample, new LinearLayout.LayoutParams(0, dp(72), 1f));
+            }
+            content.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            ImageView photo = new ImageView(context);
+            photo.setImageBitmap(OriGramPreviewAvatars.bitmap(context, OriGramPreviewAvatars.ORIGINAL));
+            photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            photo.setContentDescription(OriGramSettingsStrings.ogText("composer_recent_photo"));
+            content.addView(photo, new LinearLayout.LayoutParams(-1, dp(136)));
+        }
+        TextView hint = new TextView(context);
+        hint.setTextSize(14);
+        hint.setTextColor(Theme.getColor(Theme.key_dialogTextGray2, provider));
+        hint.setGravity(Gravity.CENTER);
+        hint.setText(OriGramSettingsStrings.ogText(stickers ? "composer_preview_sticker_hint" : "composer_preview_photo_hint"));
+        content.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+        final AlertDialog dialog = new AlertDialog.Builder(context, provider)
+                .setTitle(OriGramSettingsStrings.ogText(stickers ? "composer_recent_stickers" : "composer_recent_photo"))
+                .setView(content).setPositiveButton(LocaleController.getString(R.string.OK), null).create();
+        mediaSample = dialog;
+        dialog.setOnDismissListener(d -> { if (mediaSample == dialog) mediaSample = null; });
+        dialog.show();
     }
 
     private boolean canSampleCalculate() {
@@ -250,7 +309,8 @@ public final class OriGramComposerPreview extends FrameLayout {
         boolean canUndo = enabled && history.canStep(false), canRedo = enabled && history.canStep(true);
         LayoutParams fieldParams = (LayoutParams) field.getLayoutParams();
         boolean calculator = MessageOption.COMPOSER_CALCULATOR.enabled();
-        int bottomMargin = enabled || calculator ? dp(44) : 0;
+        boolean media = MessageOption.COMPOSER_QUICK_MEDIA.enabled();
+        int bottomMargin = enabled || calculator || media ? dp(44) : 0;
         if (fieldParams.bottomMargin != bottomMargin) {
             scroll.cancel();
             fieldParams.bottomMargin = bottomMargin;
@@ -258,9 +318,14 @@ public final class OriGramComposerPreview extends FrameLayout {
         }
         undo.setVisibility(enabled ? VISIBLE : GONE);
         redo.setVisibility(enabled ? VISIBLE : GONE);
-        demoEdit.setVisibility(enabled || calculator ? VISIBLE : GONE);
-        demoEdit.setImageResource(calculator ? R.drawable.iv_math : R.drawable.outline_profile_edit_24);
-        demoEdit.setContentDescription(OriGramSettingsStrings.ogText(calculator ? "composer_calculator" : "composer_preview_demo_edit"));
+        demoEdit.setVisibility(enabled || calculator || media ? VISIBLE : GONE);
+        int icon = media ? R.drawable.msg_input_attach2 : calculator ? R.drawable.iv_math : R.drawable.outline_profile_edit_24;
+        if (sampleActionIcon != icon) {
+            sampleActionIcon = icon;
+            demoEdit.setImageResource(icon);
+            demoEdit.setContentDescription(OriGramSettingsStrings.ogText(media || calculator
+                    ? "composer_preview_actions" : "composer_preview_demo_edit"));
+        }
         LayoutParams demoParams = (LayoutParams) demoEdit.getLayoutParams();
         int right = dp(enabled ? 132 : 44);
         if (demoParams.rightMargin != right) {
@@ -277,6 +342,7 @@ public final class OriGramComposerPreview extends FrameLayout {
     }
 
     private void resetSample() {
+        dismissMediaSample();
         dismissSampleMenu();
         scroll.cancel();
         field.setText(OriGramSettingsStrings.ogText("composer_preview_text"));
@@ -317,7 +383,8 @@ public final class OriGramComposerPreview extends FrameLayout {
             historyEnabled = nextHistory;
             history.reset();
         }
-        if (!MessageOption.COMPOSER_CALCULATOR.enabled()) dismissSampleMenu();
+        if (!MessageOption.COMPOSER_CALCULATOR.enabled() && !MessageOption.COMPOSER_QUICK_MEDIA.enabled()) dismissSampleMenu();
+        if (!MessageOption.COMPOSER_QUICK_MEDIA.enabled()) dismissMediaSample();
         refreshHistoryButtons();
         refreshDraftStyle();
         invalidate();
@@ -404,6 +471,7 @@ public final class OriGramComposerPreview extends FrameLayout {
             draftStyleAnimator = null;
         }
         draftStyleProgress = floatingDrafts ? 1f : 0f;
+        dismissMediaSample();
         dismissSampleMenu();
         removeCallbacks(updateHistory);
         history.detach();

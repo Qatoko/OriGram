@@ -18647,14 +18647,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                 if (canComposerAttach(field)) delegate.didPressAttachButton();
             });
         }
-        if (recentPhoto) {
-            options.add(org.telegram.messenger.OriGramSettingsStrings.ogText("composer_recent_photo"), () -> {
-                if (canComposerAttach(field) && canQuickComposerPhoto()) parentFragment.openOriGramRecentPhoto();
-            });
-        }
-        if (recentStickers) {
-            options.add(org.telegram.messenger.OriGramSettingsStrings.ogText("composer_recent_stickers"), this::openQuickComposerStickers);
-        }
+        OriGramComposerQuickMediaMenu.add(options, recentPhoto, () -> {
+            if (canComposerAttach(field) && canQuickComposerPhoto()) parentFragment.openOriGramRecentPhoto();
+        }, recentStickers, this::openQuickComposerStickers);
         options.forceTop(true);
         options.setOnDismiss(() -> {
             if (formatOptions == options) formatOptions = null;
