@@ -1207,7 +1207,13 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             if (e.dialogId != 0) return Long.MIN_VALUE ^ e.dialogId;
             return e.item != null ? e.item.ordinal() + 1L : -1L - e.type;
         }
-        @Override public boolean isEnabled(RecyclerView.ViewHolder holder) { return false; }
+        @Override public boolean isEnabled(RecyclerView.ViewHolder holder) {
+            // RecyclerListView applies this value to the actual child view.
+            // Interactive controls own their pressed state and must remain enabled.
+            View view = holder.itemView;
+            return view instanceof OriGramActionButton || view instanceof OriGramToggleButton
+                    || view instanceof org.telegram.ui.Components.OriGramDropdown;
+        }
 
         private void notifyScrimSampleChanged() {
             for (int position = 0; position < rows.size(); position++) {

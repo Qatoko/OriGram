@@ -73,6 +73,49 @@ public final class OriGramSettingsStrings {
         register(R.string.OriGramBackgroundDownloadInfo, "OriGramBackgroundDownloadInfo", "background_download_info");
         register(R.string.OriGramBackgroundDownloadPause, "OriGramBackgroundDownloadPause", "background_download_pause");
         register(R.string.OriGramBackgroundDownloadProgress, "OriGramBackgroundDownloadProgress", "background_download_progress");
+        // Drawer strings must follow the in-app language even in locale-filtered APKs.
+        register(R.string.OriGramDrawerTitle, "OriGramDrawerTitle", "drawer_resource_title");
+        register(R.string.OriGramDrawerAddActions, "OriGramDrawerAddActions", "drawer_resource_add_actions");
+        register(R.string.OriGramDrawerHideAction, "OriGramDrawerHideAction", "drawer_resource_hide_action");
+        register(R.string.OriGramDrawerHorizontalCaptions, "OriGramDrawerHorizontalCaptions", "drawer_resource_horizontal_captions");
+        register(R.string.OriGramDrawerSide, "OriGramDrawerSide", "drawer_resource_side");
+        register(R.string.OriGramDrawerLeft, "OriGramDrawerLeft", "drawer_resource_left");
+        register(R.string.OriGramDrawerRight, "OriGramDrawerRight", "drawer_resource_right");
+        register(R.string.OriGramDrawerBoth, "OriGramDrawerBoth", "drawer_resource_both");
+        register(R.string.OriGramDrawerEdgeGesture, "OriGramDrawerEdgeGesture", "drawer_resource_edge_gesture");
+        register(R.string.OriGramDrawerRecentChats, "OriGramDrawerRecentChats", "drawer_resource_recent_chats");
+        register(R.string.OriGramDrawerRecentOff, "OriGramDrawerRecentOff", "drawer_resource_recent_off");
+        register(R.string.OriGramDrawerPinnedChats, "OriGramDrawerPinnedChats", "drawer_resource_pinned_chats");
+        register(R.string.OriGramDrawerAddChat, "OriGramDrawerAddChat", "drawer_resource_add_chat");
+        register(R.string.OriGramDrawerUnavailableChat, "OriGramDrawerUnavailableChat", "drawer_resource_unavailable_chat");
+        register(R.string.OriGramDrawerUnreadChats, "OriGramDrawerUnreadChats", "drawer_resource_unread_chats");
+        register(R.string.OriGramDrawerSplit, "OriGramDrawerSplit", "drawer_resource_split");
+        register(R.string.OriGramDrawerMarkedUnread, "OriGramDrawerMarkedUnread", "drawer_resource_marked_unread");
+        register(R.string.OriGramDrawerLeftPanel, "OriGramDrawerLeftPanel", "drawer_resource_left_panel");
+        register(R.string.OriGramDrawerRightPanel, "OriGramDrawerRightPanel", "drawer_resource_right_panel");
+        register(R.string.OriGramDrawerMoveHint, "OriGramDrawerMoveHint", "drawer_resource_move_hint");
+        register(R.string.OriGramDrawerProfileSide, "OriGramDrawerProfileSide", "drawer_resource_profile_side");
+        register(R.string.OriGramDrawerPinShortcut, "OriGramDrawerPinShortcut", "drawer_resource_pin_shortcut");
+        register(R.string.OriGramDrawerUnpinShortcut, "OriGramDrawerUnpinShortcut", "drawer_resource_unpin_shortcut");
+        register(R.string.OriGramDrawerForgetRecent, "OriGramDrawerForgetRecent", "drawer_resource_forget_recent");
+        register(R.string.OriGramDrawerClearHistory, "OriGramDrawerClearHistory", "drawer_resource_clear_history");
+        register(R.string.OriGramDrawerDraftChats, "OriGramDrawerDraftChats", "drawer_resource_draft_chats");
+        register(R.string.OriGramDrawerDraftInventory, "OriGramDrawerDraftInventory", "drawer_resource_draft_inventory");
+        register(R.string.OriGramDrawerMoveLeft, "OriGramDrawerMoveLeft", "drawer_resource_move_left");
+        register(R.string.OriGramDrawerMoveRight, "OriGramDrawerMoveRight", "drawer_resource_move_right");
+        register(R.string.OriGramDrawerProfileStyle, "OriGramDrawerProfileStyle", "drawer_resource_profile_style");
+        register(R.string.OriGramDrawerProfileLarge, "OriGramDrawerProfileLarge", "drawer_resource_profile_large");
+        register(R.string.OriGramDrawerProfileCompact, "OriGramDrawerProfileCompact", "drawer_resource_profile_compact");
+        register(R.string.OriGramDrawerMutedStatus, "OriGramDrawerMutedStatus", "drawer_resource_muted_status");
+        register(R.string.OriGramDrawerHasDraft, "OriGramDrawerHasDraft", "drawer_resource_has_draft");
+        register(R.string.OriGramDrawerIndicators, "OriGramDrawerIndicators", "drawer_resource_indicators");
+        register(R.string.OriGramDrawerUnreadIndicator, "OriGramDrawerUnreadIndicator", "drawer_resource_unread_indicator");
+        register(R.string.OriGramDrawerMuteIndicator, "OriGramDrawerMuteIndicator", "drawer_resource_mute_indicator");
+        register(R.string.OriGramDrawerDraftIndicator, "OriGramDrawerDraftIndicator", "drawer_resource_draft_indicator");
+        register(R.string.OriGramDrawerRememberSections, "OriGramDrawerRememberSections", "drawer_resource_remember_sections");
+        register(R.string.OriGramDrawerBlockMaximum, "OriGramDrawerBlockMaximum", "drawer_resource_block_maximum");
+        register(R.string.OriGramDrawerAddBlock, "OriGramDrawerAddBlock", "drawer_resource_add_block");
+        register(R.string.OriGramDrawerAddItem, "OriGramDrawerAddItem", "drawer_resource_add_item");
     }
 
     private static void register(int id, String resourceName, String key) {
