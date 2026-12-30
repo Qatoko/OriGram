@@ -38,6 +38,7 @@ public final class OriGramComposerPreview extends FrameLayout {
     private final OriGramComposerHistory history;
     private final ImageView undo, redo, demoEdit;
     private boolean historyEnabled;
+    private ItemOptions sampleMenu;
     private final Runnable updateHistory = this::refreshHistoryButtons;
     private int scrollOptions = -1;
     private int composerTextSize = -1;
@@ -122,7 +123,7 @@ public final class OriGramComposerPreview extends FrameLayout {
         undo = historyButton(R.drawable.iv_undo, LocaleController.getString(R.string.Undo), 88, () -> history.step(false));
         redo = historyButton(R.drawable.iv_redo, LocaleController.getString(R.string.Redo), 44, () -> history.step(true));
         demoEdit = historyButton(R.drawable.outline_profile_edit_24,
-                OriGramSettingsStrings.ogText("composer_preview_demo_edit"), 132, this::editSample);
+                OriGramSettingsStrings.ogText("composer_preview_demo_edit"), 132, this::openSampleActions);
         field.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) { queueHistoryUpdate(); }
@@ -141,7 +142,7 @@ public final class OriGramComposerPreview extends FrameLayout {
         button.setContentDescription(label);
         button.setFocusable(true);
         button.setOnClickListener(v -> {
-            if (!MessageOption.COMPOSER_UNDO.enabled()) return;
+            if (!isAttachedToWindow() || !isShown() || !button.isEnabled()) return;
             action.run();
             refreshHistoryButtons();
         });
@@ -150,6 +151,77 @@ public final class OriGramComposerPreview extends FrameLayout {
         params.rightMargin = dp(right);
         addView(button, params);
         return button;
+    }
+
+    private void dismissSampleMenu() {
+        ItemOptions menu = sampleMenu;
+        sampleMenu = null;
+        if (menu != null) menu.dismiss();
+    }
+
+    private void openSampleActions() {
+        if (!MessageOption.COMPOSER_CALCULATOR.enabled()) {
+            if (MessageOption.COMPOSER_UNDO.enabled()) editSample();
+            return;
+        }
+        if (!(getRootView() instanceof android.view.ViewGroup)) return;
+        dismissSampleMenu();
+        final ItemOptions menu = ItemOptions.makeOptions((android.view.ViewGroup) getRootView(), provider, demoEdit);
+        if (MessageOption.COMPOSER_UNDO.enabled()) {
+            menu.add(R.drawable.outline_profile_edit_24, OriGramSettingsStrings.ogText("composer_preview_demo_edit"), () -> {
+                if (isAttachedToWindow() && isShown() && MessageOption.COMPOSER_UNDO.enabled()) editSample();
+            });
+        }
+        final Editable text = field.getText();
+        if (text != null) {
+            int a = field.getSelectionStart(), b = field.getSelectionEnd();
+            final int start = a < 0 || b < 0 || a == b ? 0 : Math.min(a, b);
+            final int end = a < 0 || b < 0 || a == b ? text.length() : Math.max(a, b);
+            if (text.length() <= 16384 && end - start <= 256 && OriGramComposerTextRange.isPlain(text, start, end)) {
+                final String draft = text.toString();
+                final String result = OriGramComposerCalculator.evaluate(draft.substring(start, end));
+                if (result != null) menu.add(R.drawable.iv_math,
+                        OriGramSettingsStrings.ogText("composer_preview_calc_result") + " " + result,
+                        () -> applySampleCalculation(draft, start, end, result));
+            }
+        }
+        menu.add(R.drawable.iv_math, "12 × (3 + 2)", () -> insertCalculation("12 × (3 + 2)"));
+        menu.add(R.drawable.iv_math, "2.5 km → m", () -> insertCalculation("2.5 km → m"));
+        sampleMenu = menu;
+        menu.setOnDismiss(() -> { if (sampleMenu == menu) sampleMenu = null; });
+        menu.show();
+    }
+
+    private boolean canSampleCalculate() {
+        return isAttachedToWindow() && isShown() && MessageOption.COMPOSER_CALCULATOR.enabled();
+    }
+
+    private void insertCalculation(String expression) {
+        if (!canSampleCalculate()) return;
+        Editable text = field.getText();
+        if (text == null || text.length() + expression.length() + 1 > 4096) return;
+        scroll.cancel();
+        history.boundary();
+        if (text.length() > 0) text.append('\n');
+        int start = text.length();
+        text.append(expression);
+        field.requestFocus();
+        field.setSelection(start, text.length());
+        history.boundary();
+        field.bringPointIntoView(text.length());
+        refreshHistoryButtons();
+    }
+
+    private void applySampleCalculation(String draft, int start, int end, String result) {
+        if (!canSampleCalculate()) return;
+        Editable text = field.getText();
+        if (text == null || !draft.equals(text.toString()) || !OriGramComposerTextRange.isPlain(text, start, end)) return;
+        scroll.cancel();
+        history.boundary();
+        text.replace(start, end, result);
+        field.setSelection(start + result.length());
+        history.boundary();
+        refreshHistoryButtons();
     }
 
     private void editSample() {
@@ -177,7 +249,8 @@ public final class OriGramComposerPreview extends FrameLayout {
         boolean enabled = MessageOption.COMPOSER_UNDO.enabled();
         boolean canUndo = enabled && history.canStep(false), canRedo = enabled && history.canStep(true);
         LayoutParams fieldParams = (LayoutParams) field.getLayoutParams();
-        int bottomMargin = enabled ? dp(44) : 0;
+        boolean calculator = MessageOption.COMPOSER_CALCULATOR.enabled();
+        int bottomMargin = enabled || calculator ? dp(44) : 0;
         if (fieldParams.bottomMargin != bottomMargin) {
             scroll.cancel();
             fieldParams.bottomMargin = bottomMargin;
@@ -185,7 +258,15 @@ public final class OriGramComposerPreview extends FrameLayout {
         }
         undo.setVisibility(enabled ? VISIBLE : GONE);
         redo.setVisibility(enabled ? VISIBLE : GONE);
-        demoEdit.setVisibility(enabled ? VISIBLE : GONE);
+        demoEdit.setVisibility(enabled || calculator ? VISIBLE : GONE);
+        demoEdit.setImageResource(calculator ? R.drawable.iv_math : R.drawable.outline_profile_edit_24);
+        demoEdit.setContentDescription(OriGramSettingsStrings.ogText(calculator ? "composer_calculator" : "composer_preview_demo_edit"));
+        LayoutParams demoParams = (LayoutParams) demoEdit.getLayoutParams();
+        int right = dp(enabled ? 132 : 44);
+        if (demoParams.rightMargin != right) {
+            demoParams.rightMargin = right;
+            demoEdit.setLayoutParams(demoParams);
+        }
         undo.setColorFilter(cursorColor);
         redo.setColorFilter(cursorColor);
         demoEdit.setColorFilter(cursorColor);
@@ -196,6 +277,7 @@ public final class OriGramComposerPreview extends FrameLayout {
     }
 
     private void resetSample() {
+        dismissSampleMenu();
         scroll.cancel();
         field.setText(OriGramSettingsStrings.ogText("composer_preview_text"));
         field.setSelection(0);
@@ -235,6 +317,7 @@ public final class OriGramComposerPreview extends FrameLayout {
             historyEnabled = nextHistory;
             history.reset();
         }
+        if (!MessageOption.COMPOSER_CALCULATOR.enabled()) dismissSampleMenu();
         refreshHistoryButtons();
         refreshDraftStyle();
         invalidate();
@@ -321,6 +404,7 @@ public final class OriGramComposerPreview extends FrameLayout {
             draftStyleAnimator = null;
         }
         draftStyleProgress = floatingDrafts ? 1f : 0f;
+        dismissSampleMenu();
         removeCallbacks(updateHistory);
         history.detach();
         scroll.detach();

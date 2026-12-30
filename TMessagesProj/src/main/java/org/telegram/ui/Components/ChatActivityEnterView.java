@@ -18672,18 +18672,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private static boolean plainComposerRange(Editable text, int start, int end) {
-        if (text == null || start < 0 || end > text.length() || start >= end) return false;
-        for (Object span : text.getSpans(start, end, Object.class)) {
-            if (text.getSpanStart(span) < end && text.getSpanEnd(span) > start
-                    && (span instanceof android.text.style.CharacterStyle || span instanceof android.text.style.ParagraphStyle)
-                    && !(span instanceof Emoji.EmojiSpan)) return false;
-        }
-        // Do not transform transient IME composition.
-        for (Object span : text.getSpans(start, end, Object.class)) {
-            if ((text.getSpanFlags(span) & Spanned.SPAN_COMPOSING) != 0
-                    && text.getSpanStart(span) < end && text.getSpanEnd(span) > start) return false;
-        }
-        return true;
+        return OriGramComposerTextRange.isPlain(text, start, end);
     }
 
     private boolean addComposerCaseOptions(ItemOptions options, ChatActivityEditTextCaption field) {
