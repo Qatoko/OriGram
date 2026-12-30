@@ -4949,7 +4949,15 @@ public class LocaleController {
             return applyOriGramBranding(context, key, stringRes, value);
         }
 
-        return applyOriGramBranding(context, fallback, 0, localizationInternal.getByResName(fallback));
+        value = localizationInternal.getByResName(fallback);
+        if (value != null) {
+            return applyOriGramBranding(context, fallback, 0, value);
+        }
+
+        // The APK can keep only the default Android XML locale. A default XML value
+        // must never mask a translated entry from the generated localization table.
+        value = OriGramSettingsStrings.getClientXmlText(key, stringRes, currentLocale);
+        return value != null ? value : OriGramSettingsStrings.getClientXmlText(fallback, 0, currentLocale);
     }
 
 
