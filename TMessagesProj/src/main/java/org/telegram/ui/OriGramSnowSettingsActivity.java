@@ -556,7 +556,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             header.addView(commonButton, commonParams);
             resetButton = new OriGramPreviewEditor.ResetButton(context, getResourceProvider());
             resetButton.setOnClickListener(v -> { if (bodyMorph != null) return; if (resetMode) setResetMode(false); else showResetMenu(); });
-            header.addView(resetButton, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.LEFT | Gravity.CENTER_VERTICAL));
+            resetButton.setVisibility(View.GONE);
             addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
             OriGramPreviewEditor.TabStrip strip = new OriGramPreviewEditor.TabStrip(context,
                     () -> org.telegram.ui.Components.OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()));
@@ -639,6 +639,23 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             scroll.setClipToPadding(false);
             scroll.setVerticalScrollBarEnabled(false);
             addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+            setResetHold((x, y) -> {
+                View control = findResetTarget(scroll, x, y);
+                if (control == null || !OriGramPreviewEditor.resetHit(control, x, y)
+                        || !(control instanceof OriGramToggleButton
+                        || control instanceof OriGramDropdown
+                        || control instanceof OriGramCapsuleSlider)) return null;
+                final int kind = current;
+                final String key = (String) control.getTag();
+                return new OriGramPreviewEditor.ResetTarget(control,
+                        () -> { if (current == kind) rebuildCurrent(() -> resetSetting(kind, key)); });
+            }, target -> {
+                final int kind = current;
+                OriGramPreviewEditor.ResetMenu.showControlOnOverlay(overlay, target, getResourceProvider(),
+                        () -> { if (current == kind) rebuildCurrent(() -> resetTabSettings(kind)); },
+                        () -> rebuildCurrent(() -> resetAllSettings()));
+            }, () -> current >= 0 && !closing && !disposed && pendingEffect < 0 && bodyMorph == null
+                    && overlay != null && !isMenuOpen());
             setBodyTabGestures(scroll, tabStrip, () -> current, this::switchEffect,
                     () -> !closing && !disposed && !resetMode && pendingEffect < 0 && bodyMorph == null
                             && current != COMMON && !isMenuOpen(),

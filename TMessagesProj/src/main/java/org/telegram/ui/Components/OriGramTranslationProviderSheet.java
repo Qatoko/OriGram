@@ -53,6 +53,87 @@ public final class OriGramTranslationProviderSheet {
         }
     }
 
+    private static void confirmDefaultProvider(BaseFragment fragment, int nextDefault) {
+        Theme.ResourcesProvider resources = fragment.getResourceProvider();
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (fragment.isFinished || fragment.getParentActivity() == null) return;
+                    org.telegram.messenger.TranslateController controller = MessagesController.getInstance(fragment.getCurrentAccount()).getTranslateController();
+                    boolean keepChat = controller.isChatTranslateEnabled();
+                    Runnable apply = () -> {
+                        controller.setChatTranslateEnabled(keepChat);
+                        setDefaultProvider(nextDefault, keepChat);
+                    };
+                    if (!OriGramTranslationEngine.external(nextDefault)) {
+                        apply.run();
+                        return;
+                    }
+                    AlertDialog.Builder confirm = new AlertDialog.Builder(fragment.getParentActivity(), resources);
+                    confirm.setTitle(OriGramTranslationEngine.name(nextDefault));
+                    confirm.setMessage(keepChat
+                            ? tr("Выбранный сервис также будет переводить чаты. Обычные сообщения передаются ему при переводе. Защищённые сообщения не отправляются.", "The selected service will also translate chats. Ordinary messages are sent to it when translated. Protected messages are not sent.")
+                            : tr("При переводе выбранный текст передаётся этому сервису.", "When translating, selected text is sent to this service."));
+                    confirm.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+                    confirm.setPositiveButton(LocaleController.getString(R.string.OK), (d, w) -> apply.run());
+                    fragment.showDialog(confirm.create());
+                }, 1);
+    }
+
+    /** The message menu owns this page and its native animated foreground transition. */
+    public static void showInMenu(BaseFragment fragment,
+            org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout popup,
+            IntPredicate available, Utilities.Callback<Integer> once, Runnable close) {
+        Context context = fragment.getParentActivity();
+        if (context == null || fragment.isFinished || popup.getSwipeBack() == null) return;
+        Theme.ResourcesProvider resources = fragment.getResourceProvider();
+        LinearLayout page = new LinearLayout(context);
+        page.setOrientation(LinearLayout.VERTICAL);
+        TextView back = menuRow(context, resources, LocaleController.getString(R.string.Back));
+        back.setOnClickListener(v -> popup.getSwipeBack().closeForeground());
+        page.addView(back, new LinearLayout.LayoutParams(-1, -2));
+        for (int provider : PROVIDERS) {
+            boolean supported = available.test(provider);
+            TextView row = menuRow(context, resources, OriGramTranslationEngine.name(provider));
+            if (provider == SharedConfig.translationProvider()) {
+                row.setTextColor(Theme.getColor(Theme.key_featuredStickers_addButton, resources));
+            }
+            row.setAlpha(supported ? 1f : .45f);
+            row.setOnClickListener(v -> {
+                if (!available.test(provider)) {
+                    Toast.makeText(context, tr("Переводчик недоступен для этого сообщения или языка.",
+                            "Translator unavailable for this message or language."), Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                close.run();
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (!fragment.isFinished && fragment.getParentActivity() != null) once.run(provider);
+                });
+            });
+            row.setOnLongClickListener(v -> {
+                if (provider != SharedConfig.translationProvider()) {
+                    close.run();
+                    confirmDefaultProvider(fragment, provider);
+                }
+                return true;
+            });
+            page.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+        int index = popup.addViewToSwipeBack(page);
+        popup.getSwipeBack().openForeground(index);
+    }
+
+    private static TextView menuRow(Context context, Theme.ResourcesProvider resources, CharSequence label) {
+        TextView row = new TextView(context);
+        row.setText(label);
+        row.setTextSize(15);
+        row.setGravity(Gravity.CENTER);
+        row.setMinWidth(AndroidUtilities.dp(190));
+        row.setMinHeight(AndroidUtilities.dp(48));
+        row.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(8), AndroidUtilities.dp(14), AndroidUtilities.dp(8));
+        row.setTextColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resources));
+        row.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, resources), Theme.RIPPLE_MASK_ALL));
+        return row;
+    }
+
     public static void show(BaseFragment fragment, IntPredicate available, Utilities.Callback<Integer> once) {
         Context context = fragment.getParentActivity();
         if (context == null || fragment.isFinished) return;
@@ -115,27 +196,7 @@ public final class OriGramTranslationProviderSheet {
         fragment.showDialog(sheet, dialog -> {
             int nextDefault = defaultPending[0];
             if (nextDefault >= 0) {
-                AndroidUtilities.runOnUIThread(() -> {
-                    if (fragment.isFinished || fragment.getParentActivity() == null) return;
-                    org.telegram.messenger.TranslateController controller = MessagesController.getInstance(fragment.getCurrentAccount()).getTranslateController();
-                    boolean keepChat = controller.isChatTranslateEnabled();
-                    Runnable apply = () -> {
-                        controller.setChatTranslateEnabled(keepChat);
-                        setDefaultProvider(nextDefault, keepChat);
-                    };
-                    if (!OriGramTranslationEngine.external(nextDefault)) {
-                        apply.run();
-                        return;
-                    }
-                    AlertDialog.Builder confirm = new AlertDialog.Builder(fragment.getParentActivity(), resources);
-                    confirm.setTitle(OriGramTranslationEngine.name(nextDefault));
-                    confirm.setMessage(keepChat
-                            ? tr("Выбранный сервис также будет переводить чаты. Обычные сообщения передаются ему при переводе. Защищённые сообщения не отправляются.", "The selected service will also translate chats. Ordinary messages are sent to it when translated. Protected messages are not sent.")
-                            : tr("При переводе выбранный текст передаётся этому сервису.", "When translating, selected text is sent to this service."));
-                    confirm.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
-                    confirm.setPositiveButton(LocaleController.getString(R.string.OK), (d, w) -> apply.run());
-                    fragment.showDialog(confirm.create());
-                }, 1);
+                confirmDefaultProvider(fragment, nextDefault);
                 return;
             }
             int provider = pending[0];

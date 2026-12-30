@@ -248,7 +248,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         header.addView(title, LayoutHelper.createFrame(-1, 48, Gravity.CENTER, 52, 0, 52, 0));
         reset = new OriGramPreviewEditor.ResetButton(context, provider);
         reset.setOnClickListener(v -> { if (bodyMorph != null) return; if(avatarEditType>=0){openAvatarEditor(-1);return;} if (resetMode) setResetMode(false); else showResetOptions(); });
-        header.addView(reset, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+        reset.setVisibility(View.GONE);
         panel.addView(header, new LayoutParams(-1, dp(48)));
 
         OriGramPreviewEditor.TabStrip tabs = new OriGramPreviewEditor.TabStrip(context,
@@ -321,6 +321,33 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         controlsScroll.setClipToPadding(false);
         controlsScroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
         panel.addView(controlsScroll, new LayoutParams(-1, -2));
+        panel.setResetHold((x, y) -> {
+            if (!OriGramPreviewEditor.resetHit(controlsScroll, x, y)) return null;
+            int index = hitControl(x, y);
+            if (index < 0 || index >= controlRows.size()) return null;
+            View control = controlRows.get(index);
+            if (!OriGramPreviewEditor.resetHit(control, x, y)) return null;
+            int tab = selected;
+            if (tab == 1 && (index == 0 || index >= 3) || tab == 4 && index < 3) return null;
+            if (!(control instanceof OriGramToggleButton || control instanceof OriGramDropdown
+                    || control instanceof OriGramSecondsControl || control instanceof OriGramCapsuleSlider)) return null;
+            return new OriGramPreviewEditor.ResetTarget(control, () -> {
+                if (selected != tab || !controlRows.contains(control)) return;
+                int[] location = new int[2];
+                control.getLocationOnScreen(location);
+                float cy = location[1] + control.getHeight() / 2f;
+                if (tab == 1) resetAvatarAt(location[0] + control.getWidth() / 2f, cy);
+                else if (tab == 0) resetLayoutAt(cy);
+                else if (tab == 4) resetFolderAt(cy);
+                else if (tab == 3) resetGestureAt(cy);
+                else if (tab == 2) resetDisplayAt(cy);
+            });
+        }, target -> {
+            if (getParent() instanceof FrameLayout)
+                resetMenuOverlay.showControl((FrameLayout) getParent(), target, provider,
+                        () -> resetSettings(false), foldersOnly ? null : () -> resetSettings(true));
+        }, () -> avatarEditType < 0 && pendingTab < 0 && bodyMorph == null && !resetMenuOverlay.isOpen()
+                && (gestureOverlay == null || !gestureOverlay.isOpened()) && getParent() instanceof FrameLayout);
         if (!foldersOnly) panel.setBodyTabGestures(controlsScroll, tabStrip,
                 () -> selected, this::select,
                 () -> avatarEditType<0 && !resetMode && pendingTab < 0 && bodyMorph == null && !resetMenuOverlay.isOpen()
@@ -1961,7 +1988,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             if (i == 2) SharedConfig.setOriGramAvatarTapAction(SharedConfig.AVATAR_TAP_DEFAULT);
             else if (i == 3) SharedConfig.setOriGramQuickArchive(false);
             else if (i == 4) SharedConfig.setOriGramPreventSwipeUnarchive(false);
-            else if (i < 2) SharedConfig.updateChatListSwipeSetting(-1);
+            else if (i < 2) SharedConfig.updateChatListSwipeSetting(i == 1, i == 1 ? SharedConfig.CHAT_SWIPE_NONE : SwipeGestureSettingsView.SWIPE_GESTURE_ARCHIVE);
             else return;
             refreshPreview();
             queueRefreshReal();
@@ -2513,7 +2540,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         titleMotion.show(title, resetMode ? OriGramSettingsStrings.ogText("effects_reset_hint") : titles[target],
                 resetMode ? 15 : 20, target);
         reset.setActive(resetMode);
-        reset.setVisibility(avatarEditType>=0?View.INVISIBLE:View.VISIBLE);
+        reset.setVisibility(View.GONE);
     }
 
     private void setResetMode(boolean enabled) {

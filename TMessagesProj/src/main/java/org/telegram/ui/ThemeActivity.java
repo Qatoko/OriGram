@@ -3418,7 +3418,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             panelHeader.addView(panelTitle, LayoutHelper.createFrame(-1, -1, Gravity.CENTER, 52, 0, 52, 0));
             resetButton = new OriGramPreviewEditor.ResetButton(context, getResourceProvider());
             resetButton.setOnClickListener(v -> showChatAppearanceReset());
-            panelHeader.addView(resetButton, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+            resetButton.setVisibility(View.GONE);
             wallpaperSearchButton = panelIcon(context, R.drawable.outline_header_search, getString(R.string.Search));
             wallpaperSearchButton.setVisibility(INVISIBLE);
             wallpaperSearchButton.setAlpha(0f);
@@ -3527,6 +3527,23 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(Math.max(0, limit), MeasureSpec.AT_MOST));
                 }
             };
+            ((OriGramPreviewEditor.Panel) panel).setResetHold((x, y) -> {
+                if (!OriGramPreviewEditor.resetHit(settingsScroll, x, y)) return null;
+                View[] controls = resetControls();
+                for (int i = 0; i < controls.length; i++) {
+                    if (!OriGramPreviewEditor.resetHit(controls[i], x, y)) continue;
+                    final int index = i, tab = selectedTab;
+                    return new OriGramPreviewEditor.ResetTarget(controls[i],
+                            () -> { if (selectedTab == tab) resetChatControl(index); });
+                }
+                return null;
+            }, target -> {
+                if (getParent() instanceof FrameLayout)
+                    resetMenuOverlay.showControl((FrameLayout) getParent(), target, getResourceProvider(),
+                            () -> resetChatControl(-1), this::resetAllChatControls);
+            }, () -> !closing && pendingTab < 0 && bodyMorph == null && !resetMenuOverlay.isOpen()
+                    && (selectedTab == 0 || selectedTab == POSTS_TAB || isChatUiTab(selectedTab))
+                    && getParent() instanceof FrameLayout);
             settingsScroll.setVerticalScrollBarEnabled(false);
             settingsScroll.setFillViewport(false);
             settingsScroll.setClipToPadding(false);
@@ -4262,7 +4279,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             int target = pendingTab >= 0 ? pendingTab : selectedTab;
             titleMotion.show(panelTitle, resetMode ? resetText("effects_reset_hint")
                     : tabTitle(target), resetMode ? 15 : 20, target,
-                    new View[]{resetButton, wallpaperSearchButton}, new boolean[]{target == 0 || target == POSTS_TAB || isChatUiTab(target), target == 1});
+                    new View[]{wallpaperSearchButton}, new boolean[]{target == 1});
             resetButton.setActive(resetMode);
         }
 
@@ -4285,8 +4302,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return controls.toArray(new View[0]);
         }
 
-        private int findResetControl(float x, float y) {
-            View[] controls = isChatUiTab(selectedTab) ? chatUiResetControls(selectedTab)
+        private View[] resetControls() {
+            return isChatUiTab(selectedTab) ? chatUiResetControls(selectedTab)
                     : selectedTab == POSTS_TAB ? new View[]{postForwards, postReactions, postMultipleTypes, postPaid,
                     postFontSize, postBubbleRadius, postSeconds,
                     postAppearanceControls.get(MessageOption.EDITED_ICON),
@@ -4297,15 +4314,43 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     postAppearanceControls.get(MessageOption.SHOW_MEDIA_SIZE),
                     postAppearanceControls.get(MessageOption.LARGE_REACTION_EFFECTS)}
                     : new View[]{fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects, editedIcon, revealTextSpoilers, revealMediaSpoilers, showMediaSize, stickerSize, stickerRadius, reverseHistory, plainMessageStyle};
-            int[] xy = new int[2];
+        }
+
+        private int findResetControl(float x, float y) {
+            View[] controls = resetControls();
             for (int i = 0; i < controls.length; i++) {
-                View control = controls[i];
-                if (!control.isShown()) continue;
-                control.getLocationOnScreen(xy);
-                if (x >= xy[0] && x < xy[0] + control.getWidth()
-                        && y >= xy[1] && y < xy[1] + control.getHeight()) return i;
+                if (OriGramPreviewEditor.resetHit(controls[i], x, y)) return i;
             }
             return -1;
+        }
+
+        private void resetAllChatControls() {
+            for (MessageOption option : chatUiControls.keySet()) option.set(option.defaultEnabled());
+            for (MessageOption option : postAppearanceControls.keySet()) option.set(option.defaultEnabled());
+            for (MessageOption option : new MessageOption[]{
+                    MessageOption.NO_TAILS, MessageOption.FORWARD_DATE, MessageOption.EDITED_ICON,
+                    MessageOption.LARGE_REACTION_EFFECTS, MessageOption.REVEAL_TEXT_SPOILERS,
+                    MessageOption.REVEAL_MEDIA_SPOILERS, MessageOption.SHOW_MEDIA_SIZE,
+                    MessageOption.REVERSE_MESSAGE_HISTORY, MessageOption.POST_FORWARD_COUNT,
+                    MessageOption.POST_REACTION_TOTAL, MessageOption.POST_REACTION_MULTIPLE_TYPES,
+                    MessageOption.POST_REACTION_PAID}) option.set(option.defaultEnabled());
+            SharedConfig.setOriGramComposerTextSize(SharedConfig.ORIGRAM_COMPOSER_TEXT_DEFAULT);
+            SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT, false);
+            setFontSize(AndroidUtilities.isTablet() && !AndroidUtilities.isFold() ? 18 : 16);
+            setBubbleRadius(17, true);
+            SharedConfig.setOriGramStickerSize(100);
+            SharedConfig.setOriGramStickerRadius(0);
+            onStickerSettingChanged();
+            int[] location = new int[2];
+            plainMessageStyle.getLocationInWindow(location);
+            onMessageStyleSelected(SharedConfig.MESSAGE_STYLE_BUBBLES, location[0] + plainMessageStyle.getWidth() / 2f);
+            if (headerRecentDependency != null) headerRecentDependency.setExpanded(MessageOption.HEADER_SWIPE_HORIZONTAL.enabled(), true);
+            if (headerDownDependency != null) headerDownDependency.setExpanded(MessageOption.HEADER_SWIPE_DOWN.enabled(), true);
+            postReactionDependency.setExpanded(MessageOption.POST_REACTION_TOTAL.enabled(), true);
+            updateEditorColors();
+            refreshChatAppearancePreview();
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
+            notifyEditedIconChanged();
         }
 
         private void resetChatControl(int which) {

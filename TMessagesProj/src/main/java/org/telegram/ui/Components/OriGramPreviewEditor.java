@@ -376,6 +376,26 @@ public final class OriGramPreviewEditor {
 
     /** Fixed-height standalone preview sheet. Only drag down when the inner
      * scrolling surface has reached its top. */
+    /** A reset action is bound to the exact visible setting, never its section by accident. */
+    public static final class ResetTarget {
+        public final View view;
+        public final Runnable reset;
+        public ResetTarget(View view, Runnable reset) {
+            this.view = view;
+            this.reset = reset;
+        }
+    }
+
+    public static boolean resetHit(View view, float x, float y) {
+        if (view == null || !view.isShown() || !view.isAttachedToWindow() || !view.isEnabled()) return false;
+        android.graphics.Rect visible = new android.graphics.Rect();
+        if (!view.getLocalVisibleRect(visible)) return false;
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+        visible.offset(location[0], location[1]);
+        return visible.contains((int) x, (int) y);
+    }
+
     public static class Panel extends android.widget.LinearLayout {
         private final Runnable dismiss;
         private final java.util.function.BooleanSupplier blocked;
@@ -387,6 +407,53 @@ public final class OriGramPreviewEditor {
         private android.view.VelocityTracker velocity;
         private ValueAnimator positionSettle;
         private Runnable translationChanged;
+        private java.util.function.BiFunction<Float, Float, ResetTarget> resetFinder;
+        private java.util.function.Consumer<ResetTarget> resetOpener;
+        private java.util.function.BooleanSupplier resetAllowed;
+        private ResetTarget heldReset;
+        private android.view.MotionEvent resetDown;
+        private boolean resetConsumed;
+        private final Runnable resetHold = this::openHeldReset;
+
+        public void setResetHold(java.util.function.BiFunction<Float, Float, ResetTarget> finder,
+                                 java.util.function.Consumer<ResetTarget> opener,
+                                 java.util.function.BooleanSupplier allowed) {
+            cancelResetHold();
+            resetFinder = finder;
+            resetOpener = opener;
+            resetAllowed = allowed;
+        }
+
+        private void cancelResetHold() {
+            removeCallbacks(resetHold);
+            heldReset = null;
+            if (resetDown != null) { resetDown.recycle(); resetDown = null; }
+        }
+
+        private boolean canResetHold() {
+            return resetFinder != null && resetOpener != null && !openingTransition && !blocked.getAsBoolean()
+                    && isAttachedToWindow() && isShown() && hasWindowFocus()
+                    && (resetAllowed == null || resetAllowed.getAsBoolean());
+        }
+
+        private void openHeldReset() {
+            ResetTarget target = heldReset;
+            if (target == null || resetDown == null || !canResetHold()
+                    || !resetHit(target.view, resetDown.getRawX(), resetDown.getRawY())) {
+                cancelResetHold();
+                return;
+            }
+            android.view.MotionEvent cancel = android.view.MotionEvent.obtain(resetDown);
+            cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
+            cancelResetHold();
+            // Cancel the original click/slider before opening the menu.
+            dispatchPanelTouchEvent(cancel);
+            cancel.recycle();
+            resetConsumed = true;
+            target.view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            resetOpener.accept(target);
+        }
+
 
         private View tabBody;
         private TabStrip bodyTabs;
@@ -673,6 +740,32 @@ public final class OriGramPreviewEditor {
 
         @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
             int type = event.getActionMasked();
+            if (type == android.view.MotionEvent.ACTION_DOWN) {
+                cancelResetHold();
+                resetConsumed = false;
+                if (canResetHold()) {
+                    heldReset = resetFinder.apply(event.getRawX(), event.getRawY());
+                    if (heldReset != null) {
+                        resetDown = android.view.MotionEvent.obtain(event);
+                        postDelayed(resetHold, android.view.ViewConfiguration.getLongPressTimeout());
+                    }
+                }
+            } else if (resetConsumed) {
+                if (type == android.view.MotionEvent.ACTION_UP || type == android.view.MotionEvent.ACTION_CANCEL) resetConsumed = false;
+                return true;
+            } else if (resetDown != null) {
+                if (type == android.view.MotionEvent.ACTION_MOVE) {
+                    if (Math.hypot(event.getRawX() - resetDown.getRawX(), event.getRawY() - resetDown.getRawY()) > slop)
+                        cancelResetHold();
+                } else if (type != android.view.MotionEvent.ACTION_DOWN) cancelResetHold();
+            }
+            boolean handled = dispatchPanelTouchEvent(event);
+            if (type == android.view.MotionEvent.ACTION_DOWN && !handled) cancelResetHold();
+            return handled;
+        }
+
+        private boolean dispatchPanelTouchEvent(android.view.MotionEvent event) {
+            int type = event.getActionMasked();
             if (openingTransition || blocked.getAsBoolean()) { clearGesture(); cancelBodyTabGesture(); return true; }
             if (handleBodyTabTouch(event)) return true;
             float rawX = event.getRawX(), rawY = event.getRawY();
@@ -742,6 +835,8 @@ public final class OriGramPreviewEditor {
         }
 
         @Override protected void onDetachedFromWindow() {
+            cancelResetHold();
+            resetConsumed = false;
             cancelPositionSettle();
             translationChanged = null;
             cancelBodyTabGesture();
@@ -1330,6 +1425,68 @@ public final class OriGramPreviewEditor {
             }
             menu.open(host, popup);
         }
+        /** A tap resets only the anchor. Holding Reset reveals the wider scopes in the same popup. */
+        public void showControl(android.widget.FrameLayout parent, ResetTarget target,
+                                org.telegram.ui.ActionBar.Theme.ResourcesProvider provider, Runnable section, Runnable all) {
+            if (parent == null || isOpen()) return;
+            if (overlay == null) {
+                overlay = new org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay(target.view.getContext());
+                parent.addView(overlay, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            }
+            showControlOnOverlay(overlay, target, provider, section, all);
+        }
+
+        public static void showControlOnOverlay(org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay menu,
+                                ResetTarget target, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider,
+                                Runnable section, Runnable all) {
+            if (menu == null || menu.getVisibility() == View.VISIBLE || !target.view.isAttachedToWindow()) return;
+            View button = target.view;
+            org.telegram.ui.ActionBar.SimpleButtonMenuHost host = new org.telegram.ui.ActionBar.SimpleButtonMenuHost(menu, null, provider) {
+                @Override public org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable createMenuGlass(View owner) { return null; }
+                @Override public void setMenuGlassFrostedProgress(float progress) {}
+                @Override public boolean isMenuCentered() { return false; }
+                @Override public int getMenuAnchorTint() { return org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogBackground, provider); }
+            };
+            host.setButton(button);
+            org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout popup =
+                    new org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout(button.getContext(),
+                            org.telegram.messenger.R.drawable.popup_fixed_alert2, provider,
+                            org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK);
+            TextView reset = resetRow(button, provider, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.Reset));
+            reset.setOnClickListener(v -> { menu.close(true); target.reset.run(); });
+            popup.addView(reset, new android.widget.LinearLayout.LayoutParams(-1, -2));
+            if (section != null) {
+                android.widget.LinearLayout scopes = new android.widget.LinearLayout(button.getContext());
+                scopes.setOrientation(android.widget.LinearLayout.VERTICAL);
+                TextView current = resetRow(button, provider, org.telegram.messenger.OriGramSettingsStrings.ogText("effects_reset_tab"));
+                current.setOnClickListener(v -> { menu.close(true); section.run(); });
+                scopes.addView(current, new android.widget.LinearLayout.LayoutParams(-1, -2));
+                if (all != null) {
+                    TextView every = resetRow(button, provider, org.telegram.messenger.OriGramSettingsStrings.ogText("effects_reset_all"));
+                    every.setOnClickListener(v -> { menu.close(true); all.run(); });
+                    scopes.addView(every, new android.widget.LinearLayout.LayoutParams(-1, -2));
+                }
+                int page = popup.addViewToSwipeBack(scopes);
+                reset.setOnLongClickListener(v -> { popup.getSwipeBack().openForeground(page); return true; });
+            }
+            menu.open(host, popup);
+        }
+
+        private static TextView resetRow(View anchor, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider, CharSequence label) {
+            TextView row = new TextView(anchor.getContext());
+            row.setText(label);
+            row.setTextSize(15);
+            row.setTypeface(AndroidUtilities.bold());
+            row.setGravity(android.view.Gravity.CENTER);
+            row.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_windowBackgroundWhiteBlackText, provider));
+            row.setMinHeight(dp(48)); row.setMinWidth(dp(190));
+            row.setPadding(dp(14), dp(8), dp(14), dp(8));
+            row.setBackground(org.telegram.ui.ActionBar.Theme.createSelectorDrawable(
+                    org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_listSelector, provider),
+                    org.telegram.ui.ActionBar.Theme.RIPPLE_MASK_ALL));
+            return row;
+        }
+
         public void close(boolean animated) { if (isOpen()) overlay.close(animated); }
         public void dispose() {
             if (overlay == null) return;

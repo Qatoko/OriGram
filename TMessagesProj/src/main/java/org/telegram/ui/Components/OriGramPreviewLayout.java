@@ -71,13 +71,6 @@ public final class OriGramPreviewLayout {
         private Runnable onDispose, onEditorResume, onEditorPause;
         private boolean editorResumed;
         private final java.util.WeakHashMap<View, Runnable> resetTargets = new java.util.WeakHashMap<>();
-        private boolean resetMode, resetTouch, resetMoved;
-        private float resetX, resetY;
-        private View resetTarget;
-        private final Rect resetBounds = new Rect();
-        private final int[] resetLocation = new int[2];
-        private final OriGramPreviewEditor.TitleView pageTitle;
-        private final CharSequence normalTitle;
 
         public SinglePage(Context context, Theme.ResourcesProvider provider, CharSequence label,
                           Runnable close, boolean split) {
@@ -109,15 +102,14 @@ public final class OriGramPreviewLayout {
             handle.setOnClickListener(v -> close.run());
             panel.addView(handle, LayoutHelper.createLinear(-1, HANDLE_DP));
             FrameLayout header = new FrameLayout(context);
-            normalTitle = label;
-            OriGramPreviewEditor.TitleView title = pageTitle = new OriGramPreviewEditor.TitleView(context);
+            OriGramPreviewEditor.TitleView title = new OriGramPreviewEditor.TitleView(context);
             title.setGravity(android.view.Gravity.CENTER);
             title.setTypeface(AndroidUtilities.bold());
             title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, provider));
             title.setText(label);
             header.addView(title, LayoutHelper.createFrame(-1, 48, android.view.Gravity.CENTER, 52, 0, 52, 0));
             resetButton = new OriGramPreviewEditor.ResetButton(context, provider);
-            header.addView(resetButton, LayoutHelper.createFrame(48, 48, android.view.Gravity.LEFT | android.view.Gravity.CENTER_VERTICAL));
+            resetButton.setVisibility(View.GONE);
             panel.addView(header, new LayoutParams(-1, dp(HEADER_DP)));
         }
 
@@ -150,91 +142,17 @@ public final class OriGramPreviewLayout {
         }
 
         public void setResetAction(Theme.ResourcesProvider provider, Runnable reset) {
-            resetButton.setOnClickListener(v -> {
-                if (resetMode) {
-                    setResetMode(false);
-                    return;
+            panel.setResetHold((x, y) -> {
+                if (!OriGramPreviewEditor.resetHit(controlsViewport, x, y)) return null;
+                for (java.util.Map.Entry<View, Runnable> entry : resetTargets.entrySet()) {
+                    if (OriGramPreviewEditor.resetHit(entry.getKey(), x, y))
+                        return new OriGramPreviewEditor.ResetTarget(entry.getKey(), entry.getValue());
                 }
-                if (!(getParent() instanceof FrameLayout)) return;
-                resetMenu.show((FrameLayout) getParent(), resetButton, provider,
-                        new String[]{"effects_reset_tab", "effects_reset_one"}, index -> {
-                            if (index == 0) reset.run();
-                            else setResetMode(true);
-                        });
-            });
-        }
-
-        private void setResetMode(boolean value) {
-            resetMode = value;
-            resetTarget = null;
-            resetButton.setActive(value);
-            pageTitle.setText(value ? org.telegram.messenger.OriGramSettingsStrings.ogText("effects_reset_hint") : normalTitle);
-            pageTitle.setTextSize(value ? 15 : 20);
-        }
-
-        private boolean hitResetView(View view, float x, float y) {
-            if (view == null || !view.isShown() || !view.isAttachedToWindow()
-                    || !view.getLocalVisibleRect(resetBounds)) return false;
-            view.getLocationOnScreen(resetLocation);
-            resetBounds.offset(resetLocation[0], resetLocation[1]);
-            return resetBounds.contains((int) x, (int) y);
-        }
-
-        private View findResetTarget(float x, float y) {
-            for (View target : resetTargets.keySet()) {
-                if (hitResetView(target, x, y)) return target;
-            }
-            return null;
-        }
-
-        // Send the gesture directly to the existing scrolling surface, not
-        // its child controls: neither toggles nor long presses execute in reset mode.
-        private void dispatchResetScroll(MotionEvent event, boolean cancel) {
-            if (controlsViewport == null) return;
-            MotionEvent local = MotionEvent.obtain(event);
-            controlsViewport.getLocationOnScreen(resetLocation);
-            local.offsetLocation(event.getRawX() - event.getX() - resetLocation[0],
-                    event.getRawY() - event.getY() - resetLocation[1]);
-            if (cancel) local.setAction(MotionEvent.ACTION_CANCEL);
-            controlsViewport.onTouchEvent(local);
-            local.recycle();
-        }
-
-        @Override public boolean dispatchTouchEvent(MotionEvent event) {
-            int action = event.getActionMasked();
-            if (action == MotionEvent.ACTION_DOWN) {
-                resetTouch = resetMode && hitResetView(controlsViewport, event.getRawX(), event.getRawY());
-                if (resetTouch) {
-                    resetX = event.getRawX();
-                    resetY = event.getRawY();
-                    resetMoved = false;
-                    resetTarget = findResetTarget(resetX, resetY);
-                }
-            }
-            if (!resetTouch) return super.dispatchTouchEvent(event);
-            if (action == MotionEvent.ACTION_MOVE && Math.hypot(event.getRawX() - resetX, event.getRawY() - resetY)
-                    > android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()) resetMoved = true;
-            if (action == MotionEvent.ACTION_POINTER_DOWN) resetMoved = true;
-            if (action == MotionEvent.ACTION_UP) {
-                View target = resetTarget;
-                Runnable reset = target == null ? null : resetTargets.get(target);
-                boolean apply = resetMode && !resetMoved && reset != null
-                        && target == findResetTarget(event.getRawX(), event.getRawY());
-                dispatchResetScroll(event, !resetMoved);
-                resetTouch = false;
-                resetTarget = null;
-                if (apply) {
-                    setResetMode(false);
-                    reset.run();
-                }
-            } else {
-                dispatchResetScroll(event, false);
-                if (action == MotionEvent.ACTION_CANCEL) {
-                    resetTouch = false;
-                    resetTarget = null;
-                }
-            }
-            return true;
+                return null;
+            }, target -> {
+                if (getParent() instanceof FrameLayout)
+                    resetMenu.showControl((FrameLayout) getParent(), target, provider, reset, null);
+            }, () -> !closing && !resetMenu.isOpen() && getParent() instanceof FrameLayout);
         }
 
         public void setOnDispose(Runnable action) { onDispose = action; }
@@ -288,10 +206,6 @@ public final class OriGramPreviewLayout {
                 if (invoked) resetMenu.close(true);
                 return true;
             }
-            if (resetMode) {
-                if (invoked) setResetMode(false);
-                return true;
-            }
             return false;
         }
 
@@ -300,7 +214,6 @@ public final class OriGramPreviewLayout {
             onEditorResume = onEditorPause = null;
             resetMenu.dispose();
             resetTargets.clear();
-            resetTarget = null;
             if (onDispose != null) {
                 Runnable callback = onDispose;
                 onDispose = null;

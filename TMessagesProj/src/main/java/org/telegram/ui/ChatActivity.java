@@ -1549,7 +1549,8 @@ public class ChatActivity extends BaseFragment implements
     }
 
     /** Capture the message before dismissing its popup, which clears selectedObject. */
-    private boolean showOriGramQuickTranslation(MessageObject m, MessageObject.GroupedMessages group, View messageView) {
+    private boolean showOriGramQuickTranslation(MessageObject m, MessageObject.GroupedMessages group, View messageView,
+            ActionBarPopupWindow.ActionBarPopupWindowLayout popup) {
         if (getParentActivity() == null || isFinished || isPeerNoForwards() || !oriGramQuickTranslationAllowed(m)) return false;
         int[] id = {m.getId()};
         CharSequence text = m.getMessageTextToTranslate(group, id);
@@ -1570,8 +1571,7 @@ public class ChatActivity extends BaseFragment implements
         final String to = from.equals(preferred) ? LocaleController.getInstance().getCurrentLocale().getLanguage() : preferred;
         final long openedDialog = getDialogId();
         final boolean inline = SharedConfig.translationInline() && group == null;
-        closeMenu();
-        OriGramTranslationProviderSheet.show(this, provider ->
+        OriGramTranslationProviderSheet.showInMenu(this, popup, provider ->
                 OriGramTranslationLanguages.supports(provider, to)
                         && !OriGramTranslationLanguages.sameLanguage(provider, from, to)
                         && (provider == SharedConfig.TRANSLATE_TELEGRAM
@@ -1597,7 +1597,7 @@ public class ChatActivity extends BaseFragment implements
                                     return true;
                                 }, null, provider);
                     }
-                });
+                }, this::closeMenu);
         return true;
     }
 
@@ -35568,7 +35568,8 @@ public class ChatActivity extends BaseFragment implements
             final boolean isReactionsAvailableFinal = !suggestEdit && isReactionsAvailable;
 
             int flags = 0;
-            if (isReactionsViewAvailable || showMessageSeen || showSponsorInfo) {
+            if (isReactionsViewAvailable || showMessageSeen || showSponsorInfo
+                    || selectedObject != null && oriGramQuickTranslationAllowed(selectedObject)) {
                 flags |= ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK;
             }
 
@@ -36578,7 +36579,7 @@ public class ChatActivity extends BaseFragment implements
                             && oriGramQuickTranslationAllowed(selectedObject)) {
                         final MessageObject quickMessage = selectedObject;
                         cell.setOnLongClickListener(pressed -> selectedObject == quickMessage
-                                && showOriGramQuickTranslation(quickMessage, groupedMessages, v));
+                                && showOriGramQuickTranslation(quickMessage, groupedMessages, v, popupLayout));
                     }
                 }
                 org.telegram.ui.Components.OriGramMessageMenuEditor.applyMessageHorizontalRows(
