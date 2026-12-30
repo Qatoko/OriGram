@@ -103,6 +103,9 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
     private SimpleActionBarMenuOverlay inlineOverlay;
     private OriGramPreviewLayout.SinglePage inlineEditor;
     private Adapter controlsAdapter;
+    private LinearLayout inlineControls;
+    private OriGramSettingsCapsules.Dependency appearanceDependency;
+    private final java.util.LinkedHashMap<Integer, RecyclerView.ViewHolder> inlineControlHolders = new java.util.LinkedHashMap<>();
     private final OriGramReorderFollow follow = new OriGramReorderFollow();
     private RecyclerListView list;
     private GridLayoutManager grid;
@@ -251,7 +254,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         }
         ArrayList<Entry> controlRows = inlineOwner == null ? entries : settingsEntries;
         controlRows.add(new Entry(null, APPEARANCE_GROUP, 1));
-        if (appearanceExpanded) {
+        if (appearanceExpanded || inlineOwner != null) {
             controlRows.add(new Entry(null, SCRIM_SAMPLE, 1));
             controlRows.add(new Entry(null, CAPTIONS, 1));
             controlRows.add(new Entry(null, CELL_SURFACES, 1));
@@ -263,7 +266,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         controlRows.add(new Entry(null, INDICATORS, 1));
         controlRows.add(new Entry(null, SIDE, 1));
         controlRows.add(new Entry(null, EDGE, 1));
-        if (OriGramDrawerChats.hasHistory(currentAccount))
+        if (inlineOwner != null || OriGramDrawerChats.hasHistory(currentAccount))
             controlRows.add(new Entry(null, CLEAR_HISTORY, 1));
         controlRows.add(new Entry(null, REMEMBER_SECTIONS, 1));
         if (grid != null) {
@@ -271,7 +274,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             grid.getSpanSizeLookup().invalidateSpanGroupIndexCache();
         }
         if (adapter != null) adapter.notifyDataSetChanged();
-        if (controlsAdapter != null) controlsAdapter.notifyDataSetChanged();
+        refreshInlineControls(true);
     }
 
     @Override public View createView(Context context) {
@@ -300,16 +303,37 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                 getResourceProvider(), ogText("main_tabs_open_drawer"), close, true);
         editor.setSample(buildEditorList(context));
 
-        RecyclerListView controls = new RecyclerListView(context);
-        controls.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(context));
-        controls.setItemAnimator(null);
-        controls.setPadding(dp(OriGramSettingsCapsules.SECTION_SIDE_DP + OriGramSettingsCapsules.ROW_SIDE_DP), 0,
-                dp(OriGramSettingsCapsules.SECTION_SIDE_DP + OriGramSettingsCapsules.ROW_SIDE_DP), 0);
+        // A short, fixed set of controls does not need a second RecyclerView.
+        // Use the exact same physical groups as every other live editor.
+        inlineControls = new LinearLayout(context);
+        inlineControls.setOrientation(LinearLayout.VERTICAL);
+        inlineControls.setPadding(dp(OriGramSettingsCapsules.SECTION_SIDE_DP), dp(8),
+                dp(OriGramSettingsCapsules.SECTION_SIDE_DP), 0);
         controlsAdapter = new Adapter(settingsEntries);
-        controlsAdapter.setHasStableIds(true);
-        controls.setAdapter(controlsAdapter);
-        OriGramSettingsCapsules.install(controls, getResourceProvider(), type -> type != SCRIM_SAMPLE);
-        editor.setScrollableControls(controls);
+        inlineControlHolders.clear();
+        for (Entry entry : settingsEntries) {
+            RecyclerView.ViewHolder holder = controlsAdapter.onCreateViewHolder(inlineControls, entry.type);
+            inlineControlHolders.put(entry.type, holder);
+            inlineControls.addView(holder.itemView, new LinearLayout.LayoutParams(-1, -2));
+        }
+        View appearance = inlineControl(APPEARANCE_GROUP);
+        View[] details = {inlineControl(SCRIM_SAMPLE), inlineControl(CAPTIONS), inlineControl(CELL_SURFACES),
+                inlineControl(TALL_CELLS), inlineControl(SCRIM), inlineControl(WIDTH), inlineControl(CORNERS)};
+        View[] appearanceRows = new View[details.length + 1];
+        appearanceRows[0] = appearance;
+        System.arraycopy(details, 0, appearanceRows, 1, details.length);
+        OriGramSettingsCapsules.Group appearanceGroup = OriGramSettingsCapsules.wrap(inlineControls,
+                getResourceProvider(), null, appearanceRows);
+        appearanceDependency = OriGramSettingsCapsules.dependentRows(appearanceGroup, appearance, details);
+        OriGramSettingsCapsules.wrap(inlineControls, getResourceProvider(), null, inlineControl(INDICATORS));
+        OriGramSettingsCapsules.wrap(inlineControls, getResourceProvider(), null, inlineControl(SIDE), inlineControl(EDGE));
+        OriGramSettingsCapsules.wrap(inlineControls, getResourceProvider(), null, inlineControl(REMEMBER_SECTIONS));
+        // History is conditional; give it its own group so hiding it leaves no empty margins.
+        OriGramSettingsCapsules.wrap(inlineControls, getResourceProvider(), null, inlineControl(CLEAR_HISTORY));
+        refreshInlineControls(false);
+        editor.setControls(inlineControls);
+        list.setVerticalFadingEdgeEnabled(true);
+        list.setFadingEdgeLength(dp(14));
         editor.setResetAction(getResourceProvider(), this::resetAll);
         editor.setLifecycleActions(this::startEditorUpdates, this::pauseEditorUpdates);
         editor.setOnDispose(() -> {
@@ -319,13 +343,32 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             cancelDrawerDrag(false);
             detachDrawerDrag();
             follow.reset();
-            controls.setAdapter(null);
+            inlineControlHolders.clear();
+            appearanceDependency = null;
+            inlineControls = null;
             controlsAdapter = null;
             inlineOverlay = null;
             inlineEditor = null;
             inlineOwner = null;
         });
         return editor;
+    }
+
+    private View inlineControl(int type) {
+        return inlineControlHolders.get(type).itemView;
+    }
+
+    private void refreshInlineControls(boolean animated) {
+        if (inlineControls == null || controlsAdapter == null) return;
+        for (int i = 0; i < settingsEntries.size(); i++) {
+            RecyclerView.ViewHolder holder = inlineControlHolders.get(settingsEntries.get(i).type);
+            if (holder != null) controlsAdapter.onBindViewHolder(holder, i);
+        }
+        if (appearanceDependency != null) appearanceDependency.setExpanded(appearanceExpanded, animated);
+        View history = inlineControl(CLEAR_HISTORY);
+        if (history.getParent() instanceof View) {
+            ((View) history.getParent()).setVisibility(OriGramDrawerChats.hasHistory(currentAccount) ? View.VISIBLE : View.GONE);
+        }
     }
 
     private BaseFragment menuOwner() { return inlineOwner == null ? this : inlineOwner; }
@@ -1216,6 +1259,10 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         }
 
         private void notifyScrimSampleChanged() {
+            if (this == controlsAdapter && inlineControls != null) {
+                ((ScrimSample) inlineControl(SCRIM_SAMPLE)).bind();
+                return;
+            }
             for (int position = 0; position < rows.size(); position++) {
                 if (rows.get(position).type == SCRIM_SAMPLE) {
                     notifyItemChanged(position);
@@ -1258,10 +1305,16 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                         OriGramActionButton.Kind.EXPAND, ogText("drawer_appearance_group"));
                 group.setOnClickListener(v -> {
                     if (lifted != null || destroyed) return;
-                    animateChange(null, () -> {
+                    if (inlineOwner != null) {
                         appearanceExpanded = !appearanceExpanded;
-                        rebuild();
-                    });
+                        group.setExpanded(appearanceExpanded);
+                        if (appearanceDependency != null) appearanceDependency.setExpanded(appearanceExpanded, true);
+                    } else {
+                        animateChange(null, () -> {
+                            appearanceExpanded = !appearanceExpanded;
+                            rebuild();
+                        });
+                    }
                 });
                 view = group;
             } else if (type == SCRIM_SAMPLE) {
@@ -1345,8 +1398,21 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                 reset.setOnClickListener(v -> resetAll());
                 view = reset;
             }
-            if (view instanceof org.telegram.ui.Components.OriGramDropdown && inlineOwner != null) {
-                ((org.telegram.ui.Components.OriGramDropdown) view).setStandaloneOverlay(inlineOverlay);
+            if (view instanceof org.telegram.ui.Components.OriGramDropdown) {
+                org.telegram.ui.Components.OriGramDropdown dropdown = (org.telegram.ui.Components.OriGramDropdown) view;
+                if (inlineOwner != null) dropdown.setStandaloneOverlay(inlineOverlay);
+                if (type == SIDE) dropdown.setLabelIcon(R.drawable.origram_control_swipe_left);
+                else if (type == INDICATORS) dropdown.setLabelIcon(R.drawable.msg_notifications);
+                else if (type == SCRIM) dropdown.setLabelIcon(R.drawable.msg_theme);
+                else if (type == WIDTH) dropdown.setLabelIcon(R.drawable.ori_native_resize);
+                else if (type == CORNERS) dropdown.setLabelIcon(R.drawable.origram_control_roundness);
+            } else if (view instanceof OriGramToggleButton) {
+                OriGramToggleButton toggle = (OriGramToggleButton) view;
+                if (type == CAPTIONS) toggle.setLabelIcon(R.drawable.origram_control_text);
+                else if (type == EDGE) toggle.setLabelIcon(R.drawable.origram_control_swipe_right);
+                else if (type == REMEMBER_SECTIONS) toggle.setLabelIcon(R.drawable.msg_archive);
+                else if (type == CELL_SURFACES) toggle.setLabelIcon(R.drawable.msg_customize);
+                else if (type == TALL_CELLS) toggle.setLabelIcon(R.drawable.ori_native_resize);
             }
             Runnable settingReset = resetForType(type);
             if (settingReset != null) {
