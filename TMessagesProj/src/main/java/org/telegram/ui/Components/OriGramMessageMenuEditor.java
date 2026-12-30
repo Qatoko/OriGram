@@ -664,7 +664,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             slide = value;
             invalidate();
         });
-        private boolean dragging, vertical, touching, interruptedSettle, ignoreTouchSequence;
+        private boolean dragging, vertical, touching, heldByList, interruptedSettle, ignoreTouchSequence;
         private long lastFrame;
         private float scrollVelocity;
         private ValueAnimator settle;
@@ -968,7 +968,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             boolean running = OriGramPreviewLayout.overviewMotionAllowed(this, overviewActive, accessibility, visibleRect);
             float max = Math.max(0, card(selected).getHeight() * cardWidth() / card(selected).getWidth() - viewportHeight());
             offsets[selected] = Math.max(0f, Math.min(max, offsets[selected]));
-            if (running && !touching && !dragging && settle == null && max > 0 && viewportHeightPx > 0) {
+            if (running && !touching && !heldByList && !dragging && settle == null && max > 0 && viewportHeightPx > 0) {
                 if (pauseUntil[selected] == 0) pauseUntil[selected] = now + OriGramPreviewLayout.OVERVIEW_EDGE_PAUSE_MS;
                 if (now >= pauseUntil[selected] && lastFrame != 0) {
                     // Accelerate gently from rest, cruise, then brake according
@@ -1099,6 +1099,15 @@ public final class OriGramMessageMenuEditor extends Dialog {
             animation.start();
         }
 
+        public void setOverviewHeld(boolean held) {
+            if (heldByList == held) return;
+            heldByList = held;
+            lastFrame = 0;
+            scrollVelocity = 0f;
+            if (!held) pauseUntil[selected] = android.os.SystemClock.uptimeMillis();
+            invalidate();
+        }
+
         @Override public boolean onTouchEvent(MotionEvent event) {
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) ignoreTouchSequence = false;
@@ -1151,7 +1160,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                         settleToSection(dotAt(event.getX(), event.getY()));
                     } else if (interruptedSettle) {
                         settleTo(0);
-                    } else if (!vertical) {
+                    } else if (!vertical && event.getEventTime() - event.getDownTime() < android.view.ViewConfiguration.getLongPressTimeout()) {
                         if (event.getY() < (viewportHeightPx + dp(9)) && Math.abs(event.getX() - getWidth() / 2f) > cardWidth() / 2f) {
                             int target = index(selected + (event.getX() > getWidth() / 2f ? 1 : -1));
                             if (target != selected) settleToSection(target);

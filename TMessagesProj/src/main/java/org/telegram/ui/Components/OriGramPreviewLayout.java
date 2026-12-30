@@ -377,7 +377,7 @@ public final class OriGramPreviewLayout {
         private final Runnable resume = this::startAutoScroll;
         private final AccessibilityManager accessibility;
         private ValueAnimator autoScroll;
-        private boolean touching, scheduled, towardBottom = true;
+        private boolean touching, heldByList, scheduled, towardBottom = true;
         private int lastRange = -1;
         private View lastContent;
         private final Rect visibleRect = new Rect();
@@ -511,7 +511,7 @@ public final class OriGramPreviewLayout {
         }
 
         private boolean eligible() {
-            return resume != null && !touching && scrollRange() > 0
+            return resume != null && !touching && !heldByList && scrollRange() > 0
                     && overviewMotionAllowed(this, active, accessibility, visibleRect);
         }
 
@@ -528,6 +528,15 @@ public final class OriGramPreviewLayout {
             removeCallbacks(resume);
             scheduled = true;
             postDelayed(resume, delay);
+        }
+
+        /** Passive children may reject DOWN; the outer list still owns that
+         * touch sequence until the last finger is lifted or it is cancelled. */
+        public void setOverviewHeld(boolean held) {
+            if (heldByList == held) return;
+            heldByList = held;
+            if (held) stopAutoScroll();
+            else schedule(0);
         }
 
         public void pauseAutoScroll() {
@@ -632,7 +641,7 @@ public final class OriGramPreviewLayout {
         @Override public void onWindowFocusChanged(boolean focused) {
             super.onWindowFocusChanged(focused);
             if (!focused) {
-                touching = false;
+                touching = heldByList = false;
                 stopAutoScroll();
             } else schedule(TOUCH_PAUSE_MS);
         }
@@ -643,7 +652,7 @@ public final class OriGramPreviewLayout {
                 observer.removeOnGlobalLayoutListener(layoutObserver);
             }
             observer = null;
-            touching = false;
+            touching = heldByList = false;
             stopAutoScroll();
             lastRange = -1;
             lastContent = null;

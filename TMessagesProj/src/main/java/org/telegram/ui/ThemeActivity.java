@@ -5757,7 +5757,55 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         FrameLayout frameLayout = new FrameLayout(context);
         fragmentView = frameLayout;
 
-        listView = new RecyclerListView(context);
+        listView = new RecyclerListView(context) {
+            private View heldOverview;
+            private final android.graphics.Rect heldRect = new android.graphics.Rect();
+
+            private void setHeldOverview(View view) {
+                if (heldOverview == view) return;
+                setHeld(heldOverview, false);
+                heldOverview = view;
+                setHeld(heldOverview, true);
+            }
+
+            private void setHeld(View view, boolean held) {
+                if (view instanceof OriGramPreviewLayout.OverviewViewport)
+                    ((OriGramPreviewLayout.OverviewViewport) view).setOverviewHeld(held);
+                else if (view instanceof org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview)
+                    ((org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview) view).setOverviewHeld(held);
+            }
+
+            @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    setHeldOverview(null);
+                    View row = findChildViewUnder(event.getX(), event.getY());
+                    if (row instanceof PersonalizationPreviewCell) {
+                        View anchor = ((PersonalizationPreviewCell) row).anchor;
+                        if (anchor.getGlobalVisibleRect(heldRect)
+                                && heldRect.contains((int) event.getRawX(), (int) event.getRawY())) {
+                            setHeldOverview(anchor);
+                        }
+                    }
+                }
+                try {
+                    return super.dispatchTouchEvent(event);
+                } finally {
+                    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) setHeldOverview(null);
+                }
+            }
+
+            @Override public void onWindowFocusChanged(boolean focused) {
+                super.onWindowFocusChanged(focused);
+                if (!focused) setHeldOverview(null);
+            }
+
+            @Override protected void onDetachedFromWindow() {
+                setHeldOverview(null);
+                super.onDetachedFromWindow();
+            }
+        };
+        listView.setOnItemLongClickListener((view, position) -> view instanceof PersonalizationPreviewCell);
         if (currentType == THEME_TYPE_LOGIC || currentType == THEME_TYPE_UTILITIES) {
             OriGramSettingsCapsules.install(listView, getResourceProvider(), type -> type != ListAdapter.TYPE_LOGIC_GAP);
         } else {
