@@ -966,7 +966,9 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
         fragmentView = contentView;
         actionBar.setBackground(null);
         actionBar.setCastShadows(false);
-        if (parentLayout != null && parentLayout.isRightLayout()) {
+        if (oriGramTabbed) {
+            actionBar.setBackButtonDrawable(null);
+        } else if (parentLayout != null && parentLayout.isRightLayout()) {
             actionBar.setBackButtonImage(R.drawable.ic_ab_close);
         } else {
             actionBar.setBackButtonImage(R.drawable.ic_ab_back);

@@ -207,6 +207,32 @@ public final class OriGramPreviewEditor {
                 invalidate();
                 postOnAnimation(selectionFrame);
             }
+            onSelectionProgressChanged(position);
+        }
+
+        /** The rendered capsule position, shared with animated foregrounds. */
+        public float getSelectionPosition() { return position; }
+
+        protected void onSelectionProgressChanged(float position) {}
+
+        /** External page movement feeds the same pursuing/stretching selection. */
+        public void followPagerPosition(float pagePosition, boolean animate) {
+            if (selecting || getChildCount() == 0) return;
+            float next = Math.max(0f, Math.min(getChildCount() - 1, pagePosition));
+            target = Math.round(next);
+            desiredPosition = next;
+            desiredOpacity = 1f;
+            desiredCompression = 0f;
+            if (!animate || !isLaidOut()) {
+                stopSelection();
+                position = next;
+                opacity = 1f;
+                stretch = direction = compression = 0f;
+                onSelectionProgressChanged(position);
+                invalidate();
+            } else if (Math.abs(position - next) > .001f || opacity < .996f || frameScheduled) {
+                scheduleSelection();
+            }
         }
 
         private boolean detectTabGesture(android.view.MotionEvent e) {
@@ -296,6 +322,7 @@ public final class OriGramPreviewEditor {
                 position = end;
                 opacity = alpha;
                 stretch = direction = compression = 0f;
+                onSelectionProgressChanged(position);
                 invalidate();
                 return;
             }

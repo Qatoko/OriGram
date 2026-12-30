@@ -8,6 +8,10 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
+import androidx.core.graphics.ColorUtils;
+import org.telegram.ui.Components.OriGramPreviewEditor;
+import org.telegram.ui.Components.OriGramSettingsCapsules;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -32,8 +36,10 @@ import java.util.ArrayList;
 public final class OriGramPremiumPager extends BaseFragment {
     private final PremiumPreviewFragment[] pages = new PremiumPreviewFragment[2];
     private ViewPagerFixed pager;
-    private FrameLayout tabs;
-    private View selection;
+    private OriGramPreviewEditor.TabStrip tabs;
+    private ImageView backButton;
+    private static final int TAB_HEIGHT_DP = OriGramSettingsCapsules.CONTROL_MIN_HEIGHT_DP;
+    private static final int BACK_SIZE_DP = 46;
     private final TextView[] labels = new TextView[2];
     private WindowInsetsCompat lastInsets;
     private int selected;
@@ -71,38 +77,41 @@ public final class OriGramPremiumPager extends BaseFragment {
         };
         root.addView(pager, new FrameLayout.LayoutParams(-1, -1));
 
-        tabs = new FrameLayout(context);
-        tabs.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        tabs.setPadding(dp(3), dp(3), dp(3), dp(3));
-        tabs.setBackground(rounded(Theme.getColor(Theme.key_dialogBackground, getResourceProvider()), 19));
-        selection = new View(context);
-        selection.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        tabs.addView(selection, new FrameLayout.LayoutParams(0, -1, Gravity.LEFT));
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        tabs.addView(row, new FrameLayout.LayoutParams(-1, -1));
+        backButton = new ImageView(context);
+        backButton.setScaleType(ImageView.ScaleType.CENTER);
+        backButton.setImageResource(parentLayout != null && parentLayout.isRightLayout()
+                ? R.drawable.ic_ab_close : R.drawable.ic_ab_back);
+        backButton.setContentDescription(LocaleController.getString(R.string.AccDescrGoBack));
+        backButton.setOnClickListener(v -> { if (onBackPressed(true)) finishFragment(); });
+        root.addView(backButton, new FrameLayout.LayoutParams(dp(BACK_SIZE_DP), dp(BACK_SIZE_DP), Gravity.TOP | Gravity.LEFT));
+
+        tabs = new OriGramPreviewEditor.TabStrip(context,
+                () -> OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider())) {
+            @Override protected void onSelectionProgressChanged(float position) {
+                updateLabelColors(position);
+            }
+        };
+        tabs.setClipToOutline(true);
+        tabs.setTabGestures(this::navigateToPage);
         String[] titles = {"Premium", LocaleController.getString(R.string.TelegramBusiness)};
         for (int i = 0; i < labels.length; i++) {
             final int index = i;
             TextView label = new TextView(context);
             labels[i] = label;
             label.setText(titles[i]);
-            label.setTextSize(13);
+            label.setTextSize(OriGramSettingsCapsules.CONTROL_TITLE_SP);
             label.setTypeface(AndroidUtilities.bold());
             label.setGravity(Gravity.CENTER);
             label.setSingleLine(true);
             label.setEllipsize(android.text.TextUtils.TruncateAt.END);
             label.setPadding(dp(4), 0, dp(4), 0);
             label.setFocusable(true);
-            label.setOnClickListener(v -> {
-                if (pager == null || pager.getCurrentPosition() == index) return;
-                if (OriGramPressMotion.canAnimate(pager)) pager.scrollToPosition(index);
-                else pager.setPosition(index);
-            });
-            row.addView(label, new LinearLayout.LayoutParams(0, -1, 1f));
+            label.setOnClickListener(v -> navigateToPage(index));
+            LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(0, -1, 1f);
+            if (i > 0) labelParams.leftMargin = dp(2);
+            tabs.addView(label, labelParams);
         }
-        root.addView(tabs, new FrameLayout.LayoutParams(-1, dp(36), Gravity.TOP | Gravity.LEFT));
+        root.addView(tabs, new FrameLayout.LayoutParams(-1, dp(TAB_HEIGHT_DP), Gravity.TOP | Gravity.LEFT));
         tabs.addOnLayoutChangeListener((v, l, t, rr, b, ol, ot, orr, ob) -> updateIndicator());
         topInset = AndroidUtilities.statusBarHeight;
         updateTabsPosition();
@@ -117,8 +126,15 @@ public final class OriGramPremiumPager extends BaseFragment {
             @Override public void bindView(View view, int position, int viewType) {}
         });
         if (selected != 0) pager.setPosition(selected);
+        tabs.select(selected, false);
         updateIndicator();
         return root;
+    }
+
+    private void navigateToPage(int index) {
+        if (pager == null || pager.getCurrentPosition() == index) return;
+        if (OriGramPressMotion.canAnimate(pager)) pager.scrollToPosition(index);
+        else pager.setPosition(index);
     }
 
     private View createPage(Context context, int position) {
@@ -144,7 +160,7 @@ public final class OriGramPremiumPager extends BaseFragment {
         if (position < 0 || position >= pages.length) return;
         selected = position;
         syncActivePage();
-        updateTabColors();
+        for (int i = 0; i < labels.length; i++) if (labels[i] != null) labels[i].setSelected(i == selected);
         updateIndicator();
         if (resumed) checkSystemBarColors();
     }
@@ -173,36 +189,43 @@ public final class OriGramPremiumPager extends BaseFragment {
     }
 
     private void updateTabColors() {
-        if (tabs == null || selection == null) return;
-        tabs.setBackground(rounded(Theme.getColor(Theme.key_dialogBackground, getResourceProvider()), 19));
-        selection.setBackground(rounded(Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider()), 16));
-        int normal = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, getResourceProvider());
-        int active = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
+        if (tabs == null || backButton == null) return;
+        tabs.setBackground(rounded(OriGramSettingsCapsules.sectionSurfaceColor(getResourceProvider()),
+                OriGramSettingsCapsules.SECTION_RADIUS_DP));
+        backButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(BACK_SIZE_DP / 2f),
+                OriGramSettingsCapsules.sectionSurfaceColor(getResourceProvider()),
+                Theme.getColor(Theme.key_listSelector, getResourceProvider()), 0xff000000));
+        backButton.setColorFilter(OriGramSettingsCapsules.selectionLabelColor(getResourceProvider(), false));
+        updateLabelColors(tabs.getSelectionPosition());
+        tabs.invalidate();
+    }
+
+    private void updateLabelColors(float position) {
+        int normal = OriGramSettingsCapsules.selectionLabelColor(getResourceProvider(), false);
+        int active = OriGramSettingsCapsules.selectionLabelColor(getResourceProvider(), true);
         for (int i = 0; i < labels.length; i++) {
             if (labels[i] == null) continue;
-            labels[i].setTextColor(i == selected ? active : normal);
-            labels[i].setSelected(i == selected);
+            float amount = Math.max(0f, 1f - Math.abs(position - i));
+            labels[i].setTextColor(ColorUtils.blendARGB(normal, active, amount));
         }
     }
 
     private void updateIndicator() {
-        if (tabs == null || selection == null || pager == null) return;
-        int width = Math.max(0, (tabs.getWidth() - tabs.getPaddingLeft() - tabs.getPaddingRight()) / 2);
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) selection.getLayoutParams();
-        if (lp.width != width) {
-            lp.width = width;
-            selection.setLayoutParams(lp);
-        }
-        float position = Math.max(0f, Math.min(1f, pager.getPositionAnimated()));
-        selection.setTranslationX(width * position);
+        if (tabs == null || pager == null) return;
+        tabs.followPagerPosition(pager.getPositionAnimated(), OriGramPressMotion.canAnimate(pager));
     }
 
     private void updateTabsPosition() {
-        if (tabs == null) return;
+        if (tabs == null || backButton == null) return;
+        int barHeight = ActionBar.getCurrentActionBarHeight();
+        FrameLayout.LayoutParams back = (FrameLayout.LayoutParams) backButton.getLayoutParams();
+        back.leftMargin = leftInset + dp(6);
+        back.topMargin = topInset + Math.max(0, (barHeight - dp(BACK_SIZE_DP)) / 2);
+        backButton.setLayoutParams(back);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) tabs.getLayoutParams();
-        lp.leftMargin = leftInset + dp(62);
-        lp.rightMargin = rightInset + dp(12);
-        lp.topMargin = topInset + Math.max(0, (ActionBar.getCurrentActionBarHeight() - dp(36)) / 2);
+        lp.leftMargin = leftInset + dp(BACK_SIZE_DP + 12);
+        lp.rightMargin = rightInset + dp(OriGramSettingsCapsules.SECTION_SIDE_DP);
+        lp.topMargin = topInset + Math.max(0, (barHeight - dp(TAB_HEIGHT_DP)) / 2);
         tabs.setLayoutParams(lp);
     }
 
@@ -223,6 +246,7 @@ public final class OriGramPremiumPager extends BaseFragment {
     @Override public void onResume() {
         super.onResume();
         resumed = true;
+        updateTabColors();
         syncActivePage();
     }
 
@@ -306,7 +330,8 @@ public final class OriGramPremiumPager extends BaseFragment {
         }
         pager = null;
         tabs = null;
-        selection = null;
+        backButton = null;
+        java.util.Arrays.fill(labels, null);
         lastInsets = null;
     }
 
