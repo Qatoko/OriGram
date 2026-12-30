@@ -209,7 +209,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         button.setContentDescription(label);
         final int[] icons = {R.drawable.ori_trial_snow, R.drawable.ori_native_rain, R.drawable.ori_native_storm, R.drawable.ori_native_frost, R.drawable.ori_trial_leaf, R.drawable.ori_native_fog};
         View icon = new View(context) {
-            private final android.graphics.drawable.Drawable drawable = context.getDrawable(icons[kind]).mutate();
+            private final android.graphics.drawable.Drawable drawable = context.getDrawable(org.telegram.ui.Components.OriGramInlineLabelIcon.resolveSettingsIcon(icons[kind])).mutate();
             private final android.graphics.Paint dotPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             @Override protected void onDraw(Canvas canvas) {
                 float enabled = getTag() instanceof Float ? (Float) getTag() : 0f;

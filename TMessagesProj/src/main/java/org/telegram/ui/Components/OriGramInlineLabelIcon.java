@@ -30,6 +30,20 @@ public final class OriGramInlineLabelIcon {
         if (resource == R.drawable.origram_pack_native_msg_block) return R.drawable.msg_block;
         if (resource == R.drawable.origram_pack_native_ic_action_play) return R.drawable.ori_logic_play;
         if (resource == R.drawable.origram_pack_native_ic_action_pause) return R.drawable.ori_logic_pause;
+        if (resource == R.drawable.settings_devices) return R.drawable.ori_settings_outline_devices;
+        if (resource == R.drawable.settings_folders) return R.drawable.ori_settings_outline_folders;
+        if (resource == R.drawable.settings_gift) return R.drawable.ori_settings_outline_gift;
+        if (resource == R.drawable.settings_language) return R.drawable.ori_settings_outline_language;
+        if (resource == R.drawable.settings_premium) return R.drawable.ori_settings_outline_star;
+        if (resource == R.drawable.settings_stars) return R.drawable.ori_settings_outline_star;
+        if (resource == R.drawable.settings_ask) return R.drawable.ori_settings_outline_help;
+        if (resource == R.drawable.menu_premium_tools) return R.drawable.ori_settings_outline_tools;
+        if (resource == R.drawable.ori_native_settings_logic) return R.drawable.ori_settings_outline_logic;
+        if (resource == R.drawable.ori_native_settings_playlist) return R.drawable.ori_settings_outline_playlist;
+        if (resource == R.drawable.ori_native_settings_fun) return R.drawable.ori_settings_outline_fun;
+        if (resource == R.drawable.ori_trial_garland) return R.drawable.ori_settings_outline_garland;
+        if (resource == R.drawable.ori_native_storm) return R.drawable.ori_settings_outline_storm;
+        if (resource == R.drawable.ori_native_frost) return R.drawable.ori_settings_outline_frost;
         return resource;
     }
 
