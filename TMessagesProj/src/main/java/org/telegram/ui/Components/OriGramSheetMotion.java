@@ -75,6 +75,15 @@ public final class OriGramSheetMotion {
         private float progress;
         private final OriGramGestureFollow backFollow = new OriGramGestureFollow(0f, .001f, this::renderProgress);
         private boolean finished, committed, consumeOnly;
+        private final View.OnAttachStateChangeListener attachmentListener = new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) {}
+
+            @Override public void onViewDetachedFromWindow(View view) {
+                // A dismissed/replaced sheet cannot retain a pending Back gesture.
+                if (committed) forget();
+                else restoreNow();
+            }
+        };
 
         private void renderProgress(float value) {
             if (finished) return;
@@ -120,6 +129,7 @@ public final class OriGramSheetMotion {
             this.dimStart = this.restDim = dim == null ? 0 : dim.getAlpha();
             this.frame = frame;
             this.commit = commit;
+            panel.addOnAttachStateChangeListener(attachmentListener);
         }
 
         public static BackMotion begin(View panel, float end,
@@ -173,14 +183,22 @@ public final class OriGramSheetMotion {
             float next = clamp(value, 0f, 1f);
             if (consumeOnly) { progress = next; return; }
             // Android decides whether Back commits. Only this panel's visual travel follows.
-            if (settle == null) backFollow.setTarget(next);
+            if (settle == null) {
+                if (OriGramPressMotion.canAnimate(panel)) backFollow.setTarget(next);
+                else backFollow.snap(next);
+            }
         }
 
         private void forget() {
+            if (finished) return;
+            finished = true;
             backFollow.stop();
+            ValueAnimator previous = settle;
+            settle = null;
+            if (previous != null) previous.cancel();
+            panel.removeOnAttachStateChangeListener(attachmentListener);
             java.lang.ref.WeakReference<BackMotion> ref = active.get(panel);
             if (ref != null && ref.get() == this) active.remove(panel);
-            finished = true;
         }
 
         private void restoreNow() {
@@ -206,7 +224,7 @@ public final class OriGramSheetMotion {
         public void cancel() {
             if (finished || settle != null) return;
             backFollow.stop();
-            if (consumeOnly || !panel.isAttachedToWindow() || !openingTakeover && progress <= .001f) {
+            if (consumeOnly || !OriGramPressMotion.canAnimate(panel) || !openingTakeover && progress <= .001f) {
                 restoreNow();
                 return;
             }
@@ -217,6 +235,11 @@ public final class OriGramSheetMotion {
             animator.setDuration(backReturnDuration(Math.abs(releaseY - restY)));
             animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
             animator.addUpdateListener(a -> {
+                if (finished || settle != a) return;
+                if (!OriGramPressMotion.canAnimate(panel)) {
+                    restoreNow();
+                    return;
+                }
                 float f = (Float) a.getAnimatedValue();
                 if (openingTakeover) {
                     progress = releaseProgress * (1f - f);
@@ -238,12 +261,19 @@ public final class OriGramSheetMotion {
 
         public void invoke() {
             if (finished) return;
+            if (!panel.isAttachedToWindow() || !panel.isShown()) {
+                restoreNow();
+                return;
+            }
             backFollow.stop();
             // Keep the actual release offset. The normal dismissal continues
             // from it, including its listeners and confirmation rules.
             committed = true;
             updateHint();
-            if (commit.getAsBoolean()) {
+            boolean accepted = commit.getAsBoolean();
+            // The commit callback may synchronously remove the view.
+            if (finished) return;
+            if (accepted) {
                 if (!consumeOnly) {
                     closingHandles.put(panel, new ClosingHandle(panel.getTranslationY(), end, progress));
                     panel.invalidate();
