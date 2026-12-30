@@ -3577,6 +3577,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             private boolean tracking, claimed, reversed, unreadOnly;
             private boolean horizontalEnabled, downEnabled, downSearch;
             private int claimedDirection;
+            private boolean screenMode;
+            private int screenTarget = -1, screenDirection;
+            private VelocityTracker screenVelocity;
+            private final org.telegram.ui.Components.OriGramHeaderSwipePreview[] screenPages =
+                    new org.telegram.ui.Components.OriGramHeaderSwipePreview[5];
             private ValueAnimator settle;
             private final int slop;
 
@@ -3588,15 +3593,26 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 this.baseAvatar = baseAvatar;
                 slop = Math.max(dp(12), ViewConfiguration.get(context).getScaledTouchSlop());
                 setClipChildren(true);
-                movingContent = new FrameLayout(context);
+                setWillNotDraw(false);
+                movingContent = new FrameLayout(context) {
+                    @Override protected void dispatchDraw(Canvas canvas) {
+                        if (screenMode && screenPages[renderedSampleIndex] != null) {
+                            int save = canvas.save();
+                            canvas.clipRect(0, dp(56), getWidth(), getHeight());
+                            screenPages[renderedSampleIndex].draw(canvas, getWidth(), getHeight(), dp(56));
+                            canvas.restoreToCount(save);
+                        }
+                        super.dispatchDraw(canvas);
+                    }
+                };
                 addView(movingContent, LayoutHelper.createFrame(-1, -1));
-                movingContent.addView(header, LayoutHelper.createFrame(-1, -1, Gravity.TOP | Gravity.LEFT, 0, 0, 36, 0));
+                movingContent.addView(header, LayoutHelper.createFrame(-1, 56, Gravity.TOP | Gravity.LEFT, 0, 0, 36, 0));
                 unreadBadge = new TextView(context);
                 unreadBadge.setTextSize(12);
                 unreadBadge.setTypeface(AndroidUtilities.bold());
                 unreadBadge.setGravity(Gravity.CENTER);
                 unreadBadge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                movingContent.addView(unreadBadge, LayoutHelper.createFrame(24, 22, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 8, 0));
+                movingContent.addView(unreadBadge, LayoutHelper.createFrame(24, 22, Gravity.RIGHT | Gravity.TOP, 0, 17, 8, 0));
                 updateUnreadBadge();
                 setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
                 refreshDescription();
@@ -3616,7 +3632,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         || downSearch != MessageOption.HEADER_SWIPE_DOWN_SEARCH.enabled()
                         || reversed != MessageOption.HEADER_SWIPE_REVERSE.enabled()
                         || unreadOnly != MessageOption.HEADER_SWIPE_UNREAD.enabled()
-                        || recentOrder != MessageOption.HEADER_SWIPE_RECENT.enabled();
+                        || recentOrder != MessageOption.HEADER_SWIPE_RECENT.enabled()
+                        || screenMode != (MessageOption.HEADER_SWIPE_HORIZONTAL.enabled() && MessageOption.HEADER_SWIPE_SCREEN.enabled());
             }
 
             private void refreshDescription() {
@@ -3642,6 +3659,25 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     releaseParent();
                     resetMotion();
                 }
+                boolean nextScreen = MessageOption.HEADER_SWIPE_HORIZONTAL.enabled() && MessageOption.HEADER_SWIPE_SCREEN.enabled();
+                if (screenMode != nextScreen) {
+                    releaseParent();
+                    resetMotion();
+                    screenMode = nextScreen;
+                    ViewGroup.LayoutParams lp = getLayoutParams();
+                    if (lp != null) {
+                        lp.height = dp(screenMode ? 168 : 56);
+                        setLayoutParams(lp);
+                    }
+                }
+                if (screenMode) {
+                    for (int i = 0; i < screenPages.length; i++) {
+                        screenPages[i] = new org.telegram.ui.Components.OriGramHeaderSwipePreview(sampleTitle(i), "",
+                                ogText("header_swipe_demo_message_" + (i + 1)), i % 2 == 0);
+                    }
+                    invalidate();
+                    movingContent.invalidate();
+                }
                 boolean nextRecent = MessageOption.HEADER_SWIPE_RECENT.enabled();
                 if (nextRecent != recentOrder || !MessageOption.HEADER_SWIPE_HORIZONTAL.enabled()) {
                     sampleVisits.resetSequence();
@@ -3657,13 +3693,37 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 header.getAvatarImageView().setImageBitmap(org.telegram.ui.Components.OriGramPreviewAvatars.bitmap(
                         getContext(), org.telegram.ui.Components.OriGramPreviewAvatars.forSample(baseAvatar + sampleIndex - 2)));
                 updateUnreadBadge();
+                movingContent.invalidate();
                 refreshDescription();
+            }
+
+            @Override protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                if (!screenMode || screenTarget < 0 || screenPages[screenTarget] == null) return;
+                int save = canvas.save();
+                canvas.translate(movingContent.getTranslationX() + screenDirection * getWidth(), 0);
+                screenPages[screenTarget].draw(canvas, getWidth(), getHeight(), dp(56));
+                canvas.restoreToCount(save);
+            }
+
+            private int neighborSample(int physical) {
+                int direction = org.telegram.messenger.OriGramQuickSwipe.neighborDirection(physical, reversed);
+                java.util.function.Predicate<Integer> eligible = index ->
+                        org.telegram.messenger.OriGramQuickSwipe.matchesUnread(unreadOnly, sampleUnread[index], 0, false);
+                Integer next = recentOrder ? sampleVisits.neighbor(sampleIndex, eligible, direction)
+                        : org.telegram.messenger.OriGramQuickSwipe.neighbor(sampleOrder,
+                                index -> index == sampleIndex, eligible, direction);
+                return next == null ? -1 : next;
             }
 
             private void releaseParent() {
                 if ((tracking || claimed) && getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                 tracking = claimed = false;
                 claimedDirection = org.telegram.messenger.OriGramQuickSwipe.WAIT;
+                if (screenVelocity != null) {
+                    screenVelocity.recycle();
+                    screenVelocity = null;
+                }
             }
 
             private void resetMotion() {
@@ -3676,6 +3736,43 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 movingContent.setTranslationX(0f);
                 movingContent.setTranslationY(0f);
                 movingContent.setAlpha(1f);
+                screenTarget = -1;
+                invalidate();
+            }
+
+            private void finishScreenSwipe(boolean commit, float vx) {
+                final float offset = movingContent.getTranslationX();
+                final int target = commit ? screenTarget : sampleIndex;
+                if (commit) {
+                    sampleIndex = target;
+                    sampleVisits.visit(target, !recentOrder);
+                }
+                if (offset == 0f && !commit || Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()
+                        || !MessagesController.getGlobalMainSettings().getBoolean("view_animations", true)) {
+                    applySample();
+                    resetMotion();
+                    return;
+                }
+                final float end = commit ? -screenDirection * getWidth() : 0f;
+                ValueAnimator animation = ValueAnimator.ofFloat(offset, end);
+                settle = animation;
+                animation.setDuration(commit ? org.telegram.messenger.OriGramQuickSwipe.screenSettleDuration(
+                        getWidth(), offset, Math.max(0f, -screenDirection * vx)) : 190);
+                animation.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                animation.addUpdateListener(a -> {
+                    if (settle != a) return;
+                    movingContent.setTranslationX((Float) a.getAnimatedValue());
+                    invalidate();
+                });
+                animation.addListener(new AnimatorListenerAdapter() {
+                    @Override public void onAnimationEnd(Animator animator) {
+                        if (settle != animation) return;
+                        settle = null;
+                        applySample();
+                        resetMotion();
+                    }
+                });
+                animation.start();
             }
 
             private void finishSwipe(int target, int physicalDirection) {
@@ -3768,7 +3865,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     if (!horizontalEnabled && !downEnabled) return false;
                     downX = event.getX();
                     downY = event.getY();
-                    if (downX < dp(48) || downX > getWidth() - dp(16)) return false;
+                    if (downX < dp(48) || downX > getWidth() - dp(16) || downY > dp(56)) return false;
                     reversed = MessageOption.HEADER_SWIPE_REVERSE.enabled();
                     unreadOnly = MessageOption.HEADER_SWIPE_UNREAD.enabled();
                     boolean nextRecent = MessageOption.HEADER_SWIPE_RECENT.enabled();
@@ -3776,6 +3873,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     recentOrder = nextRecent;
                     tracking = true;
                     claimed = false;
+                    if (screenMode) {
+                        screenVelocity = VelocityTracker.obtain();
+                        screenVelocity.addMovement(event);
+                    }
                     // Reserve the downward gesture until direction is known; rejected
                     // directions immediately return control to the outer ScrollView.
                     if (downEnabled && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
@@ -3789,6 +3890,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     return true;
                 }
                 float dx = event.getX() - downX, dy = event.getY() - downY;
+                if (screenVelocity != null) screenVelocity.addMovement(event);
                 if (action == MotionEvent.ACTION_MOVE) {
                     if (!claimed) {
                         int direction = org.telegram.messenger.OriGramQuickSwipe.classifyHeader(dx, dy, slop,
@@ -3805,6 +3907,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     }
                     if (claimedDirection == org.telegram.messenger.OriGramQuickSwipe.DOWN) {
                         movingContent.setTranslationY(Math.max(0f, Math.min(dp(20), dy * .3f)));
+                    } else if (screenMode) {
+                        if (dx * claimedDirection > slop && Math.abs(dx) >= 1.8f * Math.abs(dy)) {
+                            claimedDirection = -claimedDirection;
+                        }
+                        screenDirection = claimedDirection;
+                        screenTarget = neighborSample(screenDirection);
+                        movingContent.setTranslationX(screenTarget < 0 ? 0f
+                                : org.telegram.messenger.OriGramQuickSwipe.screenDragOffset(screenDirection, dx, slop,
+                                        getWidth(), getWidth()));
+                        invalidate();
                     } else {
                         movingContent.setTranslationX(Math.max(-dp(32), Math.min(dp(32), dx * .35f)));
                     }
@@ -3816,17 +3928,25 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         if (commit) showDownSample();
                         return true;
                     }
+                    if (screenMode && claimed) {
+                        float vx = 0f, vy = 0f;
+                        if (screenVelocity != null) {
+                            screenVelocity.computeCurrentVelocity(1000, ViewConfiguration.get(getContext()).getScaledMaximumFlingVelocity());
+                            vx = screenVelocity.getXVelocity();
+                            vy = screenVelocity.getYVelocity();
+                        }
+                        boolean commit = screenTarget >= 0 && org.telegram.messenger.OriGramQuickSwipe.shouldCommitScreen(
+                                screenDirection, dx, dy, vx, vy, getWidth(), slop, dp(48), dp(900));
+                        releaseParent();
+                        finishScreenSwipe(commit, vx);
+                        return true;
+                    }
                     int physical = dx < 0 ? org.telegram.messenger.OriGramQuickSwipe.NEXT
                             : org.telegram.messenger.OriGramQuickSwipe.PREVIOUS;
                     int target = sampleIndex;
                     if (claimed && org.telegram.messenger.OriGramQuickSwipe.shouldCommit(physical, dx, dy, Math.max(dp(48), slop))) {
-                        int direction = org.telegram.messenger.OriGramQuickSwipe.neighborDirection(physical, reversed);
-                        java.util.function.Predicate<Integer> eligible = index ->
-                                org.telegram.messenger.OriGramQuickSwipe.matchesUnread(unreadOnly, sampleUnread[index], 0, false);
-                        Integer next = recentOrder ? sampleVisits.neighbor(sampleIndex, eligible, direction)
-                                : org.telegram.messenger.OriGramQuickSwipe.neighbor(sampleOrder,
-                                        index -> index == sampleIndex, eligible, direction);
-                        if (next != null) target = next;
+                        int next = neighborSample(physical);
+                        if (next >= 0) target = next;
                     }
                     releaseParent();
                     finishSwipe(target, physical);
