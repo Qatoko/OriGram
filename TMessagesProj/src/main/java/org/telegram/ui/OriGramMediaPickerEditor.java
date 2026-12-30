@@ -145,6 +145,8 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
         private EmptyTextProgressView emptyView;
         private int pendingGuid;
         private boolean observing;
+        private int lastAccess = -1;
+        private boolean lostWindowFocus;
         private final GridLayoutManager manager;
         private final GridSpacing spacing = new GridSpacing(), modelSpacing = new GridSpacing();
         private final GridZoomController zoom;
@@ -304,7 +306,6 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
         }
 
         private void applyGallery(GallerySnapshot snapshot) {
-            cancelZoom();
             boolean photos = fullPhotos(), videos = fullVideos(), selected = partial();
             java.util.ArrayList<GalleryItem> rows = new java.util.ArrayList<>();
             if (snapshot != null && snapshot.allMedia != null && (photos || videos || selected)) {
@@ -313,24 +314,42 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
                     if (!interactive && rows.size() >= MAX_OVERVIEW_ITEMS) break;
                 }
             }
+            GalleryItem[] next = rows.toArray(new GalleryItem[0]);
             if (snapshot != null && hasAccess()) pool.sync(snapshot, entry -> false);
             else pool.clear();
-            items = rows.toArray(new GalleryItem[0]);
-            getAdapter().notifyDataSetChanged();
+            if (!java.util.Arrays.equals(items, next)) {
+                cancelZoom();
+                items = next;
+                getAdapter().notifyDataSetChanged();
+            }
             updateEmpty(snapshot == null && hasAccess());
         }
 
-        @Override protected void onAttachedToWindow() {
-            super.onAttachedToWindow();
-            if (!hasAccess()) {
+        private int accessMask() {
+            return (fullPhotos() ? 1 : 0) | (fullVideos() ? 2 : 0) | (partial() ? 4 : 0);
+        }
+
+        private void refreshAccess(boolean returnedToWindow) {
+            int access = accessMask();
+            boolean first = lastAccess < 0;
+            boolean changed = lastAccess != access;
+            lastAccess = access;
+            boolean selectedOnly = (access & 4) != 0 && (access & 3) != 3;
+            if (!changed && !(returnedToWindow && selectedOnly)) return;
+            if (access == 0) {
+                pendingGuid = 0;
+                if (observing) GalleryStore.getInstance().removeListener(galleryListener);
+                observing = false;
                 applyGallery(GallerySnapshot.EMPTY);
                 return;
             }
             GalleryStore store = GalleryStore.getInstance();
-            observing = true;
-            store.addListener(galleryListener);
-            if (partial() && !(fullPhotos() && fullVideos())) {
-                // A cached full-access snapshot must not be used under selected-photo access.
+            if (!observing) {
+                observing = true;
+                store.addListener(galleryListener);
+            }
+            if (selectedOnly || !first && changed) {
+                // Never expose rows from a wider, previously granted scope while reloading.
                 pendingGuid = ConnectionsManager.generateClassGuid();
                 applyGallery(null);
                 store.reload(pendingGuid);
@@ -340,11 +359,32 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
             }
         }
 
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            lastAccess = -1;
+            lostWindowFocus = false;
+            refreshAccess(false);
+        }
+
+        @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
+            super.onWindowFocusChanged(hasWindowFocus);
+            if (!isAttachedToWindow()) return;
+            if (!hasWindowFocus) {
+                lostWindowFocus = true;
+                cancelZoom();
+            } else {
+                refreshAccess(lostWindowFocus);
+                lostWindowFocus = false;
+            }
+        }
+
         @Override protected void onDetachedFromWindow() {
             cancelZoom();
             if (observing) GalleryStore.getInstance().removeListener(galleryListener);
             observing = false;
             pendingGuid = 0;
+            lastAccess = -1;
+            lostWindowFocus = false;
             pool.clear();
             super.onDetachedFromWindow();
         }

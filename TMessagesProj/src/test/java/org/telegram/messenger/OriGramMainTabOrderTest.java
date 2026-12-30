@@ -30,20 +30,26 @@ public class OriGramMainTabOrderTest {
         assertFalse(isAction(PROFILE));
     }
 
-    @Test public void draftsAreAnOptInShortcutAndPreserveOlderOrders() {
+    @Test public void retiredDraftShortcutCannotBeRestoredButOldOrdersSurvive() {
         int[] oldOrder = parse("profile,saved,chats,news,contacts,settings,calls");
         assertArrayEquals(new int[]{PROFILE, SAVED, CHATS, NEWS, CONTACTS, SETTINGS, CALLS, DRAFTS}, oldOrder);
+        int[] custom = parse("drafts,profile,saved,chats,news,contacts,settings,calls");
+        assertEquals(DRAFTS, custom[0]);
+        assertArrayEquals(custom, parse(encode(custom)));
         assertTrue(isAction(DRAFTS));
-        assertTrue(available(DRAFTS, true, true));
-        assertFalse(visible(DRAFTS, true, true, 0));
-        int overrides = setVisible(setVisible(0, SAVED, true), DRAFTS, true);
-        assertEquals((1 << SAVED) | (1 << DRAFTS), normalizeActions(overrides));
-        assertEquals(0, normalizeHidden(overrides));
-        assertTrue(moveTo(oldOrder, DRAFTS, PROFILE, true, true, overrides));
-        assertEquals(DRAFTS, oldOrder[0]);
-        assertArrayEquals(oldOrder, parse(encode(oldOrder)));
-        assertFalse(visible(DRAFTS, true, true, setVisible(overrides, DRAFTS, false)));
-        assertTrue(visible(SAVED, true, true, setVisible(overrides, DRAFTS, false)));
+        for (boolean news : new boolean[]{false, true}) {
+            for (boolean calls : new boolean[]{false, true}) {
+                int legacy = (1 << DRAFTS) | (1 << SAVED);
+                assertFalse(available(DRAFTS, news, calls));
+                assertFalse(visible(DRAFTS, news, calls, legacy));
+                assertFalse(moveTo(custom, DRAFTS, PROFILE, news, calls, legacy));
+                assertFalse(move(custom, DRAFTS, 1, news, calls, legacy));
+                assertTrue(visible(SAVED, news, calls, legacy));
+            }
+        }
+        assertEquals(1 << SAVED, normalizeActions((1 << SAVED) | (1 << DRAFTS)));
+        assertEquals(1 << SAVED, setVisible(1 << SAVED, DRAFTS, true));
+        assertEquals(1 << SAVED, setVisible((1 << SAVED) | (1 << DRAFTS), DRAFTS, false));
     }
 
     @Test public void hiddenButtonsRemainRestorableAndAnchorsStayVisible() {
