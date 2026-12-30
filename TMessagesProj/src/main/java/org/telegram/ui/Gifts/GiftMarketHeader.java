@@ -116,6 +116,11 @@ public class GiftMarketHeader {
 
     private LinearLayout balanceColumn;
     private TextView starsBalanceText, tonBalanceText;
+    private LinearLayout compactBalance;
+    private TextView compactStarsText, compactTonText;
+    private float collapsedBalanceProgress;
+    private boolean compactFits = true;
+    private int compactMaxTextWidth = -1;
     private EditTextBoldCursor searchEditText;
     private TextView clearButton;
     private ImageView searchCloseView;
@@ -180,6 +185,8 @@ public class GiftMarketHeader {
         final int grayColor = getThemedColor(Theme.key_windowBackgroundWhiteGrayText);
         if (starsBalanceText != null) starsBalanceText.setTextColor(textColor);
         if (tonBalanceText != null) tonBalanceText.setTextColor(textColor);
+        if (compactStarsText != null) compactStarsText.setTextColor(textColor);
+        if (compactTonText != null) compactTonText.setTextColor(textColor);
         if (searchIcon != null) searchIcon.setColorFilter(new PorterDuffColorFilter(grayColor, PorterDuff.Mode.SRC_IN));
         if (searchEditText != null) {
             searchEditText.setTextColor(textColor);
@@ -230,7 +237,7 @@ public class GiftMarketHeader {
         island.addView(column, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT));
 
         ScaleStateListAnimator.apply(island, .04f, 1.5f);
-        island.setOnClickListener(v -> showAccountMenu());
+        island.setOnClickListener(v -> showAccountMenu(balanceIsland));
         return island;
     }
 
@@ -258,13 +265,21 @@ public class GiftMarketHeader {
         } else {
             tonBalanceText.setText("…");
         }
+        compactStarsText.setText(starsBalanceText.getText());
+        compactTonText.setText(tonBalanceText.getText());
+        compactBalance.setContentDescription(getString(R.string.GiftMarketMyStars) + ": "
+                + starsBalanceText.getText() + ", " + getString(R.string.GiftMarketMyMoney) + ": " + tonBalanceText.getText());
     }
 
-    private void showAccountMenu() {
-        if (isSearchFocused()) return;
-        final ItemOptions o = ItemOptions.makeOptions(fragment, balanceIsland);
+    private void showAccountMenu(View anchor) {
+        if (isSearchFocused() || anchor == null || !anchor.isShown()) return;
+        final ItemOptions o = ItemOptions.makeOptions(fragment, anchor);
         o.add(R.drawable.market_menu_stars, getString(R.string.GiftMarketMyStars), () -> fragment.presentFragment(new StarsIntroActivity()));
         o.add(R.drawable.outline_gram_24, getString(R.string.GiftMarketMyMoney), () -> fragment.presentFragment(new TONIntroActivity()));
+        if (anchor != balanceIsland) {
+            o.show();
+            return;
+        }
         if (balanceMenuHost == null) {
             balanceMenuHost = new GlassPillMenuHost(glass, menuGlassColors(), resourcesProvider, dp(BALANCE_GLASS_PAD));
         }
@@ -305,7 +320,14 @@ public class GiftMarketHeader {
         // the island floats over the list: touches anywhere on its glass must not reach the gifts below
         island.setClickable(true);
 
-        final FrameLayout searchRow = new FrameLayout(context);
+        final FrameLayout searchRow = new FrameLayout(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                // Reserve real measured space for the trailing controls. The
+                // editable field is never drawn or hit-tested beneath them.
+                layoutSearchRow(View.MeasureSpec.getSize(widthSpec), View.MeasureSpec.getSize(heightSpec));
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
         final ImageView searchIcon = this.searchIcon = new ImageView(context);
         searchIcon.setImageResource(R.drawable.outline_search_1_24);
         searchIcon.setScaleType(ImageView.ScaleType.CENTER);
@@ -344,6 +366,7 @@ public class GiftMarketHeader {
             updateSuggest();
             setSearchCloseVisible(hasFocus);
             updateClearPill();
+            updateCompactBalance();
         });
         searchRow.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, 37, 0, 4 + ISLAND_END_DP, 0));
 
@@ -380,6 +403,22 @@ public class GiftMarketHeader {
             }
         });
         searchRow.addView(searchCloseView, LayoutHelper.createFrame(48 + ISLAND_END_DP, 40, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+        compactBalance = new LinearLayout(context);
+        compactBalance.setOrientation(LinearLayout.VERTICAL);
+        compactBalance.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        compactBalance.setPadding(dp(6), 0, dp(6), 0);
+        compactStarsText = balanceLine(context, R.drawable.star_small_inner);
+        compactTonText = balanceLine(context, R.drawable.mini_gram_14_color);
+        compactStarsText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        compactTonText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        compactBalance.addView(compactStarsText, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT));
+        compactBalance.addView(compactTonText, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT));
+        compactBalance.setVisibility(View.GONE);
+        compactBalance.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        compactBalance.setOnClickListener(v -> showAccountMenu(compactBalance));
+        compactBalance.setClickable(false);
+        searchRow.addView(compactBalance, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 36, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, ISLAND_END_DP, 0));
+
         searchRow.setOnClickListener(v -> {
             editText.requestFocus();
             AndroidUtilities.showKeyboard(editText);
@@ -414,6 +453,66 @@ public class GiftMarketHeader {
         island.addView(chipsFrame, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 28, 0, 4, ISLAND_END_DP, 0));
 
         return island;
+    }
+
+    /** Driven by the same scroll fraction that fades the expanded header. */
+    public void setCollapsedBalanceProgress(float progress) {
+        collapsedBalanceProgress = Math.max(0f, Math.min(1f, progress));
+        updateCompactBalance();
+    }
+
+    private void updateCompactBalance() {
+        if (compactBalance == null) return;
+        boolean show = collapsedBalanceProgress > .02f && !isSearchFocused()
+                && searchCloseView.getVisibility() != View.VISIBLE;
+        int visibility = show ? (compactFits ? View.VISIBLE : View.INVISIBLE) : View.GONE;
+        if (compactBalance.getVisibility() != visibility) compactBalance.setVisibility(visibility);
+        compactBalance.setAlpha(show ? collapsedBalanceProgress : 0f);
+        boolean interactive = show && compactFits && collapsedBalanceProgress > .6f;
+        compactBalance.setClickable(interactive);
+        compactBalance.setFocusable(interactive);
+        compactBalance.setImportantForAccessibility(interactive ? View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+    }
+
+    private void layoutSearchRow(int width, int height) {
+        if (compactBalance == null || width <= 0) return;
+        final int edge = dp(4 + ISLAND_END_DP);
+        final int gap = dp(4);
+        final int left = dp(37);
+        int right = edge;
+        if (searchCloseView.getVisibility() == View.VISIBLE) {
+            right = Math.max(right, dp(48 + ISLAND_END_DP));
+        }
+        int clearWidth = 0;
+        if (clearButton.getVisibility() != View.GONE) {
+            clearButton.measure(View.MeasureSpec.makeMeasureSpec(Math.max(0, width - left - right), View.MeasureSpec.AT_MOST),
+                    View.MeasureSpec.makeMeasureSpec(dp(24), View.MeasureSpec.EXACTLY));
+            clearWidth = clearButton.getMeasuredWidth() + gap;
+        }
+        int available = Math.min(width * 2 / 5, width - left - right - clearWidth - dp(100));
+        // On very narrow screens the query and its actions take precedence.
+        // Keep the balance out of both drawing and touch dispatch in that case.
+        boolean fits = available >= dp(56);
+        if (compactFits != fits) {
+            compactFits = fits;
+            updateCompactBalance();
+        }
+        if (compactBalance.getVisibility() == View.VISIBLE && fits) {
+                int maxText = Math.max(0, available - dp(12));
+                if (compactMaxTextWidth != maxText) {
+                    compactMaxTextWidth = maxText;
+                    compactStarsText.setMaxWidth(maxText);
+                    compactTonText.setMaxWidth(maxText);
+                }
+                compactBalance.measure(View.MeasureSpec.makeMeasureSpec(available, View.MeasureSpec.AT_MOST),
+                        View.MeasureSpec.makeMeasureSpec(dp(36), View.MeasureSpec.EXACTLY));
+                right += compactBalance.getMeasuredWidth() + gap;
+        }
+        FrameLayout.LayoutParams clear = (FrameLayout.LayoutParams) clearButton.getLayoutParams();
+        clear.rightMargin = right;
+        FrameLayout.LayoutParams edit = (FrameLayout.LayoutParams) searchEditText.getLayoutParams();
+        edit.rightMargin = right + clearWidth;
     }
 
     private void delegateQuery() {
@@ -470,7 +569,9 @@ public class GiftMarketHeader {
     private void setSearchCloseVisible(boolean show) {
         if (searchCloseShown == show) return;
         searchCloseShown = show;
-        searchEditText.setPadding(0, 0, show ? dp(28) : 0, 0);
+        // The row reserves the full close-button bounds, not a text-only inset.
+        searchEditText.setPadding(0, 0, 0, 0);
+        searchCloseView.setClickable(show);
         searchCloseView.animate().cancel();
         if (show) {
             searchCloseView.setVisibility(View.VISIBLE);
@@ -482,7 +583,10 @@ public class GiftMarketHeader {
         } else {
             searchCloseView.animate().alpha(0f).scaleX(.6f).scaleY(.6f).setDuration(160)
                 .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
-                .withEndAction(() -> { if (!searchCloseShown) searchCloseView.setVisibility(View.GONE); }).start();
+                .withEndAction(() -> {
+                    if (!searchCloseShown) searchCloseView.setVisibility(View.GONE);
+                    updateCompactBalance();
+                }).start();
         }
     }
 
@@ -496,6 +600,7 @@ public class GiftMarketHeader {
         final boolean show = !isSearchFocused() && (hasFilters || getQuery().length() > 0);
         if (clearShown == show) return;
         clearShown = show;
+        clearButton.setClickable(show);
         clearButton.animate().cancel();
         if (show) {
             clearButton.setVisibility(View.VISIBLE);
@@ -504,7 +609,7 @@ public class GiftMarketHeader {
             clearButton.setScaleY(.7f);
             clearButton.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).withEndAction(null).start();
         } else {
-            clearButton.animate().alpha(0f).scaleX(.7f).scaleY(.7f).setDuration(200).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).withEndAction(() -> clearButton.setVisibility(View.GONE)).start();
+            clearButton.animate().alpha(0f).scaleX(.7f).scaleY(.7f).setDuration(200).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).withEndAction(() -> { if (!clearShown) clearButton.setVisibility(View.GONE); }).start();
         }
     }
 

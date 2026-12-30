@@ -906,7 +906,8 @@ public class ResaleGiftsFragment extends BaseFragment implements NotificationCen
         c = Math.max(0, Math.min(range, c));
         collapse = c;
         simpleActionBar.setTranslationY(-c);
-        final float a = 1f - Math.min(1f, c / (range * .7f));
+        final float a = range > 0 ? 1f - Math.min(1f, c / (range * .7f)) : 1f;
+        header.setCollapsedBalanceProgress(1f - a);
         simpleActionBar.setAlpha(a);
         simpleActionBar.setVisibility(a <= 0 ? View.INVISIBLE : View.VISIBLE);
 
