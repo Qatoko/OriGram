@@ -412,13 +412,22 @@ public class ResaleGiftsFragment extends BaseFragment implements NotificationCen
             oriGramBottomActions.setGravity(Gravity.CENTER);
             oriGramBottomActions.setPadding(dp(8), 0, dp(8), 0);
             final boolean filterVisible = onlyStarsContainer.getVisibility() == View.VISIBLE;
-            checkboxTextView.setSingleLine(true);
+            // Keep the native filter's label readable. It gets its natural
+            // width first; only on a narrow screen does it wrap to two lines.
+            checkboxLayout.setGravity(Gravity.CENTER_VERTICAL);
+            checkboxTextView.setSingleLine(false);
+            checkboxTextView.setMaxLines(2);
             checkboxTextView.setEllipsize(TextUtils.TruncateAt.END);
-            checkboxTextView.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            checkboxLayout.setPadding(dp(4), 0, dp(4), 0);
-            onlyStarsContainer.getChildAt(0).setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            checkboxTextView.setGravity(Gravity.CENTER_VERTICAL);
+            checkboxTextView.setIncludeFontPadding(false);
+            LinearLayout.LayoutParams filterLabel = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            filterLabel.leftMargin = dp(9);
+            filterLabel.gravity = Gravity.CENTER_VERTICAL;
+            checkboxTextView.setLayoutParams(filterLabel);
+            onlyStarsContainer.setContentDescription(getString(R.string.GiftResaleStarsOnly));
             if (filterVisible) oriGramBottomActions.addView(onlyStarsContainer,
-                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+                    new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
             final FrameLayout send = new FrameLayout(context);
             send.setPadding(dp(8), dp(8), dp(8), dp(8));
@@ -426,14 +435,15 @@ public class ResaleGiftsFragment extends BaseFragment implements NotificationCen
                     .setColorProvider(BlurredBackgroundProviderImpl.simpleActionBar(resourceProvider))
                     .setPadding(dp(8))
                     .setRadius(dp(BOTTOM_PILL_HEIGHT_DP / 2f)));
-            TextView sendLabel = new TextView(context);
-            sendLabel.setText(getString(R.string.SendAGift));
-            sendLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            sendLabel.setGravity(Gravity.CENTER);
-            sendLabel.setSingleLine(true);
-            sendLabel.setEllipsize(TextUtils.TruncateAt.END);
-            ThemeBind.textColor(sendLabel, Theme.key_windowBackgroundWhiteBlackText, resourceProvider);
-            send.addView(sendLabel, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            // A compact gift icon instead of a second full-width label.
+            // Retain the same native glass, press animation and action.
+            ImageView sendIcon = new ImageView(context);
+            sendIcon.setImageResource(R.drawable.settings_gift);
+            sendIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            sendIcon.setColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourceProvider),
+                    PorterDuff.Mode.SRC_IN);
+            sendIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            send.addView(sendIcon, LayoutHelper.createFrame(24, 24, Gravity.CENTER));
             send.setContentDescription(getString(R.string.SendAGift));
             send.setFocusable(true);
             ScaleStateListAnimator.apply(send, .04f, 1.5f);
@@ -442,10 +452,12 @@ public class ResaleGiftsFragment extends BaseFragment implements NotificationCen
                 if (header != null && header.isSearchFocused()) header.closeSearch();
                 GiftRecipientSheet.open(org.telegram.messenger.BirthdayController.getInstance(currentAccount).getState());
             });
-            LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, filterVisible ? 1f : 2f);
+            LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(
+                    dp(BOTTOM_PILL_HEIGHT_DP + 16), ViewGroup.LayoutParams.MATCH_PARENT);
             if (filterVisible) sendParams.leftMargin = dp(4);
             oriGramBottomActions.addView(send, sendParams);
-            fragmentView.addView(oriGramBottomActions, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, BOTTOM_PILL_HEIGHT_DP + 16, Gravity.BOTTOM));
+            fragmentView.addView(oriGramBottomActions, LayoutHelper.createFrame(
+                    LayoutHelper.WRAP_CONTENT, BOTTOM_PILL_HEIGHT_DP + 16, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM));
         } else {
             fragmentView.addView(onlyStarsContainer, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, BOTTOM_PILL_HEIGHT_DP + 8 + 8, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM));
         }
