@@ -893,23 +893,8 @@ public class DataSettingsActivity extends BaseFragment {
     }
 
     private CharSequence dataLabel(CharSequence title, CharSequence value) {
-        android.text.SpannableStringBuilder label = new android.text.SpannableStringBuilder(title);
-        int flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
-        if (label.length() > 0) label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, label.length(), flags);
-        if (!TextUtils.isEmpty(value)) {
-            label.append('\n');
-            int start = label.length();
-            label.append(value);
-            label.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, label.length(), flags);
-            label.setSpan(new android.text.style.CharacterStyle() {
-                @Override public void updateDrawState(android.text.TextPaint paint) {
-                    paint.setColor(OriGramSettingsCapsules.secondaryTextColor(getResourceProvider()));
-                }
-            }, start, label.length(), flags);
-        }
-        return label;
+        return OriGramSettingsCapsules.labelWithHint(title, value, getResourceProvider(), true);
     }
-
     private class DataRow extends LinearLayout {
         private final int type;
         private final OriGramToggleButton toggle;
@@ -1286,7 +1271,6 @@ public class DataSettingsActivity extends BaseFragment {
                     i -> MessagesController.getGlobalMainSettings().getInt("VoipDataSaving", VoIPHelper.getDataSavingDefault()) == CALL_DATA_VALUES[i],
                     i -> MessagesController.getGlobalMainSettings().edit().putInt("VoipDataSaving", CALL_DATA_VALUES[i]).commit(), false, null);
             dropdown.setLabelIcon(R.drawable.msg2_call_earpiece);
-            dropdown.setUniformSecondaryColor(true);
             dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
             addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
         }

@@ -56,13 +56,12 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
                 i -> OriGramMediaPickerSettings.softTransition() == (i == 0),
                 i -> { grid.cancelZoom(); OriGramMediaPickerSettings.setSoftTransition(i == 0); }, false, null);
         transition.setStandaloneOverlay(dropdownOverlay);
-        transition.setUniformSecondaryColor(true);
         OriGramDropdown feedback = new OriGramDropdown(context, provider, tr("Вибрация", "Haptic feedback"),
                 new String[]{tr("Выключена", "Off"), tr("Мягкая", "Soft"), tr("Обычная", "Normal"), tr("Выраженная", "Strong")},
                 i -> OriGramMediaPickerSettings.haptic() == i,
                 i -> { OriGramMediaPickerSettings.setHaptic(i); OriGramMediaPickerSettings.tick(grid); }, false, null);
         feedback.setStandaloneOverlay(dropdownOverlay);
-        feedback.setUniformSecondaryColor(true);
+        feedback.setAccentForActiveAction(true);
         pinch.setOnClickListener(v -> {
             grid.cancelZoom();
             OriGramMediaPickerSettings.setPinchEnabled(!OriGramMediaPickerSettings.pinchEnabled());

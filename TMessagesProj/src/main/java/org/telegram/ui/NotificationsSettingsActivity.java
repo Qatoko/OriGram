@@ -900,26 +900,8 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
     }
 
     private CharSequence capsuleLabel(CharSequence title, CharSequence subtitle) {
-        android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder(title);
-        if (!TextUtils.isEmpty(subtitle)) {
-            text.append('\n');
-            int start = text.length();
-            text.append(subtitle);
-            int flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
-            text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, title.length(), flags);
-            text.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, text.length(), flags);
-            text.setSpan(new android.text.style.CharacterStyle() {
-                @Override public void updateDrawState(android.text.TextPaint paint) {
-                    paint.setColor(OriGramSettingsCapsules.secondaryTextColor(resourceProvider));
-                }
-            }, start, text.length(), flags);
-        } else {
-            text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, title.length(),
-                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
-        return text;
+        return OriGramSettingsCapsules.labelWithHint(title, subtitle, resourceProvider, true);
     }
-
     private void openCategoryPanel(int type, ArrayList<NotificationException> exceptions,
                                    ArrayList<NotificationException> autoExceptions) {
         if (getParentActivity() == null) return;
@@ -1107,7 +1089,6 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
             }
             dropdown.setLabelIcon(type == TYPE_PUSH_DROPDOWN ? R.drawable.msg_notifications
                     : type == TYPE_VIBRATION_DROPDOWN ? R.drawable.msg_newphone : R.drawable.msg_stories_timer);
-            dropdown.setUniformSecondaryColor(true);
             dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
             addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
         }

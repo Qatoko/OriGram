@@ -1903,22 +1903,8 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
     }
 
     private CharSequence settingLabel(CharSequence title, CharSequence value) {
-        if (TextUtils.isEmpty(value)) return title;
-        android.text.SpannableStringBuilder label = new android.text.SpannableStringBuilder(title);
-        label.append('\n');
-        int start = label.length();
-        label.append(value);
-        int flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
-        label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, title.length(), flags);
-        label.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, label.length(), flags);
-        label.setSpan(new android.text.style.CharacterStyle() {
-            @Override public void updateDrawState(android.text.TextPaint paint) {
-                paint.setColor(OriGramSettingsCapsules.secondaryTextColor(resourceProvider));
-            }
-        }, start, label.length(), flags);
-        return label;
+        return OriGramSettingsCapsules.labelWithHint(title, value, resourceProvider);
     }
-
     private int settingIcon(ItemInner item) {
         if (item.viewType == VIEW_TYPE_CHECK2 || item.viewType == VIEW_TYPE_BUTTON && item.resId != 0) return item.resId;
         if (item.viewType == VIEW_TYPE_COLOR) return R.drawable.msg_colors;
@@ -2046,7 +2032,6 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                         i -> setLedColor(values[i]), false, null);
                 dropdown.setLabelIcon(R.drawable.msg_colors);
                 dropdown.setChoiceColors(swatches);
-                dropdown.setUniformSecondaryColor(true);
                 dropdown.setMenuMaxHeightDp(320);
                 dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
                 addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
@@ -2066,7 +2051,6 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                         }, false, null);
                 dropdown.setLabelIcon(R.drawable.msg_reactions);
                 dropdown.setChoiceIcons(R.drawable.msg_groups, R.drawable.msg_contacts);
-                dropdown.setUniformSecondaryColor(true);
                 dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
                 lp.topMargin = dp(6);
@@ -2106,7 +2090,6 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                         if (setting != 2) getNotificationsController().deleteNotificationChannelGlobal(currentType);
                     }, false, null);
             dropdown.setLabelIcon(settingIcon(item));
-            dropdown.setUniformSecondaryColor(true);
             dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
             addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
         }

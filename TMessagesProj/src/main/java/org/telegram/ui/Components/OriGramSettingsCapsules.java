@@ -63,10 +63,18 @@ public final class OriGramSettingsCapsules {
     /** A centered two-line label whose hint follows the foreground on every draw. */
     public static CharSequence labelWithHint(CharSequence title, CharSequence hint,
                                              Theme.ResourcesProvider provider) {
-        if (android.text.TextUtils.isEmpty(hint)) return title;
+        return labelWithHint(title, hint, provider, false);
+    }
+
+    /** Preserve bold titles in rows that use a regular base typeface. */
+    public static CharSequence labelWithHint(CharSequence title, CharSequence hint,
+                                             Theme.ResourcesProvider provider, boolean boldWithoutHint) {
+        final boolean hasHint = !android.text.TextUtils.isEmpty(hint);
+        if (!hasHint && !boldWithoutHint) return title;
         android.text.SpannableStringBuilder label = new android.text.SpannableStringBuilder(title);
         final int flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
-        label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, label.length(), flags);
+        if (label.length() > 0) label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, label.length(), flags);
+        if (!hasHint) return label;
         label.append('\n');
         int start = label.length();
         label.append(hint);

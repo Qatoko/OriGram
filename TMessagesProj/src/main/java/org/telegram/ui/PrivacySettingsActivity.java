@@ -983,23 +983,8 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
     }
 
     private CharSequence privacyLabel(CharSequence title, CharSequence value) {
-        if (TextUtils.isEmpty(value)) return title;
-        SpannableStringBuilder label = new SpannableStringBuilder(title);
-        label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
-                0, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        label.append('\n');
-        int start = label.length();
-        label.append(value);
-        label.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), start, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        label.setSpan(new android.text.style.CharacterStyle() {
-            @Override public void updateDrawState(android.text.TextPaint paint) {
-                paint.setAlpha(Math.round(paint.getAlpha() * .75f));
-            }
-        }, start, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        return label;
+        return OriGramSettingsCapsules.labelWithHint(title, value, getResourceProvider());
     }
-
     private int privacyIcon(int position) {
         if (position == phoneNumberRow) return R.drawable.msg_newphone;
         if (position == lastSeenRow) return R.drawable.msg_stories_timer;
@@ -1096,7 +1081,6 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                             }, false, null);
                 }
                 dropdown.setLabelIcon(privacyIcon(position));
-                dropdown.setUniformSecondaryColor(true);
                 addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
             }
             dropdown.setStandaloneOverlay(getSimpleMenuOverlay());

@@ -484,19 +484,8 @@ public class LiteModeSettingsActivity extends BaseFragment {
             button.setTypeface(AndroidUtilities.bold());
             if (next.viewType == VIEW_TYPE_SWITCH2 && next.type == SWITCH_TYPE_BACKGROUND_DOWNLOADS) {
                 CharSequence description = LocaleController.getString(R.string.OriGramBackgroundDownloadInfo);
-                SpannableStringBuilder label = new SpannableStringBuilder(next.text);
-                label.append('\n');
-                int start = label.length();
-                label.append(description);
-                label.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                label.setSpan(new android.text.style.CharacterStyle() {
-                    @Override public void updateDrawState(android.text.TextPaint paint) {
-                        paint.setAlpha(Math.round(paint.getAlpha() * .75f));
-                    }
-                }, start, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, next.text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 button.setTypeface(android.graphics.Typeface.DEFAULT);
-                button.setText(label);
+                button.setText(OriGramSettingsCapsules.labelWithHint(next.text, description, getResourceProvider()));
             } else {
                 button.setText(next.text);
             }
