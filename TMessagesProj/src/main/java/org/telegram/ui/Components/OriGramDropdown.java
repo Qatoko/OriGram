@@ -83,7 +83,6 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     private int menuMaxHeightDp = 0;
     public void setMenuMaxHeightDp(int value) { menuMaxHeightDp = Math.max(0, value); }
     private boolean accentForActiveAction;
-    private boolean uniformSecondaryColor;
     private boolean accentBySelectedFraction;
     private float accentProgress, accentTarget;
     private android.animation.ValueAnimator accentAnimator;
@@ -183,12 +182,8 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         canvas.drawPath(path, paint);
     }
 
-    /** Opt in to the same secondary color as neighboring setting descriptions. */
-    public void setUniformSecondaryColor(boolean enabled) {
-        if (uniformSecondaryColor == enabled) return;
-        uniformSecondaryColor = enabled;
-        renderColors();
-    }
+    /** Compatibility: all values now follow their title's foreground. */
+    @Deprecated public void setUniformSecondaryColor(boolean enabled) {}
 
     public void setCompact(boolean compact) {
         int pad = dp(compact ? 23 : OriGramSettingsCapsules.MARKED_CONTROL_SIDE_PADDING_DP);
@@ -296,8 +291,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                 OriGramSettingsCapsules.selectionLabelColor(provider, false),
                 OriGramSettingsCapsules.selectionLabelColor(provider, true), accentProgress);
         titleView.setTextColor(titleColor);
-        valueView.setTextColor(uniformSecondaryColor ? OriGramSettingsCapsules.secondaryTextColor(provider)
-                : OriGramSettingsCapsules.secondaryTextColor(titleColor, normal));
+        valueView.setTextColor(OriGramSettingsCapsules.secondaryTextColor(titleColor, normal));
         arrow.invalidate();
         leftArrow.invalidate();
     }

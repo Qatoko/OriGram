@@ -225,7 +225,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         GradientDrawable surface = new GradientDrawable();
         float corner = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
         surface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
-        surface.setColor(color(Theme.key_dialogBackground));
+        surface.setColor(OriGramSettingsCapsules.controlSurfaceColor(provider));
         panel.setBackground(surface);
         addView(panel, new LayoutParams(-1, -2));
         View handle = new View(context) {

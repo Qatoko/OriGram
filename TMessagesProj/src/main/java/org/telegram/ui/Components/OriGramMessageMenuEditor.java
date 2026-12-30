@@ -1576,7 +1576,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setClickable(true);
         panel.setPadding(dp(12), 0, dp(12), 0);
-        GradientDrawable surface = rounded(color(Theme.key_dialogBackground), OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
+        GradientDrawable surface = rounded(OriGramSettingsCapsules.controlSurfaceColor(provider), OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
         float radius = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
         surface.setCornerRadii(new float[]{radius, radius, radius, radius, 0, 0, 0, 0});
         panel.setBackground(surface);

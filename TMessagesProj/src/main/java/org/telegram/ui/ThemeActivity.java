@@ -2327,7 +2327,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
             float corner = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
             surface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
-            surface.setColor(getThemedColor(Theme.key_dialogBackground));
+            surface.setColor(OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()));
             panel.setBackground(surface);
             addView(panel, new LinearLayout.LayoutParams(-1, 0, 1f));
             View handle = new View(context) {
@@ -2388,7 +2388,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     choices, selected, choose, false, null);
             row.setStandaloneOverlay(getSimpleMenuOverlay());
             row.setMenuMaxHeightDp(360);
-            row.setUniformSecondaryColor(true);
             row.setLabelIcon(icon);
             return row;
         }
@@ -4810,7 +4809,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             editorBackground.setColor(Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()));
             editorBackground.setAlpha(alpha);
             if (getBackground() != editorBackground) setBackground(editorBackground);
-            panelBackground.setColor(Theme.getColor(Theme.key_dialogBackground, getResourceProvider()));
+            panelBackground.setColor(OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()));
             previewBackground.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider()));
             if (nameColorEditor != null) nameColorEditor.refreshEmbeddedNameColors();
             if (quickReactionEditor != null) quickReactionEditor.refreshEmbeddedReactionCell();
@@ -7582,17 +7581,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private CharSequence logicLabel(CharSequence title, CharSequence hint) {
-        if (android.text.TextUtils.isEmpty(hint)) return title;
-        android.text.SpannableStringBuilder label = new android.text.SpannableStringBuilder(title);
-        label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        label.append('\n');
-        int start = label.length();
-        label.append(hint);
-        label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), start, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        label.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        label.setSpan(new android.text.style.ForegroundColorSpan(OriGramSettingsCapsules.secondaryTextColor(getResourceProvider())),
-                start, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        return label;
+        return OriGramSettingsCapsules.labelWithHint(title, hint, getResourceProvider());
     }
 
     private abstract class LogicCapsuleRow extends LinearLayout {

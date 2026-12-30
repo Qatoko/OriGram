@@ -495,7 +495,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         editorPanel = new OriGramPreviewEditor.Panel(context, this::dismissEditor, () -> closing);
         editorPanel.setPadding(AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12), 0);
         GradientDrawable panelSurface = new GradientDrawable();
-        panelSurface.setColor(Theme.getColor(Theme.key_dialogBackground, resourceProvider));
+        panelSurface.setColor(OriGramSettingsCapsules.controlSurfaceColor(resourceProvider));
         float corner = AndroidUtilities.dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
         panelSurface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
         editorPanel.setBackground(panelSurface);
@@ -709,20 +709,8 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         refreshNativeControls();
     }
 
-    private static CharSequence label(CharSequence title, CharSequence value) {
-        if (TextUtils.isEmpty(value)) return title;
-        SpannableStringBuilder text = new SpannableStringBuilder(title);
-        text.setSpan(new StyleSpan(Typeface.BOLD), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        text.append('\n');
-        int from = text.length();
-        text.append(value);
-        text.setSpan(new RelativeSizeSpan(.83f), from, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        text.setSpan(new android.text.style.CharacterStyle() {
-            @Override public void updateDrawState(android.text.TextPaint paint) {
-                paint.setAlpha(Math.round(paint.getAlpha() * .75f));
-            }
-        }, from, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        return text;
+    private CharSequence label(CharSequence title, CharSequence value) {
+        return OriGramSettingsCapsules.labelWithHint(title, value, resourceProvider);
     }
 
     private void setActionValue(OriGramActionButton button, CharSequence title, CharSequence value, boolean divider) {
@@ -758,7 +746,6 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
                                       java.util.function.IntPredicate selected, java.util.function.IntConsumer choose) {
         OriGramDropdown cell = new OriGramDropdown(context, resourceProvider, title, choices, selected, choose, false, null);
         cell.setLabelIcon(icon);
-        cell.setUniformSecondaryColor(true);
         content.addView(cell, LayoutHelper.createLinear(-1, -2));
         return cell;
     }

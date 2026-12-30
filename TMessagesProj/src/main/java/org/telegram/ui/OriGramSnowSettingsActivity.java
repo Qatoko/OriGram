@@ -493,7 +493,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             setPadding(dp(12), 0, dp(12), 0);
             float corner = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
             panelSurface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
-            panelSurface.setColor(getThemedColor(Theme.key_dialogBackground));
+            panelSurface.setColor(org.telegram.ui.Components.OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()));
             setBackground(panelSurface);
             View handle = new View(context) {
                 private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -696,7 +696,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
 
         @Override public void updateColors() {
-            panelSurface.setColor(getThemedColor(Theme.key_dialogBackground));
+            panelSurface.setColor(org.telegram.ui.Components.OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()));
             if (host != null) {
                 int alpha = host.surface.getAlpha();
                 host.surface.setColor(getThemedColor(Theme.key_windowBackgroundGray));

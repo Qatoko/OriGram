@@ -37,18 +37,16 @@ public final class OriGramSettingsCapsules {
     public static final int LABEL_ICON_DP = 18;
     public static final int LABEL_ICON_GAP_DP = 5;
 
+    /** Outer groups and tab containers are the second neutral surface. */
     public static int sectionSurfaceColor(Theme.ResourcesProvider provider) {
         int base = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
-        return base == Theme.getColor(Theme.key_dialogBackground, provider)
-                ? Theme.getColor(Theme.key_windowBackgroundGray, provider) : base;
+        return base == controlSurfaceColor(provider)
+                ? Theme.getColor(Theme.key_dialogBackground, provider) : base;
     }
 
-    /** Reuse the selected-tab tone for every neutral inner control.
-     * The only other neutral capsule tone is sectionSurfaceColor. */
+    /** Page backgrounds and inner controls use exactly the same theme color. */
     public static int controlSurfaceColor(Theme.ResourcesProvider provider) {
-        int base = Theme.getColor(Theme.key_windowBackgroundGray, provider);
-        return base == sectionSurfaceColor(provider)
-                ? Theme.getColor(Theme.key_dialogBackground, provider) : base;
+        return Theme.getColor(Theme.key_windowBackgroundGray, provider);
     }
 
     /** Same foreground accent as the preview tabs; selection does not tint the surface. */
@@ -57,9 +55,31 @@ public final class OriGramSettingsCapsules {
                 : Theme.key_windowBackgroundWhiteBlackText, provider);
     }
 
-    /** Secondary labels follow the actual surface, including muted accent fills. */
+    /** Secondary labels follow the current (possibly animated) foreground. */
     public static int secondaryTextColor(int primary, int surface) {
         return ColorUtils.blendARGB(primary, surface, .25f);
+    }
+
+    /** A centered two-line label whose hint follows the foreground on every draw. */
+    public static CharSequence labelWithHint(CharSequence title, CharSequence hint,
+                                             Theme.ResourcesProvider provider) {
+        if (android.text.TextUtils.isEmpty(hint)) return title;
+        android.text.SpannableStringBuilder label = new android.text.SpannableStringBuilder(title);
+        final int flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
+        label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, label.length(), flags);
+        label.append('\n');
+        int start = label.length();
+        label.append(hint);
+        label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), start, label.length(), flags);
+        label.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, label.length(), flags);
+        label.setSpan(new android.text.style.CharacterStyle() {
+            @Override public void updateDrawState(android.text.TextPaint paint) {
+                int alpha = paint.getAlpha();
+                paint.setColor(secondaryTextColor(paint.getColor(), controlSurfaceColor(provider)));
+                paint.setAlpha(alpha);
+            }
+        }, start, label.length(), flags);
+        return label;
     }
 
     /** The section decorator already supplies the outer 12dp inset. */
