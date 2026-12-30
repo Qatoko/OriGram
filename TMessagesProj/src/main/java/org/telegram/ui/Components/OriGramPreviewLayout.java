@@ -259,6 +259,11 @@ public final class OriGramPreviewLayout {
             setBottomPadding(controlsViewport, contentBottom(bottom));
         }
 
+        /** Editors may require the whole measured sample to remain interactive. */
+        protected int minimumSampleHeight(int natural) {
+            return adaptiveMinimum(natural, split ? 144 : 128);
+        }
+
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             int available = availableHeight(heightSpec, this);
             int chrome = dp(HANDLE_DP + HEADER_DP);
@@ -272,7 +277,7 @@ public final class OriGramPreviewLayout {
                         MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
                 natural = sample.getMeasuredHeight();
             }
-            int viewport = smoothPreviewHeight(widthSpec, cap, natural, adaptiveMinimum(natural, split ? 144 : 128));
+            int viewport = smoothPreviewHeight(widthSpec, cap, natural, minimumSampleHeight(natural));
             int height = split || !hasManualPreviewHeight() ? viewport : Math.min(viewport, Math.max(0, natural));
             LayoutParams params = (LayoutParams) preview.getLayoutParams();
             int topMargin = dp(PREVIEW_TOP_DP) + viewport - height;

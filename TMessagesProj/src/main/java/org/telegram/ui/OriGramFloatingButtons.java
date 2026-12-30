@@ -1,0 +1,91 @@
+package org.telegram.ui;
+
+import android.content.SharedPreferences;
+import android.view.Gravity;
+import android.widget.FrameLayout;
+
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MessagesController;
+import org.telegram.ui.Components.FragmentFloatingButton;
+
+import static org.telegram.messenger.AndroidUtilities.dp;
+
+/** Shared physical slots for the native chat-list floating buttons and their live editor. */
+final class OriGramFloatingButtons {
+    static final int COMPOSE = 0, STORY = 1;
+    static final int[] SIZES = {40, 48, 56, 64};
+    private static final String PREFIX = "origram_chat_fab_";
+    private static final String STORY_BELOW = PREFIX + "story_below";
+
+    private static SharedPreferences prefs() {
+        return MessagesController.getGlobalMainSettings();
+    }
+
+    private static String sizeKey(int id) { return PREFIX + id + "_size"; }
+    private static String sideKey(int id) { return PREFIX + id + "_left"; }
+
+    static int size(int id) {
+        int value = prefs().getInt(sizeKey(id), 48);
+        for (int candidate : SIZES) if (value == candidate) return value;
+        return 48;
+    }
+
+    static void setSize(int id, int value) {
+        for (int candidate : SIZES) if (candidate == value) {
+            prefs().edit().putInt(sizeKey(id), value).apply();
+            return;
+        }
+    }
+
+    static boolean left(int id) {
+        return prefs().getBoolean(sideKey(id), LocaleController.isRTL);
+    }
+
+    static boolean storyBelow() { return prefs().getBoolean(STORY_BELOW, false); }
+
+    static int offset(int id) {
+        if (left(COMPOSE) != left(STORY)) return 0;
+        boolean below = id == STORY ? storyBelow() : !storyBelow();
+        return below ? 0 : size(1 - id) + 4;
+    }
+
+    /** Commit only a completed preview drag. Dropping on another side does not disturb
+     * the existing vertical order unless both buttons now occupy that side. */
+    static void move(int id, boolean toLeft, boolean belowOther) {
+        SharedPreferences.Editor edit = prefs().edit().putBoolean(sideKey(id), toLeft);
+        if (toLeft == left(1 - id))
+            edit.putBoolean(STORY_BELOW, id == STORY ? belowOther : !belowOther);
+        edit.apply();
+    }
+
+    static boolean customized() {
+        return size(COMPOSE) != 48 || size(STORY) != 48
+                || left(COMPOSE) != LocaleController.isRTL || left(STORY) != LocaleController.isRTL
+                || storyBelow();
+    }
+
+    static void reset() {
+        prefs().edit().remove(sizeKey(COMPOSE)).remove(sizeKey(STORY))
+                .remove(sideKey(COMPOSE)).remove(sideKey(STORY)).remove(STORY_BELOW).apply();
+    }
+
+    /** Offset is applied by the native translation path in DialogsActivity; the editor
+     * instead includes it in its bottom margin to keep the same geometry. */
+    static void apply(FragmentFloatingButton button, int id, int extraBottomDp) {
+        if (button == null) return;
+        int size = size(id);
+        int diameter = dp(size);
+        int gravity = Gravity.BOTTOM | (left(id) ? Gravity.LEFT : Gravity.RIGHT);
+        int bottom = dp(14 + extraBottomDp);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) button.getLayoutParams();
+        if (lp.width != diameter || lp.height != diameter || lp.gravity != gravity
+                || lp.leftMargin != dp(20) || lp.rightMargin != dp(20) || lp.bottomMargin != bottom) {
+            lp.width = lp.height = diameter;
+            lp.gravity = gravity;
+            lp.leftMargin = lp.rightMargin = dp(20);
+            lp.bottomMargin = bottom;
+            button.setLayoutParams(lp);
+        }
+        button.setOriGramButtonSize(size);
+    }
+}

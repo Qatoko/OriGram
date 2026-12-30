@@ -5219,6 +5219,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         updateStoriesPosting();
+        updateFloatingButtonOffset();
 
         searchTabsView = null;
 
@@ -8155,6 +8156,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
         oriGramRefreshListHeader();
         oriGramApplyHeaderButtonOrder();
+        updateFloatingButtonOffset();
         updateFloatingButtonVisibility(false);
         listViewTick();
         if (dialogStoriesCell != null) {
@@ -10085,13 +10087,32 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         final float baseTranslationY = top
             - floatingButtonPanOffset;
 
+        final boolean custom = hasMainTabs && initialDialogsType == DIALOGS_TYPE_DEFAULT
+                && !onlySelect && folderId == 0 && communityId == 0;
+        int composeOffset = custom ? OriGramFloatingButtons.offset(OriGramFloatingButtons.COMPOSE) : 0;
+        int storyOffset = custom ? OriGramFloatingButtons.offset(OriGramFloatingButtons.STORY) : 52;
         if (floatingButton3 != null) {
-            floatingButton3.setTranslationY(baseTranslationY);
+            if (custom) OriGramFloatingButtons.apply(floatingButton3, OriGramFloatingButtons.COMPOSE, 0);
+            floatingButton3.setTranslationY(baseTranslationY - dp(composeOffset));
         }
         if (floatingButtonStories != null) {
-            floatingButtonStories.setTranslationY(baseTranslationY - dp(52));
+            if (custom) OriGramFloatingButtons.apply(floatingButtonStories, OriGramFloatingButtons.STORY, 0);
+            floatingButtonStories.setTranslationY(baseTranslationY - dp(storyOffset));
             if (storyHint != null) {
-                storyHint.setTranslationY(baseTranslationY - dp(52));
+                if (custom) {
+                    boolean left = OriGramFloatingButtons.left(OriGramFloatingButtons.STORY);
+                    int size = OriGramFloatingButtons.size(OriGramFloatingButtons.STORY);
+                    storyHint.setDirection(left ? HintView2.DIRECTION_LEFT : HintView2.DIRECTION_RIGHT);
+                    storyHint.setJoint(1, -(16 + size / 2f));
+                    FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) storyHint.getLayoutParams();
+                    int margin = dp(56 + size / 2f);
+                    if (lp.leftMargin != (left ? margin : 0) || lp.rightMargin != (left ? 0 : margin)) {
+                        lp.leftMargin = left ? margin : 0;
+                        lp.rightMargin = left ? 0 : margin;
+                        storyHint.setLayoutParams(lp);
+                    }
+                }
+                storyHint.setTranslationY(baseTranslationY - dp(storyOffset));
             }
         }
     }

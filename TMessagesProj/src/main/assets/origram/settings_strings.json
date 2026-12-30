@@ -1,5 +1,8 @@
 {
   "en": {
+    "main_tabs_floating_buttons": "Floating buttons",
+    "main_tabs_compose_size": "New message button size",
+    "main_tabs_story_size": "Story camera button size",
     "drawer_resource_title": "Side menu",
     "drawer_resource_add_actions": "Add actions",
     "drawer_resource_hide_action": "Hide action",
@@ -495,6 +498,9 @@
     "smooth_section_transitions": "Smooth transitions between sections"
   },
   "ru": {
+    "main_tabs_floating_buttons": "Плавающие кнопки",
+    "main_tabs_compose_size": "Размер кнопки сообщения",
+    "main_tabs_story_size": "Размер кнопки камеры",
     "drawer_resource_title": "Боковое меню",
     "drawer_resource_add_actions": "Добавить пункты",
     "drawer_resource_hide_action": "Убрать из меню",

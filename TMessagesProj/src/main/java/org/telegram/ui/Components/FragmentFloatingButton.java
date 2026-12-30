@@ -48,6 +48,7 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
     private final Theme.ResourcesProvider resourcesProvider;
     private ArrayList<View> additionalContentViews;
     private final boolean isSubButton;
+    private int oriGramButtonSize = 48;
     private Runnable buttonVisibilityFactorListener;
 
     public FragmentFloatingButton(@NonNull Context context, Theme.ResourcesProvider resourcesProvider) {
@@ -191,7 +192,7 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
             }
             invalidate();
 
-            int rad = dp(18);
+            int rad = dp((oriGramButtonSize - 12) / 2f);
             int pressedColor = Theme.getColor(Theme.key_listSelector, resourcesProvider);
             if (recolorBackground) {
                 if (pressedColor != themedBackgroundPressedColor) {
@@ -222,9 +223,18 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
             } else {
                 themedBackgroundColor = color;
                 themedBackgroundPressedColor = pressedColor;
-                setBackground(themedBackground = Theme.createSimpleSelectorCircleDrawable(dp(48), color, pressedColor));
+                setBackground(themedBackground = Theme.createSimpleSelectorCircleDrawable(dp(oriGramButtonSize), color, pressedColor));
             }
         }
+    }
+
+    /** Keep native backgrounds and ripple geometry in sync with the chat-list editor. */
+    public void setOriGramButtonSize(int size) {
+        if (oriGramButtonSize == size) return;
+        oriGramButtonSize = size;
+        if (iBlur3Background != null) iBlur3Background.setRadius(dp((size - 12) / 2f));
+        themedBackground = null;
+        updateColors();
     }
 
     public static final int SIZE = 48;
