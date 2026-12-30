@@ -2,6 +2,7 @@ package org.telegram.messenger;
 
 import java.util.ArrayList;
 import java.util.function.ToIntFunction;
+import java.util.function.Predicate;
 
 /** Stable presentation-only partition. Does not mutate controller lists. */
 public final class OriGramUnreadOrder {
@@ -18,6 +19,32 @@ public final class OriGramUnreadOrder {
         if (pinned) return mode == ABOVE_PINNED ? 2 : 1;
         if (unread) return mode == ABOVE_PINNED ? 1 : 2;
         return 3;
+    }
+
+    /** Independent date direction and unread placement. Keep special rows in
+     * their original slots when reversing; ordinary groups remain stable. */
+    public static <T> ArrayList<T> arrange(ArrayList<T> source, int priority, boolean reverse,
+            Predicate<T> fixed, Predicate<T> pinned, Predicate<T> unread) {
+        if (!reverse) return partition(source, priority,
+                item -> rank(priority, fixed.test(item), pinned.test(item), unread.test(item)));
+        ArrayList<T> reversed = OriGramReverseDialogOrder.reverse(source, fixed);
+        if (priority != ABOVE_PINNED && priority != BELOW_PINNED) return reversed;
+        ArrayList<T> ordinary = new ArrayList<>();
+        for (T item : reversed) if (!fixed.test(item)) ordinary.add(item);
+        // In reversed lists the recent/pinned end is at the bottom, but
+        // above/below still describes the actual visible side of the pins.
+        ArrayList<T> ordered = partition(ordinary, priority, item -> {
+            if (pinned.test(item)) return priority == ABOVE_PINNED ? 3 : 2;
+            if (unread.test(item)) return priority == ABOVE_PINNED ? 2 : 3;
+            return 1;
+        });
+        if (ordered == ordinary) return reversed;
+        ArrayList<T> result = new ArrayList<>(reversed);
+        int next = 0;
+        for (int i = 0; i < result.size(); i++) {
+            if (!fixed.test(reversed.get(i))) result.set(i, ordered.get(next++));
+        }
+        return result;
     }
 
     public static <T> ArrayList<T> partition(ArrayList<T> source, int mode, ToIntFunction<T> rank) {

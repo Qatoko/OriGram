@@ -15,6 +15,23 @@ public class OriGramUnreadOrderTest {
                 d -> { throw new AssertionError("Reverse must not run unread partition"); }));
     }
 
+    @Test public void independentReverseAndPriorityPreserveFixedSlots() {
+        ArrayList<String> original = new ArrayList<>(Arrays.asList("archive", "pin1", "pin2", "promo", "new", "unread", "muted", "old"));
+        java.util.function.Predicate<String> fixed = s -> s.equals("archive") || s.equals("promo");
+        java.util.function.Predicate<String> pinned = s -> s.startsWith("pin");
+        java.util.function.Predicate<String> unread = s -> s.equals("unread");
+        assertEquals(Arrays.asList("archive", "old", "muted", "promo", "unread", "new", "pin2", "pin1"),
+                OriGramUnreadOrder.arrange(original, 0, true, fixed, pinned, unread));
+        assertEquals(Arrays.asList("archive", "old", "muted", "promo", "new", "unread", "pin2", "pin1"),
+                OriGramUnreadOrder.arrange(original, OriGramUnreadOrder.ABOVE_PINNED, true, fixed, pinned, unread));
+        assertEquals(Arrays.asList("archive", "old", "muted", "promo", "new", "pin2", "pin1", "unread"),
+                OriGramUnreadOrder.arrange(original, OriGramUnreadOrder.BELOW_PINNED, true, fixed, pinned, unread));
+        assertEquals(Arrays.asList("archive", "old", "new", "promo", "pin2", "pin1", "muted", "unread"),
+                OriGramUnreadOrder.arrange(original, OriGramUnreadOrder.BELOW_PINNED, true, fixed, pinned,
+                        s -> s.equals("muted") || unread.test(s)));
+        assertEquals(Arrays.asList("archive", "pin1", "pin2", "promo", "new", "unread", "muted", "old"), original);
+    }
+
     @Test public void stableOrder() {
         ArrayList<String> original = new ArrayList<>(Arrays.asList("archive", "pin1", "pin2", "read1", "muted", "unread", "read2"));
         for (int mode = 1; mode <= 2; mode++) {

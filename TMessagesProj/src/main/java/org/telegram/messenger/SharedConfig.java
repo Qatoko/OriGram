@@ -311,6 +311,7 @@ public class SharedConfig {
     public static boolean pauseMusicOnMedia = false;
     public static boolean compactMode = false;
     private static volatile int oriGramUnreadPriority;
+    private static volatile boolean oriGramReverseDialogOrder, oriGramUnreadUnmutedOnly = true;
     private static volatile boolean oriGramSenderAvatars;
     private static volatile boolean oriGramOnlineIndicator = true;
     private static volatile int oriGramFolderMode;
@@ -890,7 +891,10 @@ public class SharedConfig {
             pauseMusicOnRecord = preferences.getBoolean("pauseMusicOnRecord", true);
             pauseMusicOnMedia = preferences.getBoolean("pauseMusicOnMedia", false);
             compactMode = preferences.getBoolean("compactMode", false);
-            oriGramUnreadPriority = OriGramUnreadOrder.normalize(preferences.getInt("oriGramUnreadPriority", 0));
+            int legacyDialogOrder = OriGramUnreadOrder.normalize(preferences.getInt("oriGramUnreadPriority", 0));
+            oriGramReverseDialogOrder = preferences.getBoolean("oriGramReverseDialogOrder", legacyDialogOrder == OriGramUnreadOrder.REVERSED);
+            oriGramUnreadPriority = legacyDialogOrder == OriGramUnreadOrder.REVERSED ? OriGramUnreadOrder.STANDARD : legacyDialogOrder;
+            oriGramUnreadUnmutedOnly = preferences.getBoolean("oriGramUnreadUnmutedOnly", true);
             oriGramSenderAvatars = preferences.getBoolean("oriGramSenderAvatars", false);
             oriGramOnlineIndicator = preferences.getBoolean("oriGramOnlineIndicator", true);
             oriGramFolderMode = OriGramFolderLayout.normalize(preferences.getInt("oriGramFolderMode", 0));
@@ -1722,15 +1726,34 @@ public class SharedConfig {
         return oriGramUnreadPriority;
     }
 
-    /** Unread priority always excludes muted chats, including on existing installs. */
+    public static boolean isOriGramReverseDialogOrder() {
+        return oriGramReverseDialogOrder;
+    }
+
+    public static void setOriGramReverseDialogOrder(boolean enabled) {
+        oriGramReverseDialogOrder = enabled;
+        MessagesController.getGlobalMainSettings().edit()
+                .putBoolean("oriGramReverseDialogOrder", enabled).apply();
+    }
+
     public static boolean isOriGramUnreadUnmutedOnly() {
-        return true;
+        return oriGramUnreadUnmutedOnly;
+    }
+
+    public static void setOriGramUnreadUnmutedOnly(boolean enabled) {
+        oriGramUnreadUnmutedOnly = enabled;
+        MessagesController.getGlobalMainSettings().edit()
+                .putBoolean("oriGramUnreadUnmutedOnly", enabled).apply();
     }
 
     public static void setOriGramUnreadPriority(int mode) {
-        oriGramUnreadPriority = OriGramUnreadOrder.normalize(mode);
+        oriGramUnreadPriority = mode == OriGramUnreadOrder.BELOW_PINNED || mode == OriGramUnreadOrder.ABOVE_PINNED
+                ? mode : OriGramUnreadOrder.STANDARD;
+        // Persist the independent reverse flag together with the legacy key, even
+        // if the user changes unread priority first after upgrading from mode 3.
         MessagesController.getGlobalMainSettings().edit()
-                .putInt("oriGramUnreadPriority", oriGramUnreadPriority).apply();
+                .putInt("oriGramUnreadPriority", oriGramUnreadPriority)
+                .putBoolean("oriGramReverseDialogOrder", oriGramReverseDialogOrder).apply();
     }
 
     public static boolean isOriGramSenderAvatars() {

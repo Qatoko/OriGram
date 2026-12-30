@@ -10506,7 +10506,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return pinnedCount;
         } else if (containsFilter) {
             dialogs = getDialogsArray(currentAccount, viewPages[0].dialogsType, folderId,
-                    SharedConfig.getOriGramUnreadPriority() == 0 && dialogsListFrozen);
+                    !isOriGramDialogOrderCustomized(viewPages[0].dialogsType) && dialogsListFrozen);
         } else {
             dialogs = getMessagesController().getDialogs(folderId);
         }
@@ -12053,7 +12053,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             updateVisibleRows(mask);
             if ((mask & MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE) != 0
                     && SharedConfig.getOriGramUnreadPriority() != 0
-                    && SharedConfig.getOriGramUnreadPriority() != org.telegram.messenger.OriGramUnreadOrder.REVERSED
                     && !dialogsListFrozen && !isPaused && viewPages != null) {
                 for (ViewPage page : viewPages) {
                     if (page.getVisibility() == View.VISIBLE && isOriGramUnreadPriorityAvailable(page.dialogsType)) {
@@ -12482,13 +12481,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     public boolean isOriGramReverseDialogOrder(int type) {
         return folderId == 0 && isOriGramUnreadPriorityAvailable(type)
-                && SharedConfig.getOriGramUnreadPriority() == org.telegram.messenger.OriGramUnreadOrder.REVERSED;
+                && SharedConfig.isOriGramReverseDialogOrder();
     }
 
     public boolean isOriGramDialogOrderCustomized(int type) {
         int mode = SharedConfig.getOriGramUnreadPriority();
-        return mode != 0 && isOriGramUnreadPriorityAvailable(type)
-                && (mode != org.telegram.messenger.OriGramUnreadOrder.REVERSED || isOriGramReverseDialogOrder(type));
+        return isOriGramUnreadPriorityAvailable(type)
+                && (mode != 0 || isOriGramReverseDialogOrder(type));
     }
 
     private boolean oriGramFixedDialog(MessagesController controller, TLGen_Dialog dialog) {
@@ -12500,25 +12499,19 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     public ArrayList<TLGen_Dialog> getDisplayDialogsArray(int account, int type, int folder, boolean frozen) {
         ArrayList<TLGen_Dialog> source = getDialogsArray(account, type, folder, frozen);
         int mode = SharedConfig.getOriGramUnreadPriority();
-        if (mode == 0 || !isOriGramUnreadPriorityAvailable(type) || frozen && frozenDialogsList != null) {
+        boolean reverse = isOriGramReverseDialogOrder(type);
+        if (mode == 0 && !reverse || !isOriGramUnreadPriorityAvailable(type) || frozen && frozenDialogsList != null) {
             return source;
         }
         MessagesController controller = AccountInstance.getInstance(account).getMessagesController();
-        if (mode == org.telegram.messenger.OriGramUnreadOrder.REVERSED) {
-            return isOriGramReverseDialogOrder(type)
-                    ? org.telegram.messenger.OriGramReverseDialogOrder.reverse(source, dialog -> oriGramFixedDialog(controller, dialog))
-                    : source;
-        }
         MessagesController.DialogFilter filter = type == DIALOGS_TYPE_FOLDER1 || type == DIALOGS_TYPE_FOLDER2
                 ? controller.selectedDialogFilter[type - DIALOGS_TYPE_FOLDER1] : null;
         final boolean unmutedOnly = SharedConfig.isOriGramUnreadUnmutedOnly();
-        return org.telegram.messenger.OriGramUnreadOrder.partition(source, mode, d -> {
-            if (d instanceof TLGen_Dialog_dialogFolder || controller.isPromoDialog(d.id, false)) return 0;
-            boolean pinned = filter == null ? d.pinned : filter.pinnedDialogs.indexOfKey(d.id) >= 0;
-            boolean unread = !pinned && (controller.getDialogUnreadCount(d) > 0 || d.unread_mark || d.unread_mentions_count > 0)
-                    && (!unmutedOnly || !controller.isDialogMuted(d.id, 0));
-            return org.telegram.messenger.OriGramUnreadOrder.rank(mode, false, pinned, unread);
-        });
+        return org.telegram.messenger.OriGramUnreadOrder.arrange(source, mode, reverse,
+                dialog -> oriGramFixedDialog(controller, dialog),
+                dialog -> filter == null ? dialog.pinned : filter.pinnedDialogs.indexOfKey(dialog.id) >= 0,
+                dialog -> (controller.getDialogUnreadCount(dialog) > 0 || dialog.unread_mark || dialog.unread_mentions_count > 0)
+                        && (!unmutedOnly || !controller.isDialogMuted(dialog.id, 0)));
     }
 
     @NonNull
