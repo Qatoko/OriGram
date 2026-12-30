@@ -83,7 +83,6 @@ public class DataSettingsActivity extends BaseFragment {
     private int usageSectionRow;
     private int storageUsageRow;
     private int galleryCacheRow;
-    private int attachmentDraftsRow;
     private int dataUsageRow;
     private int usageSection2Row;
     private int streamSectionRow;
@@ -483,7 +482,6 @@ public class DataSettingsActivity extends BaseFragment {
         usageSectionRow = rowCount++;
         storageUsageRow = rowCount++;
         galleryCacheRow = rowCount++;
-        attachmentDraftsRow = rowCount++;
         dataUsageRow = rowCount++;
         storageNumRow = -1;
         storageDirs = AndroidUtilities.getRootDirs();
@@ -727,10 +725,6 @@ public class DataSettingsActivity extends BaseFragment {
             if (button != null) {
                 ThemeBind.textColor(button, Theme.key_text_RedBold);
             }
-        } else if (position == attachmentDraftsRow) {
-            OriGramAttachmentDraftsActivity page = new OriGramAttachmentDraftsActivity();
-            page.setCurrentAccount(currentAccount);
-            presentFragment(page);
         } else if (position == storageUsageRow) {
             presentFragment(new CacheControlActivity());
         } else if (position == dataUsageRow) {
@@ -886,7 +880,6 @@ public class DataSettingsActivity extends BaseFragment {
         if (position == storageUsageRow) return R.drawable.msg_filled_storageusage;
         if (position == dataUsageRow) return R.drawable.msg_filled_datausage;
         if (position == storageNumRow) return R.drawable.msg_filled_sdcard;
-        if (position == attachmentDraftsRow) return R.drawable.msg_filled_data_files;
         if (position == mobileRow || position == roamingRow) return R.drawable.msg_newphone;
         if (position == wifiRow) return R.drawable.msg_link;
         if (position == saveToGalleryPeerRow) return R.drawable.msg_openprofile;
@@ -1369,8 +1362,7 @@ public class DataSettingsActivity extends BaseFragment {
                 }
                 case 1: {
                     DataRow row = (DataRow) holder.itemView;
-                    if (position == attachmentDraftsRow) row.setAction(OriGramAttachmentDraftsActivity.title(), null);
-                    else if (position == proxyRow) row.setAction(LocaleController.getString(R.string.ProxySettings), null);
+                    if (position == proxyRow) row.setAction(LocaleController.getString(R.string.ProxySettings), null);
                     else if (position == resetDownloadRow) row.setAction(LocaleController.getString(R.string.ResetAutomaticMediaDownload), null);
                     else if (position == clearDraftsRow) row.setAction(LocaleController.getString(R.string.PrivacyDeleteCloudDrafts), null);
                     break;
@@ -1525,7 +1517,7 @@ public class DataSettingsActivity extends BaseFragment {
         }
 
         public boolean isRowEnabled(int position) {
-            return position == attachmentDraftsRow || position == mobileRow || position == roamingRow || position == wifiRow || position == storageUsageRow || position == useLessDataForCallsRow || position == dataUsageRow || position == proxyRow || position == clearDraftsRow ||
+            return position == mobileRow || position == roamingRow || position == wifiRow || position == storageUsageRow || position == useLessDataForCallsRow || position == dataUsageRow || position == proxyRow || position == clearDraftsRow ||
                     position == enableCacheStreamRow || position == enableStreamRow || position == enableAllStreamRow || position == enableMkvRow || position == autoplayVideoRow || position == autoplayGifsRow ||
                     position == storageNumRow || position == saveToGalleryGroupsRow || position == saveToGalleryPeerRow || position == saveToGalleryChannelsRow || position == resetDownloadRow;
         }

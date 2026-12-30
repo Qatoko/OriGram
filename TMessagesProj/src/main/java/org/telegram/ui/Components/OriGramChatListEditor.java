@@ -2377,11 +2377,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private TextView avatarCategory(String label,Runnable open){
-        TextView item=new TextView(getContext());
-        item.setText(label);item.setTextSize(15);item.setGravity(Gravity.CENTER);
-        item.setTextColor(color(Theme.key_dialogTextBlack));
-        item.setBackground(rounded(color(Theme.key_windowBackgroundWhite),18));
-        item.setOnClickListener(v->open.run());return item;
+        OriGramActionButton item = new OriGramActionButton(getContext(), provider,
+                OriGramActionButton.Kind.ACTION, label);
+        item.setOnClickListener(v -> open.run());
+        return item;
     }
 
     private void openAvatarEditor(int type){
