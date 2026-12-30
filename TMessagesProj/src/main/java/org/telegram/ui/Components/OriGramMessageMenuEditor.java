@@ -82,7 +82,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private static boolean isMenuOnlyAction(String key) {
-        return isOptionalAction(key) || "local_gif".equals(key)
+        return isOptionalAction(key) || "schedule_send".equals(key) || "schedule_edit_time".equals(key)
                 || "add_contact".equals(key) || "copy_phone".equals(key) || "call_contact".equals(key)
                 || "edit_todo".equals(key) || "add_tasks".equals(key)
                 || "apply_file".equals(key) || "call_again".equals(key) || "rate_call".equals(key)
@@ -170,8 +170,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
         new Entry("share", R.string.ShareFile, R.drawable.msg_shareout, ChatActivity.OPTION_SHARE),
         new Entry("apply_file", R.string.ApplyThemeFile, R.drawable.msg_theme, ChatActivity.OPTION_APPLY_LOCALIZATION_OR_THEME),
         new Entry("gif", R.string.SaveToGIFs, R.drawable.msg_gif, ChatActivity.OPTION_ADD_TO_GIFS),
-        new Entry("local_gif", R.string.SaveToGIFs, R.drawable.msg_download,
-                ChatActivity.OPTION_ORIGRAM_SAVE_LOCAL_GIF, ChatActivity.OPTION_ORIGRAM_REMOVE_LOCAL_GIF),
         new Entry("stickers", R.string.AddToStickers, R.drawable.msg_sticker, ChatActivity.OPTION_ADD_TO_STICKERS_OR_MASKS),
         new Entry("favorite", R.string.AddToFavorites, R.drawable.msg_fave, ChatActivity.OPTION_ADD_STICKER_TO_FAVORITES, ChatActivity.OPTION_DELETE_STICKER_FROM_FAVORITES),
         new Entry("add_contact", R.string.AddContactTitle, R.drawable.msg_addcontact, ChatActivity.OPTION_ADD_CONTACT),
@@ -190,6 +188,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
         new Entry("pin", R.string.PinMessage, R.drawable.msg_pin, ChatActivity.OPTION_PIN, ChatActivity.OPTION_UNPIN),
         new Entry("translate", R.string.TranslateMessage, R.drawable.msg_translate, ChatActivity.OPTION_TRANSLATE),
         new Entry("edit", R.string.Edit, R.drawable.msg_edit, ChatActivity.OPTION_EDIT),
+        new Entry("schedule_send", R.string.MessageScheduleSend, R.drawable.msg_send, ChatActivity.OPTION_SEND_NOW),
+        new Entry("schedule_edit_time", R.string.MessageScheduleEditTime, R.drawable.msg_calendar2, ChatActivity.OPTION_EDIT_SCHEDULE_TIME),
         new Entry("report", R.string.ReportChat, R.drawable.msg_report, ChatActivity.OPTION_REPORT_CHAT),
         new Entry("sender_profile", R.string.OpenProfile, R.drawable.msg_user_search, ChatActivity.OPTION_ORIGRAM_SENDER_PROFILE),
         new Entry("block_peer", R.string.BlockContact, R.drawable.msg_block, ChatActivity.OPTION_ORIGRAM_BLOCK_PEER),
@@ -390,9 +390,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (!overflow && "copy_phone".equals(e.key)) {
             return "ru".equals(OriGramSettingsStrings.language()) ? "Копировать номер" : "Copy phone number";
         }
-        if (!overflow && "local_gif".equals(e.key)) {
-            return "ru".equals(OriGramSettingsStrings.language()) ? "Локальные GIF" : "Local GIFs";
-        }
         if (overflow && "delete".equals(e.key)) {
             return "ru".equals(OriGramSettingsStrings.language()) ? "Удалить / покинуть" : "Delete / leave";
         }
@@ -481,6 +478,18 @@ public final class OriGramMessageMenuEditor extends Dialog {
         // must be explicitly placed in the active order by the user.
         for (Entry e : entries) if (!isOptionalAction(e.key) && !hidden.contains(e.key) && added.add(e.key)) result.add(e);
         return result;
+    }
+
+    /** Older message-menu customizations must not silently change scheduled menus.
+     * The user can opt into them by saving the expanded editor's configuration. */
+    public static boolean hasScheduledMenuConfig(boolean posts) {
+        SharedPreferences p = prefs(posts);
+        Set<String> hidden = p.getStringSet(HIDDEN, Collections.emptySet());
+        if (hidden.contains("schedule_send") || hidden.contains("schedule_edit_time")) return true;
+        for (String key : p.getString(ORDER, "").split(",")) {
+            if ("schedule_send".equals(key) || "schedule_edit_time".equals(key)) return true;
+        }
+        return false;
     }
 
     /** Reorder aligned native lists without changing the original availability checks or callbacks. */
@@ -2547,8 +2556,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         ArrayList<Entry> available = new ArrayList<>();
         // Optional actions are absent from the real menu unless explicitly enabled.
         // Filter before the native-style empty-menu fallback, not after it.
-        boolean savedLocalGif = allowed.remove("sample_saved_local_gif");
-        if (savedLocalGif) allowed.add("local_gif");
+        boolean scheduled = allowed.remove("sample_scheduled");
         boolean languageFile = allowed.remove("sample_language_file");
         if (languageFile) allowed.add("apply_file");
         boolean missedCall = allowed.remove("sample_missed_call");
@@ -2558,8 +2566,16 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 available.add(entry);
             }
         }
-        ArrayList<Entry> rows = sampleRows(available.toArray(new Entry[0]), config);
-        boolean reactions = !overflow && reactionsVisible(post);
+        ArrayList<Entry> rows;
+        if (scheduled && !hasScheduledMenuConfig(post)) {
+            rows = new ArrayList<>();
+            for (String key : keys) for (Entry entry : available) {
+                if (entry.key.equals(key)) rows.add(entry);
+            }
+        } else {
+            rows = sampleRows(available.toArray(new Entry[0]), config);
+        }
+        boolean reactions = !overflow && !scheduled && reactionsVisible(post);
         boolean below = reactions && reactionsBelow(post);
         org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout content =
                 new org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout(context, provider);
@@ -2571,13 +2587,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         for (Entry entry : rows) {
             org.telegram.ui.ActionBar.ActionBarMenuSubItem item =
                     new org.telegram.ui.ActionBar.ActionBarMenuSubItem(context, false, false, provider);
-            boolean localGif = "local_gif".equals(entry.key);
             CharSequence label = displayLabel(entry, overflow);
             int icon = entry.icon;
-            if (localGif) {
-                label = OriGramSettingsStrings.ogText(savedLocalGif ? "local_gif_remove" : "local_gif_save");
-                if (savedLocalGif) icon = R.drawable.msg_delete;
-            } else if ("copy_phone".equals(entry.key)) {
+            if ("copy_phone".equals(entry.key)) {
                 label = LocaleController.getString(entry.label);
             } else if ("apply_file".equals(entry.key)) {
                 label = LocaleController.getString(languageFile ? R.string.ApplyLocalizationFile : R.string.ApplyThemeFile);
@@ -2671,8 +2683,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     "reply", "copy", "forward", "save_to_saved", "pin", "translate", "edit", "delete");
             bubble(tr("📎  Пример файла.pdf", "📎  Sample file.pdf"), false, false,
                     "reply", "save_file", "share", "forward", "save_to_saved", "pin", "block_peer", "delete");
-            bubble(tr("GIF · Не сохранён локально", "GIF · Not saved locally"), false, false,
-                    "reply", "gif", "local_gif", "forward", "pin", "block_peer", "delete");
+            bubble(tr("GIF · Анимация", "GIF · Animation"), false, false,
+                    "reply", "gif", "forward", "pin", "block_peer", "delete");
+            bubble(tr("Запланировано на завтра", "Scheduled for tomorrow"), true, false,
+                    "sample_scheduled", "schedule_send", "copy", "edit", "schedule_edit_time", "delete");
             bubble(tr("Контакт · Алексей", "Contact · Alex"), false, false,
                     "reply", "add_contact", "copy_phone", "call_contact", "forward", "pin", "block_peer", "delete");
             bubble(tr("Пропущенный звонок", "Missed call"), false, false,
@@ -2701,8 +2715,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     "copy_link", "forward", "poll_stats", "unvote", "report", "delete");
             bubble(tr("📷  Пост с фотографией", "📷  Photo post"), false, true,
                     "copy_link", "save_gallery", "save_file", "share", "forward", "save_to_saved", "report", "delete");
-            bubble(tr("GIF · Сохранён локально", "GIF · Saved locally"), false, true,
-                    "copy_link", "gif", "sample_saved_local_gif", "forward", "report", "delete");
+            bubble(tr("GIF · Анимация в канале", "GIF · Channel animation"), false, true,
+                    "copy_link", "gif", "forward", "report", "delete");
             bubble(tr("Тема · example.attheme", "Theme · example.attheme"), false, true,
                     "copy_link", "apply_file", "save_file", "share", "forward", "report", "delete");
             bubble(tr("Язык · example.xml", "Language · example.xml"), false, true,

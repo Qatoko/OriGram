@@ -35005,13 +35005,18 @@ public class ChatActivity extends BaseFragment implements
                 icons.add(R.drawable.msg_calendar2);
             }
 
-            // Broadcast channel posts have their own menu preferences; special-purpose menus stay native.
-            if (!suggestEdit && optionsView == null && chatMode == MODE_DEFAULT
+            // Scheduled messages use the common editor only after its new actions have been configured.
+            // Other special-purpose menus and protected suggested posts keep the native path.
+            if (!suggestEdit && optionsView == null
                     && selectedObject != null && selectedObject.getId() > 0
                     && !selectedObject.isSponsored() && !selectedObject.isEphemeral()
                     && !showWelcomeMessageRevertOption(selectedObject)) {
                 boolean channelPost = ChatObject.isChannelAndNotMegaGroup(currentChat);
-                org.telegram.ui.Components.OriGramMessageMenuEditor.apply(icons, items, options, channelPost);
+                if (chatMode == MODE_DEFAULT || chatMode == MODE_SCHEDULED
+                        && !selectedObject.isPaidSuggestedPostProtected()
+                        && org.telegram.ui.Components.OriGramMessageMenuEditor.hasScheduledMenuConfig(channelPost)) {
+                    org.telegram.ui.Components.OriGramMessageMenuEditor.apply(icons, items, options, channelPost);
+                }
             }
 
             if (options.isEmpty() && optionsView == null) {
