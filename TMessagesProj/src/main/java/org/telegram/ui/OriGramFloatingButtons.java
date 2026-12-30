@@ -25,6 +25,21 @@ final class OriGramFloatingButtons {
 
     private static String sizeKey(int id) { return PREFIX + id + "_size"; }
     private static String sideKey(int id) { return PREFIX + id + "_left"; }
+    private static String visibleKey(int id) { return PREFIX + id + "_visible"; }
+
+    static boolean visible(int id) {
+        return prefs().getBoolean(visibleKey(id), true)
+                && (id != STORY || !OriGramChatListHeaderSettingsActivity.storyPostInMenu());
+    }
+
+    static void setVisible(int id, boolean visible) {
+        prefs().edit().putBoolean(visibleKey(id), visible).apply();
+        if (id == STORY && visible) OriGramChatListHeaderSettingsActivity.setStoryPostInMenu(false);
+    }
+
+    static void resetVisibility() {
+        prefs().edit().remove(visibleKey(COMPOSE)).remove(visibleKey(STORY)).apply();
+    }
 
     static int size(int id) {
         int value = prefs().getInt(sizeKey(id), 48);
@@ -43,7 +58,7 @@ final class OriGramFloatingButtons {
     static boolean storyBelow() { return prefs().getBoolean(STORY_BELOW, false); }
 
     static int offset(int id) {
-        if (left(COMPOSE) != left(STORY)) return 0;
+        if (!visible(COMPOSE) || !visible(STORY) || left(COMPOSE) != left(STORY)) return 0;
         boolean below = id == STORY ? storyBelow() : !storyBelow();
         return below ? 0 : size(1 - id) + GAP;
     }
@@ -60,12 +75,14 @@ final class OriGramFloatingButtons {
     static boolean customized() {
         return size(COMPOSE) != 48 || size(STORY) != 48
                 || left(COMPOSE) != LocaleController.isRTL || left(STORY) != LocaleController.isRTL
-                || storyBelow();
+                || storyBelow() || !prefs().getBoolean(visibleKey(COMPOSE), true)
+                || !prefs().getBoolean(visibleKey(STORY), true);
     }
 
     static void reset() {
         prefs().edit().remove(sizeKey(COMPOSE)).remove(sizeKey(STORY))
-                .remove(sideKey(COMPOSE)).remove(sideKey(STORY)).remove(STORY_BELOW).apply();
+                .remove(sideKey(COMPOSE)).remove(sideKey(STORY)).remove(STORY_BELOW)
+                .remove(visibleKey(COMPOSE)).remove(visibleKey(STORY)).apply();
     }
 
     /** Offset is applied by the native translation path in DialogsActivity; the editor

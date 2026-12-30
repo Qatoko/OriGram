@@ -40,7 +40,8 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
     private int[] order;
     private int overrides;
     private boolean capsuleHidden;
-    private OriGramToggleButton capsuleToggle, labelsToggle;
+    private OriGramToggleButton labelsToggle;
+    private OriGramDropdown floatingButtonsDropdown;
     private OriGramDropdown buttonsDropdown, selectorDropdown;
     private OriGramCapsuleSlider composeSize, storySize;
     private FloatingPreview floatingPreview;
@@ -136,13 +137,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
     }
 
     private void registerControlResets(java.util.function.BiConsumer<View, Runnable> register) {
-        register.accept(capsuleToggle, () -> {
-            cancelPreviewDrag();
-            MainTabsActivity.setOriGramCapsuleHidden(false);
-            capsuleHidden = false;
-            refresh(true);
-        });
-        register.accept(labelsToggle, () -> {
+         register.accept(labelsToggle, () -> {
             cancelPreviewDrag();
             MainTabsActivity.setOriGramTabLabelsVisible(true);
             refresh(true);
@@ -157,6 +152,11 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             MainTabsLayout.setOriGramSelectorStyle(0);
             refresh(true);
         });
+        register.accept(floatingButtonsDropdown, () -> {
+            cancelPreviewDrag();
+            OriGramFloatingButtons.resetVisibility();
+            refresh(true);
+        });
         register.accept(composeSize, () -> { OriGramFloatingButtons.setSize(OriGramFloatingButtons.COMPOSE, 48); refresh(true); });
         register.accept(storySize, () -> { OriGramFloatingButtons.setSize(OriGramFloatingButtons.STORY, 48); refresh(true); });
     }
@@ -168,6 +168,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         host.addView(dropdownOverlay, new FrameLayout.LayoutParams(-1, -1));
         buttonsDropdown.setStandaloneOverlay(dropdownOverlay);
         selectorDropdown.setStandaloneOverlay(dropdownOverlay);
+        floatingButtonsDropdown.setStandaloneOverlay(dropdownOverlay);
     }
 
     private void detachDropdownOverlay() {
@@ -176,6 +177,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         dropdownOverlay = null;
         if (buttonsDropdown != null) buttonsDropdown.setStandaloneOverlay(null);
         if (selectorDropdown != null) selectorDropdown.setStandaloneOverlay(null);
+        if (floatingButtonsDropdown != null) floatingButtonsDropdown.setStandaloneOverlay(null);
         overlay.close(false);
         if (overlay.getParent() instanceof android.view.ViewGroup)
             ((android.view.ViewGroup) overlay.getParent()).removeView(overlay);
@@ -183,6 +185,8 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
 
     private static int tabTitle(int id) {
         switch (id) {
+            case OriGramMainTabOrder.CHATS: return R.string.MainTabsChats;
+            case OriGramMainTabOrder.PROFILE: return R.string.MainTabsProfile;
             case OriGramMainTabOrder.NEWS: return R.string.NewsTitle;
             case OriGramMainTabOrder.CONTACTS: return R.string.MainTabsContacts;
             case OriGramMainTabOrder.CALLS: return R.string.MainTabsCalls;
@@ -193,6 +197,8 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
 
     private static int tabIcon(int id) {
         switch (id) {
+            case OriGramMainTabOrder.CHATS: return R.drawable.msg_discussion;
+            case OriGramMainTabOrder.PROFILE: return R.drawable.msg_contacts;
             case OriGramMainTabOrder.NEWS: return R.drawable.msg_list;
             case OriGramMainTabOrder.CONTACTS: return R.drawable.msg_contacts;
             case OriGramMainTabOrder.CALLS: return R.drawable.msg_calls_regular;
@@ -202,8 +208,8 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
     }
 
     private void updateOptionalIds() {
-        int[] next = java.util.stream.IntStream.of(OriGramMainTabOrder.NEWS, OriGramMainTabOrder.CONTACTS,
-                OriGramMainTabOrder.CALLS, OriGramMainTabOrder.SETTINGS, OriGramMainTabOrder.SAVED)
+        int[] next = java.util.stream.IntStream.of(OriGramMainTabOrder.CHATS, OriGramMainTabOrder.NEWS, OriGramMainTabOrder.CONTACTS,
+                OriGramMainTabOrder.CALLS, OriGramMainTabOrder.PROFILE, OriGramMainTabOrder.SETTINGS, OriGramMainTabOrder.SAVED)
                 .filter(id -> OriGramMainTabOrder.available(id, news, calls)).toArray();
         boolean changed = !java.util.Arrays.equals(optionalIds, next);
         optionalIds = next;
@@ -232,15 +238,6 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         news = getMessagesController().newsFeedAllowed();
         calls = getMessagesController().callsTabShown();
 
-        capsuleToggle = new OriGramToggleButton(context, getResourceProvider(), ogText("main_tabs_show_capsule"));
-        capsuleToggle.setLabelIcon(R.drawable.origram_control_list);
-        capsuleToggle.setOnClickListener(v -> {
-            cancelPreviewDrag();
-            capsuleHidden = !capsuleHidden;
-            MainTabsActivity.setOriGramCapsuleHidden(capsuleHidden);
-            refresh(true);
-        });
-        content.addView(capsuleToggle, new LinearLayout.LayoutParams(-1, -2));
         labelsToggle = new OriGramToggleButton(context, getResourceProvider(), ogText("main_tabs_labels"));
         labelsToggle.setLabelIcon(R.drawable.origram_control_text);
         labelsToggle.setOnClickListener(v -> {
@@ -249,7 +246,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             refresh(true);
         });
         content.addView(labelsToggle, new LinearLayout.LayoutParams(-1, -2));
-        OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, capsuleToggle, labelsToggle);
+        OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, labelsToggle);
 
         FloatingPreview host = floatingPreview = new FloatingPreview(context, getResourceProvider(), true);
         host.onChanged = () -> refresh(true);
@@ -287,7 +284,15 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             if (i < 0 || i >= optionalIds.length) return;
             int id = optionalIds[i];
             cancelPreviewDrag();
-            overrides = OriGramMainTabOrder.setVisible(overrides, id, !isTabShown(id));
+            int next = OriGramMainTabOrder.setVisible(overrides, id, !isTabShown(id));
+            if (OriGramMainTabOrder.anyVisible(news, calls, next)
+                    && !OriGramMainTabOrder.settingsRouteVisible(news, calls, next)
+                    && OriGramMainTabOrder.settingsRouteVisible(news, calls, overrides)
+                    && !MainTabsActivity.hasExternalSettingsRoute(currentAccount)) {
+                android.widget.Toast.makeText(context, ogText("main_tabs_last_settings_route"), android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            overrides = next;
             MainTabsActivity.saveOriGramTabVisibilityOverrides(overrides);
             if (isTabShown(id)) selected = id;
             else if (!isTabShown(selected)) selected = OriGramMainTabOrder.CHATS;
@@ -308,12 +313,23 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         content.addView(selectorDropdown, new LinearLayout.LayoutParams(-1, -2));
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, buttonsDropdown, selectorDropdown);
 
+        floatingButtonsDropdown = new OriGramDropdown(context, getResourceProvider(), ogText("main_tabs_floating_visible"),
+                new String[]{getString(R.string.NewMessageTitle), getString(R.string.AddStory)},
+                i -> OriGramFloatingButtons.visible(i), i -> {
+            cancelPreviewDrag();
+            OriGramFloatingButtons.setVisible(i, !OriGramFloatingButtons.visible(i));
+            refresh(true);
+        }, true, null);
+        floatingButtonsDropdown.setChoiceIcons(R.drawable.filled_fab_compose_32, R.drawable.outline_fab_story_24);
+        floatingButtonsDropdown.setShowChoiceChecks(true);
+        floatingButtonsDropdown.setLabelIcon(R.drawable.msg_customize);
+        content.addView(floatingButtonsDropdown, new LinearLayout.LayoutParams(-1, -2));
         composeSize = sizeSlider(context, OriGramFloatingButtons.COMPOSE, "main_tabs_compose_size", R.drawable.filled_fab_compose_32);
         storySize = sizeSlider(context, OriGramFloatingButtons.STORY, "main_tabs_story_size", R.drawable.outline_fab_story_24);
         content.addView(composeSize, new LinearLayout.LayoutParams(-1, -2));
         content.addView(storySize, new LinearLayout.LayoutParams(-1, -2));
         OriGramSettingsCapsules.wrap(content, getResourceProvider(),
-                OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("main_tabs_floating_buttons")), composeSize, storySize);
+                OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("main_tabs_floating_buttons")), floatingButtonsDropdown, composeSize, storySize);
 
         refresh(false);
         return host;
@@ -362,9 +378,9 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             sample.setViewVisible(tab, OriGramMainTabOrder.visible(id, controller.newsFeedAllowed(), controller.callsTabShown(), overrides), false);
             if (id == OriGramMainTabOrder.CHATS) selected = tab;
         }
-        if (selected != null) sample.setTabSelected(selected, false);
-        boolean hidden = MainTabsActivity.isOriGramCapsuleHidden();
-        sample.setAlpha(hidden ? .6f : 1f);
+        if (selected != null && sample.isViewVisible(selected)) sample.setTabSelected(selected, false);
+        boolean hidden = !OriGramMainTabOrder.anyVisible(controller.newsFeedAllowed(), controller.callsTabShown(), overrides);
+        sample.setVisibility(hidden ? View.GONE : View.VISIBLE);
         host.addView(sample, 0, new FrameLayout.LayoutParams(-1, dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS), Gravity.BOTTOM));
         content.addView(host, new LinearLayout.LayoutParams(-1, -2));
         if (hidden) {
@@ -383,7 +399,11 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         animated = animated && preview.isShown() && preview.hasWindowFocus()
                 && (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled());
         MainTabsActivity.applyOriGramTabOrder(preview, tabs, order);
-        if (!isTabShown(selected)) selected = OriGramMainTabOrder.CHATS;
+        capsuleHidden = !OriGramMainTabOrder.anyVisible(news, calls, overrides);
+        if (!isTabShown(selected)) {
+            selected = -1;
+            for (int id : order) if (isTabShown(id)) { selected = id; break; }
+        }
         boolean labels = MainTabsActivity.oriGramTabLabelsVisible();
         labelsToggle.setChecked(labels);
         for (int id : order) {
@@ -394,17 +414,18 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             tabs[id].setImportantForAccessibility(shown ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
                     : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         }
-        preview.setTabSelected(tabs[selected], animated);
+        preview.setTabSelected(selected < 0 ? null : tabs[selected], animated);
         updateOptionalIds();
         buttonsDropdown.refresh();
         selectorDropdown.refresh();
+        floatingButtonsDropdown.refresh();
+        composeSize.setEnabled(OriGramFloatingButtons.visible(OriGramFloatingButtons.COMPOSE));
+        storySize.setEnabled(OriGramFloatingButtons.visible(OriGramFloatingButtons.STORY));
         composeSize.setState(OriGramFloatingButtons.MIN_SIZE, OriGramFloatingButtons.MAX_SIZE, OriGramFloatingButtons.size(OriGramFloatingButtons.COMPOSE));
         storySize.setState(OriGramFloatingButtons.MIN_SIZE, OriGramFloatingButtons.MAX_SIZE, OriGramFloatingButtons.size(OriGramFloatingButtons.STORY));
         if (floatingPreview != null) floatingPreview.refreshGeometry();
-        capsuleToggle.setChecked(!capsuleHidden);
-        // Hidden in the actual app is not disabled in this editor. Keep the
-        // same measured preview and editable order without changing visibility preferences.
-        float targetAlpha = capsuleHidden ? .6f : 1f;
+        preview.setVisibility(capsuleHidden ? View.GONE : View.VISIBLE);
+        float targetAlpha = 1f;
         preview.animate().cancel();
         if (animated && preview.isLaidOut()) {
             if (preview.getAlpha() != targetAlpha) preview.animate().alpha(targetAlpha)
@@ -472,19 +493,21 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         }
 
         private int capsuleOffset() {
-            return DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN;
+            return MainTabsActivity.oriGramCapsuleFloatingOffsetDp(true);
         }
 
         void refreshGeometry() {
-            int a = OriGramFloatingButtons.size(0), b = OriGramFloatingButtons.size(1);
-            // Reserve enough room for both buttons during an editor drag; the
-            // overview needs only the actual stack, not a fixed empty canvas.
-            boolean stacked = editable || OriGramFloatingButtons.left(0) == OriGramFloatingButtons.left(1);
+            int a = OriGramFloatingButtons.visible(0) ? OriGramFloatingButtons.size(0) : 0;
+            int b = OriGramFloatingButtons.visible(1) ? OriGramFloatingButtons.size(1) : 0;
+            boolean stacked = a > 0 && b > 0 && (editable || OriGramFloatingButtons.left(0) == OriGramFloatingButtons.left(1));
             int content = stacked ? a + b + OriGramFloatingButtons.GAP : Math.max(a, b);
-            int height = dp(capsuleOffset() + OriGramFloatingButtons.BOTTOM + content + 4);
+            int height = content == 0 ? dp(capsuleOffset() == 0 ? 0 : DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS)
+                    : dp(capsuleOffset() + OriGramFloatingButtons.BOTTOM + content + 4);
             if (getMinimumHeight() != height) setMinimumHeight(height);
-            for (int i = 0; i < buttons.length; i++)
+            for (int i = 0; i < buttons.length; i++) {
+                buttons[i].setVisibility(OriGramFloatingButtons.visible(i) ? View.VISIBLE : View.GONE);
                 OriGramFloatingButtons.apply(buttons[i], i, capsuleOffset() + OriGramFloatingButtons.offset(i));
+            }
         }
 
         private RectF slot(int id, boolean left, int offset) {
@@ -498,7 +521,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         private void updateDestination(float cx, float cy, boolean first) {
             int otherId = 1 - source;
             boolean left = cx < getWidth() / 2f;
-            boolean sameSide = left == OriGramFloatingButtons.left(otherId);
+            boolean sameSide = OriGramFloatingButtons.visible(otherId) && left == OriGramFloatingButtons.left(otherId);
             float threshold = slot(source, left, 0).centerY()
                     - dp(OriGramFloatingButtons.size(otherId) + OriGramFloatingButtons.GAP) / 2f;
             boolean below = !sameSide || cy >= threshold;
@@ -636,7 +659,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
                 if (dragging) {
                     FragmentFloatingButton button = buttons[id];
                     button.setTranslationX(Math.max(-button.getLeft(), Math.min(getWidth() - button.getRight(), dx)));
-                    button.setTranslationY(Math.max(-button.getTop(), Math.min(getHeight() - dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS) - button.getBottom(), dy)));
+                    button.setTranslationY(Math.max(-button.getTop(), Math.min(getHeight() - dp(capsuleOffset()) - button.getBottom(), dy)));
                     updateDestination(button.getX() + button.getWidth() / 2f,
                             button.getY() + button.getHeight() / 2f, false);
                 }
@@ -840,7 +863,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             finish(false, false);
             // A cancelled fade must not leave the editor in an intermediate state.
             animate().cancel();
-            setAlpha(capsuleHidden ? .6f : 1f);
+            setAlpha(1f);
         }
 
         @Override protected void onDetachedFromWindow() {

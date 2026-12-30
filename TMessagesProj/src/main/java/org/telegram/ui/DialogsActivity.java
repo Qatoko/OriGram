@@ -10070,11 +10070,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private void updateFloatingButtonVisibility(boolean animated) {
         final boolean isVisible = !(onlySelect && initialDialogsType != 10 || folderId != 0 || communityId != 0 || inPreviewMode || (searching && !onlySelect) || floatingButtonHidden);
 
+        final boolean custom = hasMainTabs && initialDialogsType == DIALOGS_TYPE_DEFAULT
+                && !onlySelect && folderId == 0 && communityId == 0;
         if (floatingButton3 != null) {
-            floatingButton3.setButtonVisible(isVisible, animated);
+            floatingButton3.setButtonVisible(isVisible && (!custom || OriGramFloatingButtons.visible(OriGramFloatingButtons.COMPOSE)), animated);
         }
         if (floatingButtonStories != null) {
-            boolean moved = oriGramStoryPostInMenu();
+            boolean moved = oriGramStoryPostInMenu() || custom && !OriGramFloatingButtons.visible(OriGramFloatingButtons.STORY);
             floatingButtonStories.setButtonVisible(isVisible && !moved, animated);
             if (moved && storyHint != null && storyHint.shown()) {
                 storyHint.hide();
@@ -15088,7 +15090,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             });
         }
         if (getMessagesController().callsTabShown()
-                || oriGramCanRememberFolder() && OriGramChatListHeaderSettingsActivity.settingsInMenu()) {
+                || oriGramCanRememberFolder() && (OriGramChatListHeaderSettingsActivity.settingsInMenu()
+                || MainTabsActivity.needsSettingsRecovery(currentAccount))) {
             io.add(R.drawable.msg_settings_old, getString(R.string.Settings), () -> {
                 presentFragment(new SettingsActivity());
             });

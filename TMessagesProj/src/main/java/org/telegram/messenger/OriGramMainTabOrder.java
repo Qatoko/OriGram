@@ -41,11 +41,25 @@ public final class OriGramMainTabOrder {
     /** Shortcuts open a normal fragment; they do not have a pager position. */
     public static boolean isAction(int id) { return id == SETTINGS || id == SAVED || id == DRAFTS; }
 
-    // Chats and Profile remain recovery anchors.
-    public static boolean canHide(int id) { return id != DRAFTS && (id == NEWS || id == CONTACTS || id == CALLS || isAction(id)); }
+    // Visibility is independent of page availability; recovery routes are
+    // checked by the UI before persisting a change.
+    public static boolean canHide(int id) { return id >= 0 && id < COUNT && id != DRAFTS; }
 
     public static int normalizeHidden(int mask) {
-        return mask & ((1 << NEWS) | (1 << CONTACTS) | (1 << CALLS));
+        return mask & ((1 << CHATS) | (1 << NEWS) | (1 << CONTACTS) | (1 << CALLS) | (1 << PROFILE));
+    }
+
+    public static int allHidden() {
+        return normalizeHidden(-1);
+    }
+
+    public static boolean anyVisible(boolean news, boolean calls, int overrides) {
+        for (int id = 0; id < COUNT; id++) if (visible(id, news, calls, overrides)) return true;
+        return false;
+    }
+
+    public static boolean settingsRouteVisible(boolean news, boolean calls, int overrides) {
+        return visible(SETTINGS, news, calls, overrides) || visible(PROFILE, news, calls, overrides);
     }
 
     public static int normalizeActions(int mask) {

@@ -128,7 +128,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private boolean oriGramCapsuleHidden = isOriGramCapsuleHidden();
 
     static boolean isOriGramCapsuleHidden() {
-        return MessagesController.getGlobalMainSettings().getBoolean(ORIGRAM_CAPSULE_HIDDEN, false);
+        MessagesController controller = MessagesController.getInstance(UserConfig.selectedAccount);
+        return !org.telegram.messenger.OriGramMainTabOrder.anyVisible(controller.newsFeedAllowed(),
+                controller.callsTabShown(), oriGramTabVisibilityOverrides());
     }
 
     static void setOriGramCapsuleHidden(boolean hidden) {
@@ -152,6 +154,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     static int oriGramTabVisibilityOverrides() {
+        if (MessagesController.getGlobalMainSettings().getBoolean(ORIGRAM_CAPSULE_HIDDEN, false)) {
+            return org.telegram.messenger.OriGramMainTabOrder.allHidden();
+        }
         return org.telegram.messenger.OriGramMainTabOrder.normalizeHidden(
                 MessagesController.getGlobalMainSettings().getInt(ORIGRAM_TAB_HIDDEN, 0))
                 | org.telegram.messenger.OriGramMainTabOrder.normalizeActions(
@@ -161,7 +166,29 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     static void saveOriGramTabVisibilityOverrides(int mask) {
         MessagesController.getGlobalMainSettings().edit()
                 .putInt(ORIGRAM_TAB_HIDDEN, org.telegram.messenger.OriGramMainTabOrder.normalizeHidden(mask))
-                .putInt(ORIGRAM_TAB_ACTIONS, org.telegram.messenger.OriGramMainTabOrder.normalizeActions(mask)).apply();
+                .putInt(ORIGRAM_TAB_ACTIONS, org.telegram.messenger.OriGramMainTabOrder.normalizeActions(mask))
+                .remove(ORIGRAM_CAPSULE_HIDDEN).apply();
+    }
+
+    static boolean hasExternalSettingsRoute(int account) {
+        if (OriGramChatListHeaderSettingsActivity.settingsInMenu()
+                || MessagesController.getInstance(account).callsTabShown()) return true;
+        int side = org.telegram.ui.Components.OriGramDrawerItems.side();
+        if (side != org.telegram.ui.Components.OriGramDrawerItems.SPLIT) {
+            // Profile header is always present in the regular drawer.
+            return true;
+        }
+        if (org.telegram.ui.Components.OriGramDrawerItems.profileSide() == org.telegram.ui.Components.OriGramDrawerItems.LEFT) return true;
+        if (org.telegram.ui.Components.OriGramDrawerItems.isVisible(org.telegram.ui.Components.OriGramDrawerItems.Item.SETTINGS)
+                && org.telegram.ui.Components.OriGramDrawerLayout.panelFor(account,
+                org.telegram.ui.Components.OriGramDrawerItems.Item.SETTINGS.key) == org.telegram.ui.Components.OriGramDrawerItems.LEFT) return true;
+        return org.telegram.ui.Components.OriGramDrawerItems.edgeGesture();
+    }
+
+    static boolean needsSettingsRecovery(int account) {
+        MessagesController controller = MessagesController.getInstance(account);
+        return !org.telegram.messenger.OriGramMainTabOrder.settingsRouteVisible(controller.newsFeedAllowed(),
+                controller.callsTabShown(), oriGramTabVisibilityOverrides()) && !hasExternalSettingsRoute(account);
     }
 
     static int[] oriGramTabOrder() {
@@ -770,7 +797,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         final ItemOptions o = ItemOptions.makeOptions(this, anchor);
         for (final int id : hiddenDestinations) {
             final int title = id == INDEX_NEWS ? R.string.NewsTitle
-                    : id == INDEX_CONTACTS ? R.string.MainTabsContacts : R.string.MainTabsCalls;
+                    : id == INDEX_CONTACTS ? R.string.MainTabsContacts
+                    : id == INDEX_PROFILE ? R.string.MainTabsProfile
+                    : id == INDEX_CHATS ? R.string.MainTabsChats : R.string.MainTabsCalls;
             o.add(getString(title), () -> {
                 if (viewPager == null || viewPager.isTouch() || viewPager.isManualScrolling()
                         || !org.telegram.messenger.OriGramMainTabOrder.available(id, newsTabShown, callsTabShown)) return;
@@ -1671,6 +1700,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private void checkUi_optionalTabsVisible(boolean animated) {
         if (tabsView != null) {
+            final boolean hiddenCapsule = isOriGramCapsuleHidden();
+            if (oriGramCapsuleHidden != hiddenCapsule) {
+                oriGramCapsuleHidden = hiddenCapsule;
+                checkUi_tabsPosition();
+                checkUi_fadeView();
+                if (contentView != null) androidx.core.view.ViewCompat.requestApplyInsets(contentView);
+            }
             final int hidden = oriGramTabVisibilityOverrides();
             for (int id = 0; id < tabs.length; id++) {
                 boolean visible = org.telegram.messenger.OriGramMainTabOrder.visible(id, newsTabShown, callsTabShown, hidden);
