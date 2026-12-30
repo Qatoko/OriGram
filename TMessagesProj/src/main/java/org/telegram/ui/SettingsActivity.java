@@ -4000,6 +4000,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private static final class Glyph extends View {
             private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final Drawable artwork;
+            private final org.telegram.ui.Components.OriGramInlineLabelIcon.OpticalBounds opticalBounds;
             private final boolean isCrane;
             private final boolean isBattery;
             private int batteryLevel = -1;
@@ -4030,7 +4031,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     case 18: resource = R.drawable.msg_fave; break;
                     case 19: resource = R.drawable.msg_theme; break;
                     case 20: resource = R.drawable.msg_tone_on; break;
-                    case 21: resource = R.drawable.outline_craft; break;
+                    case 21: resource = R.drawable.ori_settings_outline_fun; break;
                     case 22: resource = R.drawable.ori_native_settings_playlist; break;
                     case 24: resource = R.drawable.msg_photos; break;
                     case 25: resource = R.drawable.outline_header_qr_24; break;
@@ -4044,8 +4045,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     case 23: resource = R.drawable.ori_settings_battery_outline; break;
                     default: resource = R.drawable.msg_settings_old; break;
                 }
-                artwork = resource == 0 ? null : context.getDrawable(
-                        org.telegram.ui.Components.OriGramInlineLabelIcon.resolveSettingsIcon(resource)).mutate();
+                int resolved = org.telegram.ui.Components.OriGramInlineLabelIcon.resolveSettingsIcon(resource);
+                Drawable source = resolved == 0 ? null : context.getDrawable(resolved);
+                artwork = source == null ? null : source.mutate();
+                opticalBounds = artwork == null || isCrane ? null :
+                        org.telegram.ui.Components.OriGramInlineLabelIcon.opticalBounds(resolved, artwork);
             }
 
             void setBatteryLevel(int level) {
@@ -4076,21 +4080,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     return;
                 }
                 if (artwork != null) {
-                    int width = artwork.getIntrinsicWidth(), height = artwork.getIntrinsicHeight();
-                    float ratio = width > 0 && height > 0 ? (float) width / height : 1f;
-                    int w = Math.round(size * Math.min(1f, ratio));
-                    int h = Math.round(size * Math.min(1f, 1f / ratio));
-                    int left = (getWidth() - w) / 2, top = (getHeight() - h) / 2;
-                    artwork.setBounds(left, top, left + w, top + h);
+                    opticalBounds.place(artwork, getWidth() / 2f, getHeight() / 2f, size);
                     artwork.draw(c);
                     if (!isBattery) return;
                 }
-                if (!isBattery || batteryLevel <= 0) return;
+                if (!isBattery || artwork == null || batteryLevel <= 0) return;
                 // The shell and terminal are the actual settings_power path;
                 // only the charge fill follows the device's current percentage.
                 c.save();
-                c.translate((getWidth() - size) / 2f, (getHeight() - size) / 2f);
-                c.scale(size / 72f, size / 72f);
+                android.graphics.Rect batteryBounds = artwork.getBounds();
+                c.translate(batteryBounds.left, batteryBounds.top);
+                c.scale(batteryBounds.width() / 72f, batteryBounds.height() / 72f);
                 p.setStyle(Paint.Style.FILL);
                 float right = 16.1f + 33.6f * Math.min(batteryLevel, 100) / 100f;
                 c.drawRoundRect(16.1f, 25.1025641f, right, 46.8974359f,

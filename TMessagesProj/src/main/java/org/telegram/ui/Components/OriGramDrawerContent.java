@@ -257,7 +257,7 @@ public final class OriGramDrawerContent {
         cell.setMinimumHeight(dp(cellHeightDp(compact)));
         cell.setBackground(cellBackground(provider));
         ImageView image = new ImageView(context);
-        image.setImageResource(OriGramInlineLabelIcon.resolveSettingsIcon(icon));
+        OriGramInlineLabelIcon.setImage(image, icon);
         image.setImageTintList(ColorStateList.valueOf(ink));
         image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);

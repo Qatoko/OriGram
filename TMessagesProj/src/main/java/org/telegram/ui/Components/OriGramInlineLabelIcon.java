@@ -1,6 +1,14 @@
 package org.telegram.ui.Components;
 
+import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.PixelFormat;
+import android.graphics.PorterDuff;
+import android.graphics.Rect;
+import android.util.LruCache;
+import android.widget.ImageView;
 import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
 import android.text.Spanned;
@@ -37,7 +45,7 @@ public final class OriGramInlineLabelIcon {
         if (resource == R.drawable.settings_stars) return R.drawable.msg_fave;
         if (resource == R.drawable.settings_ask) return R.drawable.msg2_ask_question;
         if (resource == R.drawable.menu_premium_tools) return R.drawable.msg_customize;
-        if (resource == R.drawable.ori_native_settings_fun) return R.drawable.outline_craft;
+        if (resource == R.drawable.ori_native_settings_fun) return R.drawable.ori_settings_outline_fun;
         if (resource == R.drawable.settings_privacy) return R.drawable.msg2_secret;
         if (resource == R.drawable.settings_policy) return R.drawable.msg_policy;
         if (resource == R.drawable.settings_data) return R.drawable.msg2_data;
@@ -61,7 +69,7 @@ public final class OriGramInlineLabelIcon {
         if (resource == R.drawable.ori_settings_outline_faq) return R.drawable.msg2_help;
         if (resource == R.drawable.ori_settings_outline_features) return R.drawable.menu_lightbulb;
         if (resource == R.drawable.ori_settings_outline_folders) return R.drawable.msg2_folder;
-        if (resource == R.drawable.ori_settings_outline_fun) return R.drawable.outline_craft;
+        if (resource == R.drawable.ori_settings_outline_fun) return R.drawable.ori_settings_outline_fun;
         if (resource == R.drawable.ori_settings_outline_gift) return R.drawable.menu_gift;
         if (resource == R.drawable.ori_settings_outline_help) return R.drawable.msg2_ask_question;
         if (resource == R.drawable.ori_settings_outline_language) return R.drawable.msg2_language;
@@ -90,6 +98,123 @@ public final class OriGramInlineLabelIcon {
         if (resource == R.drawable.ori_native_flame) return R.drawable.ori_settings_outline_flame;
         if (resource == R.drawable.filled_limit_boost) return R.drawable.ori_settings_outline_boost;
         return resource;
+    }
+
+
+    // All settings surfaces use the visible silhouette, not the resource's
+    // nominal canvas (native Telegram assets have different transparent margins).
+    private static final LruCache<Long, OpticalBounds> OPTICAL_CACHE = new LruCache<>(192);
+
+    public static OpticalBounds opticalBounds(int resource, Drawable drawable) {
+        final long key = ((long) resource << 32)
+                | ((long) (drawable.getIntrinsicWidth() & 0xffff) << 16)
+                | (drawable.getIntrinsicHeight() & 0xffff);
+        OpticalBounds result = OPTICAL_CACHE.get(key);
+        if (result == null) {
+            result = OpticalBounds.measure(drawable);
+            OPTICAL_CACHE.put(key, result);
+        }
+        return result;
+    }
+
+    public static void setImage(ImageView view, int resource) {
+        int resolved = resolveSettingsIcon(resource);
+        Drawable drawable = resolved == 0 ? null : view.getContext().getDrawable(resolved);
+        view.setImageDrawable(drawable == null ? null : new OpticalDrawable(
+                drawable.mutate(), resolved, AndroidUtilities.dp(24)));
+    }
+
+    public static final class OpticalBounds {
+        private final float width, height, left, top, right, bottom;
+
+        private OpticalBounds(float width, float height, float left, float top, float right, float bottom) {
+            this.width = width;
+            this.height = height;
+            this.left = left;
+            this.top = top;
+            this.right = right;
+            this.bottom = bottom;
+        }
+
+        private static OpticalBounds measure(Drawable drawable) {
+            final int sample = 96;
+            int iw = drawable.getIntrinsicWidth(), ih = drawable.getIntrinsicHeight();
+            float ratio = iw > 0 && ih > 0 ? (float) iw / ih : 1f;
+            int w = Math.max(1, Math.round(sample * Math.min(1f, ratio)));
+            int h = Math.max(1, Math.round(sample * Math.min(1f, 1f / ratio)));
+            Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Rect previous = new Rect(drawable.getBounds());
+            try {
+                drawable.setBounds(0, 0, w, h);
+                drawable.draw(new Canvas(bitmap));
+                int[] pixels = new int[w * h];
+                bitmap.getPixels(pixels, 0, w, 0, 0, w, h);
+                int l = w, t = h, r = -1, b = -1;
+                for (int y = 0; y < h; y++) {
+                    for (int x = 0; x < w; x++) {
+                        if ((pixels[y * w + x] >>> 24) < 32) continue;
+                        l = Math.min(l, x);
+                        t = Math.min(t, y);
+                        r = Math.max(r, x);
+                        b = Math.max(b, y);
+                    }
+                }
+                if (r >= l && b >= t) {
+                    return new OpticalBounds(w, h, l, t, r + 1, b + 1);
+                }
+                return new OpticalBounds(w, h, 0, 0, w, h);
+            } finally {
+                drawable.setBounds(previous);
+                bitmap.recycle();
+            }
+        }
+
+        public void place(Drawable drawable, float cx, float cy, float size) {
+            if (size <= 0) {
+                drawable.setBounds(0, 0, 0, 0);
+                return;
+            }
+            float visibleWidth = right - left, visibleHeight = bottom - top;
+            // Keep similar apparent sizes, while never stretching or forcing a
+            // horizontal symbol (e.g. battery) into a square.
+            float scale = Math.min(size * .79f / (float) Math.sqrt(visibleWidth * visibleHeight),
+                    size * .90f / Math.max(visibleWidth, visibleHeight));
+            float x = cx - (left + right) * .5f * scale;
+            float y = cy - (top + bottom) * .5f * scale;
+            drawable.setBounds(Math.round(x), Math.round(y),
+                    Math.round(x + width * scale), Math.round(y + height * scale));
+        }
+    }
+
+    private static final class OpticalDrawable extends Drawable {
+        private final Drawable artwork;
+        private final OpticalBounds geometry;
+        private final int size;
+
+        OpticalDrawable(Drawable artwork, int resource, int size) {
+            this.artwork = artwork;
+            this.size = size;
+            geometry = opticalBounds(resource, artwork);
+        }
+
+        @Override public int getIntrinsicWidth() { return size; }
+        @Override public int getIntrinsicHeight() { return size; }
+        @Override protected void onBoundsChange(Rect bounds) {
+            geometry.place(artwork, bounds.exactCenterX(), bounds.exactCenterY(),
+                    Math.min(bounds.width(), bounds.height()));
+        }
+        @Override public void draw(Canvas canvas) { artwork.draw(canvas); }
+        @Override public void setAlpha(int alpha) { artwork.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(ColorFilter filter) { artwork.setColorFilter(filter); invalidateSelf(); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        @Override public void setTintList(ColorStateList tint) { artwork.setTintList(tint); invalidateSelf(); }
+        @Override public void setTintMode(PorterDuff.Mode mode) { artwork.setTintMode(mode); invalidateSelf(); }
+        @Override public boolean isStateful() { return artwork.isStateful(); }
+        @Override protected boolean onStateChange(int[] state) {
+            boolean changed = artwork.setState(state);
+            if (changed) invalidateSelf();
+            return changed;
+        }
     }
 
     public static void apply(TextView view, int resource) {
@@ -124,11 +249,13 @@ public final class OriGramInlineLabelIcon {
     private static final class IconSpan extends ReplacementSpan {
         private final Drawable drawable;
         private final int resource;
+        private final OpticalBounds geometry;
         private final int size = AndroidUtilities.dp(OriGramSettingsCapsules.LABEL_ICON_DP);
         private final int gap = AndroidUtilities.dp(OriGramSettingsCapsules.LABEL_ICON_GAP_DP);
         IconSpan(Drawable drawable, int resource) {
             this.drawable = drawable;
             this.resource = resource;
+            geometry = opticalBounds(resource, drawable);
         }
 
         @Override public int getSize(Paint paint, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
@@ -141,7 +268,7 @@ public final class OriGramInlineLabelIcon {
             float center = y + (metrics.ascent + metrics.descent) / 2f;
             int save = canvas.save();
             canvas.translate(x, center - size / 2f);
-            drawable.setBounds(0, 0, size, size);
+            geometry.place(drawable, size / 2f, size / 2f, size);
             drawable.setTint(paint.getColor());
             drawable.setAlpha(paint.getAlpha());
             drawable.draw(canvas);

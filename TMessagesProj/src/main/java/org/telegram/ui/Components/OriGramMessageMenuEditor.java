@@ -1643,7 +1643,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         for (int i = 0; i < tabs.length; i++) {
             final int target = i;
             ImageView tab = new ImageView(context);
-            tab.setImageResource(OriGramInlineLabelIcon.resolveSettingsIcon(tabIcons[i]));
+            OriGramInlineLabelIcon.setImage(tab, tabIcons[i]);
             tab.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             tab.setContentDescription(sectionTitle(i));
             tab.setFocusable(true);
@@ -3482,7 +3482,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
         void setTextAndIcon(CharSequence title, int icon) {
             labelView.setText(title);
-            iconView.setImageResource(OriGramInlineLabelIcon.resolveSettingsIcon(icon));
+            OriGramInlineLabelIcon.setImage(iconView, icon);
             iconView.setVisibility(icon == 0 ? GONE : VISIBLE);
             setContentDescription(title);
         }
