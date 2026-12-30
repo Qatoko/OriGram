@@ -5744,6 +5744,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 openSimplePreviewEditor(2);
             } else if (position == cameraEditorRow && currentType == THEME_TYPE_BASIC) {
                 openSimplePreviewEditor(3);
+            } else if (position == mediaPickerEditorRow && currentType == THEME_TYPE_BASIC) {
+                openSimplePreviewEditor(4);
             } else if (position == chatListRow && currentType == THEME_TYPE_BASIC) {
                 openChatListEditor();
             } else if (position == appIconSystemRow) {

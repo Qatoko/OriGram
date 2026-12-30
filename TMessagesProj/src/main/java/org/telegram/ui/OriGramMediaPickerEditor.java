@@ -2,19 +2,26 @@ package org.telegram.ui;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.Path;
-import android.view.Gravity;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.GalleryPhotoPool;
+import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.ui.Cells.PhotoAttachPhotoCell;
+import org.telegram.ui.Components.EmptyTextProgressView;
+import org.telegram.utils.gallery.GalleryItem;
+import org.telegram.utils.gallery.GallerySnapshot;
+import org.telegram.utils.gallery.GalleryStore;
 import org.telegram.messenger.OriGramMediaPickerSettings;
 import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.R;
@@ -114,48 +121,30 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
     }
 
     private static View createPanel(Context context, Theme.ResourcesProvider provider, SampleGrid grid, boolean expanded) {
-        LinearLayout panel = new LinearLayout(context);
-        panel.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout panel = new FrameLayout(context);
         panel.setBackground(Theme.createRoundRectDrawable(dp(16), Theme.getColor(Theme.key_windowBackgroundWhite, provider)));
         panel.setClipToOutline(true);
-        FrameLayout handle = new FrameLayout(context);
-        View grip = new View(context);
-        grip.setBackground(Theme.createRoundRectDrawable(dp(2), Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, provider)));
-        handle.addView(grip, new FrameLayout.LayoutParams(dp(32), dp(4), Gravity.CENTER));
-        panel.addView(handle, new LinearLayout.LayoutParams(-1, dp(12)));
-        TextView header = new TextView(context);
-        header.setText(LocaleController.getString(R.string.ChatGallery) + "  ▾");
-        header.setTextSize(15);
-        header.setTypeface(AndroidUtilities.bold());
-        header.setGravity(Gravity.CENTER);
-        header.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider));
-        panel.addView(header, new LinearLayout.LayoutParams(-1, dp(36)));
-        panel.addView(grid, expanded ? new LinearLayout.LayoutParams(-1, 0, 1f) : new LinearLayout.LayoutParams(-1, dp(142)));
-        MainTabsLayout footer = new MainTabsLayout(context, provider);
-        footer.setPadding(dp(4), dp(3), dp(4), dp(3));
-        org.telegram.ui.Components.glass.GlassTabView gallery = org.telegram.ui.Components.glass.GlassTabView.createMainTab(
-                context, provider, org.telegram.ui.Components.glass.GlassTabView.TabAnimation.GALLERY, R.string.ChatGallery);
-        org.telegram.ui.Components.glass.GlassTabView files = org.telegram.ui.Components.glass.GlassTabView.createMainTab(
-                context, provider, org.telegram.ui.Components.glass.GlassTabView.TabAnimation.FILES, R.string.ChatDocument);
-        org.telegram.ui.Components.glass.GlassTabView music = org.telegram.ui.Components.glass.GlassTabView.createMainTab(
-                context, provider, org.telegram.ui.Components.glass.GlassTabView.TabAnimation.MUSIC, R.string.AttachMusic);
-        org.telegram.ui.Components.glass.GlassTabView contacts = org.telegram.ui.Components.glass.GlassTabView.createMainTab(
-                context, provider, org.telegram.ui.Components.glass.GlassTabView.TabAnimation.CONTACTS, R.string.AttachContact);
-        for (View tab : new View[]{gallery, files, music, contacts}) {
-            footer.addView(tab);
-            footer.addTabToIgnoreClick(tab);
-            footer.setViewVisible(tab, true, false);
-        }
-        footer.setTabSelected(gallery, false);
-        panel.addView(footer, new LinearLayout.LayoutParams(-1, dp(52)));
+        EmptyTextProgressView empty = new EmptyTextProgressView(context, null, provider);
+        empty.setText(LocaleController.getString(R.string.NoPhotos));
+        empty.setTextSize(16);
+        empty.setOnTouchListener(null);
+        panel.addView(grid, new FrameLayout.LayoutParams(-1, expanded ? -1 : dp(142)));
+        panel.addView(empty, new FrameLayout.LayoutParams(-1, -1));
+        grid.emptyView = empty;
+        grid.updateEmpty(false);
         return panel;
     }
 
-
-    /** The same native spacing, model, gesture and renderer as the actual gallery.
-     * Only the adapter is synthetic; it neither scans the device nor sends attachments. */
+    /** Reuses the real gallery store, native thumbnail cells and zoom machinery.
+     * The preview never opens or selects an attachment and has no permission prompt. */
     private static final class SampleGrid extends RecyclerView implements GridZoomController.Host {
-        private static final int ITEMS = 72;
+        private static final int MAX_OVERVIEW_ITEMS = 72;
+        private GalleryItem[] items = new GalleryItem[0];
+        private final GalleryPhotoPool pool = new GalleryPhotoPool();
+        private final GalleryStore.Listener galleryListener = GalleryStore.weakListener(this, SampleGrid::onGalleryUpdate);
+        private EmptyTextProgressView emptyView;
+        private int pendingGuid;
+        private boolean observing;
         private final GridLayoutManager manager;
         private final GridSpacing spacing = new GridSpacing(), modelSpacing = new GridSpacing();
         private final GridZoomController zoom;
@@ -178,14 +167,21 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
             addItemDecoration(new GridSpacingDecoration(spacing));
             setAdapter(new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 @NonNull @Override public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
-                    Tile tile = new Tile(parent.getContext());
+                    PhotoAttachPhotoCell tile = new PhotoAttachPhotoCell(parent.getContext(), provider) {
+                        @Override public boolean dispatchTouchEvent(MotionEvent event) { return false; }
+                    };
+                    tile.setGridSized();
+                    tile.setUnderColor(Theme.getColor(Theme.key_windowBackgroundWhite, provider));
+                    tile.setDelegate(cell -> {});
                     tile.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
                     return new RecyclerView.ViewHolder(tile) {};
                 }
                 @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-                    ((Tile) holder.itemView).bind(position);
+                    PhotoAttachPhotoCell tile = (PhotoAttachPhotoCell) holder.itemView;
+                    tile.setPhotoEntry(pool.get(items[position]), false, false, position == items.length - 1, false);
+                    tile.setChecked(-1, false, false);
                 }
-                @Override public int getItemCount() { return ITEMS; }
+                @Override public int getItemCount() { return items.length; }
             });
             zoom = new GridZoomController(this, this, OriGramMediaPickerSettings.MIN_COLUMNS, OriGramMediaPickerSettings.MAX_COLUMNS);
             renderer = new GridZoomRenderer(this, zoom, new GridZoomRenderer.Host() {
@@ -234,7 +230,7 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
         @Override public boolean useSoftPinchTransition() { return OriGramMediaPickerSettings.softTransition(); }
         @Override public void onPinchColumnChanged(int count) { OriGramMediaPickerSettings.tick(this); }
         @Override public void fillModel(@NonNull GridZoomModel model) {
-            model.setContent(false, 0, ITEMS, 0, 0);
+            model.setContent(false, 0, items.length, 0, 0);
             for (int n : model.getCounts()) {
                 modelSpacing.update(width, dp(ChatAttachAlertPhotoLayout.PADDING), n, gap(n));
                 model.setColumnState(n, modelSpacing.getCellSize(), modelSpacing.getGap(), modelSpacing.getPaddingLeft(), modelSpacing.getContentWidth(), 0);
@@ -245,8 +241,15 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
             int position = getChildAdapterPosition(child);
             return position == NO_POSITION ? GridZoomModel.KEY_NONE : position;
         }
-        @Override public Object identityOf(int key) { return key >= 0 ? Integer.valueOf(key) : null; }
-        @Override public int findKey(@NonNull Object identity) { return identity instanceof Integer ? (Integer) identity : GridZoomModel.KEY_NONE; }
+        @Override public Object identityOf(int key) {
+            return key >= 0 && key < items.length ? Long.valueOf(items[key].key()) : null;
+        }
+        @Override public int findKey(@NonNull Object identity) {
+            if (identity instanceof Long) {
+                for (int i = 0; i < items.length; i++) if (items[i].key() == (Long) identity) return i;
+            }
+            return GridZoomModel.KEY_NONE;
+        }
         @Override public boolean isCellsTopFixed() { return false; }
         @Override public float getMaxCellsTop() { return 0; }
         @Override public void applyColumns(int count, float cellsTop, int key, float keyTop) {
@@ -262,51 +265,88 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
         @Override public void onZoomEnd(int columns, boolean changed) { invalidate(); }
         @Override public void onListReleased() {}
         void cancelZoom() { if (zoom != null) zoom.cancel(); }
+        private boolean granted(String permission) {
+            return Build.VERSION.SDK_INT < 23 || getContext().checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+        }
+
+        private boolean fullPhotos() {
+            return granted(Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE);
+        }
+
+        private boolean fullVideos() {
+            return granted(Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO : Manifest.permission.READ_EXTERNAL_STORAGE);
+        }
+
+        private boolean partial() {
+            return Build.VERSION.SDK_INT >= 34 && granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED);
+        }
+
+        private boolean hasAccess() { return fullPhotos() || fullVideos() || partial(); }
+
+        private void updateEmpty(boolean loading) {
+            if (emptyView == null) return;
+            emptyView.setVisibility(items.length == 0 ? VISIBLE : GONE);
+            if (items.length == 0) {
+                if (loading) emptyView.showProgress(false);
+                else emptyView.showTextView();
+            }
+        }
+
+        private void onGalleryUpdate(GallerySnapshot snapshot, int[] guids) {
+            if (!observing) return;
+            if (pendingGuid != 0) {
+                boolean answered = false;
+                for (int guid : guids) if (guid == pendingGuid) answered = true;
+                if (!answered) return;
+                pendingGuid = 0;
+            }
+            applyGallery(snapshot);
+        }
+
+        private void applyGallery(GallerySnapshot snapshot) {
+            cancelZoom();
+            boolean photos = fullPhotos(), videos = fullVideos(), selected = partial();
+            java.util.ArrayList<GalleryItem> rows = new java.util.ArrayList<>();
+            if (snapshot != null && snapshot.allMedia != null && (photos || videos || selected)) {
+                for (GalleryItem item : snapshot.allMedia.items) {
+                    if (item.video ? videos || selected : photos || selected) rows.add(item);
+                    if (!interactive && rows.size() >= MAX_OVERVIEW_ITEMS) break;
+                }
+            }
+            if (snapshot != null && hasAccess()) pool.sync(snapshot, entry -> false);
+            else pool.clear();
+            items = rows.toArray(new GalleryItem[0]);
+            getAdapter().notifyDataSetChanged();
+            updateEmpty(snapshot == null && hasAccess());
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (!hasAccess()) {
+                applyGallery(GallerySnapshot.EMPTY);
+                return;
+            }
+            GalleryStore store = GalleryStore.getInstance();
+            observing = true;
+            store.addListener(galleryListener);
+            if (partial() && !(fullPhotos() && fullVideos())) {
+                // A cached full-access snapshot must not be used under selected-photo access.
+                pendingGuid = ConnectionsManager.generateClassGuid();
+                applyGallery(null);
+                store.reload(pendingGuid);
+            } else {
+                applyGallery(store.snapshot());
+                if (store.snapshot() == null) store.load(0);
+            }
+        }
+
         @Override protected void onDetachedFromWindow() {
             cancelZoom();
+            if (observing) GalleryStore.getInstance().removeListener(galleryListener);
+            observing = false;
+            pendingGuid = 0;
+            pool.clear();
             super.onDetachedFromWindow();
-        }
-    }
-
-    /** Stable, permission-free sample thumbnails; no per-frame bitmap allocation. */
-    private static final class Tile extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path hills = new Path();
-        private static final int[] SKY = {0xff94b5bb,0xffaeb2cb,0xffd0b38b,0xff879f9b,0xff8e93b4,0xffc7b1a4};
-        private static final int[] LAND = {0xff496a58,0xff5d687e,0xff896b4c,0xff41665e,0xff5b5776,0xff80605c};
-        private int index;
-        Tile(Context context) { super(context); }
-        void bind(int index) { this.index = index; invalidate(); }
-        @Override protected void onMeasure(int w, int h) {
-            int size = MeasureSpec.getSize(w);
-            setMeasuredDimension(size, size);
-        }
-        @Override protected void onDraw(Canvas c) {
-            float w = getWidth(), h = getHeight();
-            int i = index % SKY.length;
-            c.drawColor(SKY[i]);
-            paint.setColor(0xffe6d9ac);
-            c.drawCircle(w * (.25f + (index % 5) * .12f), h * .24f, w * .1f, paint);
-            hills.reset();
-            hills.moveTo(0, h);
-            hills.lineTo(0, h * .72f);
-            hills.lineTo(w * .3f, h * (.34f + (index % 4) * .07f));
-            hills.lineTo(w * .67f, h * .68f);
-            hills.lineTo(w, h * .38f);
-            hills.lineTo(w, h);
-            hills.close();
-            paint.setColor(LAND[i]);
-            c.drawPath(hills, paint);
-            float radius = Math.min(dp(9), w * .13f);
-            if (radius > 2) {
-                paint.setColor(0x55000000);
-                c.drawCircle(w - radius - dp(3), radius + dp(3), radius, paint);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(dp(1.3f));
-                paint.setColor(0xffeeeeee);
-                c.drawCircle(w - radius - dp(3), radius + dp(3), radius - dp(1), paint);
-                paint.setStyle(Paint.Style.FILL);
-            }
         }
     }
 }
