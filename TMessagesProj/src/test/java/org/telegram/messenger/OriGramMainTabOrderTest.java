@@ -52,21 +52,37 @@ public class OriGramMainTabOrderTest {
         assertEquals(1 << SAVED, setVisible((1 << SAVED) | (1 << DRAFTS), DRAFTS, false));
     }
 
-    @Test public void hiddenButtonsRemainRestorableAndAnchorsStayVisible() {
-        int hidden = setVisible(0, CONTACTS, false);
-        hidden = setVisible(hidden, CHATS, false);
-        hidden = setVisible(hidden, PROFILE, false);
-        assertTrue(visible(CHATS, false, true, hidden));
-        assertTrue(visible(PROFILE, false, true, hidden));
-        assertFalse(visible(CONTACTS, false, true, hidden));
-        assertTrue(available(CONTACTS, false, true));
-        assertEquals(hidden, normalizeHidden(hidden | (1 << PROFILE) | (1 << SETTINGS)));
-        int[] order = parse("");
-        assertTrue(move(order, CHATS, 1, false, true, hidden));
-        assertArrayEquals(new int[]{NEWS, CALLS, CONTACTS, SETTINGS, CHATS, PROFILE, SAVED, DRAFTS}, order);
-        assertFalse(moveTo(order, PROFILE, CONTACTS, false, true, hidden));
-        assertTrue(visible(CONTACTS, false, true, setVisible(hidden, CONTACTS, true)));
-        assertFalse(visible(NEWS, false, true, 0));
+    @Test public void everyBottomItemCanBeHiddenAndRestored() {
+        for (boolean news : new boolean[]{false, true}) {
+            for (boolean calls : new boolean[]{false, true}) {
+                int hidden = allHidden();
+                assertFalse(anyVisible(news, calls, hidden));
+                assertFalse(settingsRouteVisible(news, calls, hidden));
+                for (int id = 0; id < COUNT; id++) {
+                    if (!available(id, news, calls)) continue;
+                    int one = setVisible(hidden, id, true);
+                    assertTrue(visible(id, news, calls, one));
+                    assertTrue(anyVisible(news, calls, one));
+                    assertEquals(hidden, setVisible(one, id, false));
+                }
+            }
+        }
+        assertFalse(visible(CHATS, false, false, setVisible(0, CHATS, false)));
+        assertFalse(visible(PROFILE, false, false, setVisible(0, PROFILE, false)));
+        assertEquals(allHidden(), normalizeHidden(-1));
+    }
+
+    @Test public void lastSettingsRouteIsProtectedOnlyWhenNecessary() {
+        int profileAndChats = setVisible(setVisible(allHidden(), PROFILE, true), CHATS, true);
+        int chatsOnly = setVisible(profileAndChats, PROFILE, false);
+        assertFalse(canChangeVisibility(false, false, profileAndChats, chatsOnly, false));
+        assertTrue(canChangeVisibility(false, false, profileAndChats, chatsOnly, true));
+        int bothRoutes = setVisible(profileAndChats, SETTINGS, true);
+        assertTrue(canChangeVisibility(false, false, bothRoutes, setVisible(bothRoutes, PROFILE, false), false));
+        assertTrue(canChangeVisibility(false, false, bothRoutes, setVisible(bothRoutes, SETTINGS, false), false));
+        int settingsOnly = setVisible(allHidden(), SETTINGS, true);
+        assertTrue(canChangeVisibility(false, false, settingsOnly, allHidden(), false));
+        assertTrue(canChangeVisibility(false, false, chatsOnly, allHidden(), false));
     }
 
     @Test public void dragInsertsAcrossVisibleSlotsAndPreservesHiddenSlots() {

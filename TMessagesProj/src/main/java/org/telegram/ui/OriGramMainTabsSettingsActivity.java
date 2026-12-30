@@ -285,10 +285,8 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             int id = optionalIds[i];
             cancelPreviewDrag();
             int next = OriGramMainTabOrder.setVisible(overrides, id, !isTabShown(id));
-            if (OriGramMainTabOrder.anyVisible(news, calls, next)
-                    && !OriGramMainTabOrder.settingsRouteVisible(news, calls, next)
-                    && OriGramMainTabOrder.settingsRouteVisible(news, calls, overrides)
-                    && !MainTabsActivity.hasExternalSettingsRoute(currentAccount)) {
+            if (!OriGramMainTabOrder.canChangeVisibility(news, calls, overrides, next,
+                    MainTabsActivity.hasExternalSettingsRoute(currentAccount))) {
                 android.widget.Toast.makeText(context, ogText("main_tabs_last_settings_route"), android.widget.Toast.LENGTH_LONG).show();
                 return;
             }
@@ -314,7 +312,8 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, buttonsDropdown, selectorDropdown);
 
         floatingButtonsDropdown = new OriGramDropdown(context, getResourceProvider(), ogText("main_tabs_floating_visible"),
-                new String[]{getString(R.string.NewMessageTitle), getString(R.string.AddStory)},
+                new String[]{org.telegram.messenger.LocaleController.getString(R.string.NewMessageTitle),
+                        org.telegram.messenger.LocaleController.getString(R.string.AddStory)},
                 i -> OriGramFloatingButtons.visible(i), i -> {
             cancelPreviewDrag();
             OriGramFloatingButtons.setVisible(i, !OriGramFloatingButtons.visible(i));

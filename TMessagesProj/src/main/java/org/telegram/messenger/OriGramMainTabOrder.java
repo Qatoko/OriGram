@@ -62,6 +62,14 @@ public final class OriGramMainTabOrder {
         return visible(SETTINGS, news, calls, overrides) || visible(PROFILE, news, calls, overrides);
     }
 
+    /** Empty capsule has its own guaranteed header navigation. For a partially
+     * visible capsule, never remove the last existing settings route. */
+    public static boolean canChangeVisibility(boolean news, boolean calls, int before, int after,
+                                              boolean externalSettingsRoute) {
+        return !anyVisible(news, calls, after) || settingsRouteVisible(news, calls, after)
+                || externalSettingsRoute || !settingsRouteVisible(news, calls, before);
+    }
+
     public static int normalizeActions(int mask) {
         return mask & ((1 << SETTINGS) | (1 << SAVED));
     }
