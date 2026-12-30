@@ -64,14 +64,12 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     private OriGramToggleButton center, folder, downloads, storyCount, storiesRight;
     private OriGramDropdown additionalMenu;
     private StoryHeaderSample storyHeaderSample;
-    private OriGramActionButton reset, left, right;
+    private OriGramActionButton reset;
     private final ActionBarMenuItem[] sampleButtons = new ActionBarMenuItem[3];
-    private int selected = OriGramListHeaderOrder.LOCK;
-    private TextView allSample, personalSample, orderHeading;
     private TextView buttonsMode, storiesMode;
     private OriGramPreviewEditor.TabStrip modeTabs;
     private OriGramSettingsCapsules.Group buttonGroup, storyGroup;
-    private boolean personalSelected = true, previewStories;
+    private boolean previewStories;
     private int headerMotionGeneration;
     private androidx.core.view.OneShotPreDrawListener headerPreDraw;
     private HeaderReorderTouch activeHeaderTouch;
@@ -160,35 +158,19 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         }
     }
 
-    /** Hidden downloads retain their stored slot but cannot participate in preview dragging. */
-    private static int[] visibleButtonOrder() {
-        int[] full = order();
-        if (alwaysShowDownloads()) return full;
-        int[] visible = new int[2];
-        int i = 0;
-        for (int id : full) if (id != OriGramListHeaderOrder.DOWNLOADS) visible[i++] = id;
-        return visible;
+    private static void saveButtonOrder(int[] buttons) {
+        prefs().edit().putString(ORDER, OriGramListHeaderOrder.encode(buttons)).apply();
     }
 
-    private static void saveVisibleButtonOrder(int[] visible) {
-        int[] full = order();
-        if (visible.length == full.length) {
-            full = visible;
-        } else {
-            int i = 0;
-            for (int j = 0; j < full.length; j++)
-                if (full[j] != OriGramListHeaderOrder.DOWNLOADS) full[j] = visible[i++];
-        }
-        prefs().edit().putString(ORDER, OriGramListHeaderOrder.encode(full)).apply();
-    }
-
-    private void move(int direction) {
+    /** Keep reordering available to accessibility services without separate visible controls. */
+    private boolean moveButton(int id, int direction) {
+        if (previewStories) return false;
         cancelHeaderInteraction();
-        int[] order = visibleButtonOrder();
-        if (OriGramListHeaderOrder.move(order, selected, direction)) {
-            saveVisibleButtonOrder(order);
-            refresh();
-        }
+        int[] buttons = order();
+        if (!OriGramListHeaderOrder.move(buttons, id, direction)) return false;
+        saveButtonOrder(buttons);
+        refresh();
+        return true;
     }
 
     private boolean headerAnimationsEnabled() {
@@ -311,7 +293,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
                 if (!tracking) return false;
                 activeHeaderTouch = this;
                 trackedView = view;
-                initialOrder = visibleButtonOrder();
+                initialOrder = order();
                 from = 0;
                 for (int i = 0; i < initialOrder.length; i++) {
                     if (initialOrder[i] == id) from = i;
@@ -373,14 +355,13 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
 
     private void finishHeaderDrag(int id, int[] initialOrder, int from, int to) {
         final ActionBarMenu menu = preview.menu;
-        selected = id;
-        if (from != to && java.util.Arrays.equals(initialOrder, visibleButtonOrder())) {
+        if (from != to && java.util.Arrays.equals(initialOrder, order())) {
             int[] next = initialOrder.clone();
             float[] oldX = new float[sampleButtons.length];
             for (int i = 0; i < sampleButtons.length; i++) oldX[i] = sampleButtons[i].getX();
             int direction = to > from ? 1 : -1;
             for (int i = from; i != to; i += direction) OriGramListHeaderOrder.move(next, id, direction);
-            saveVisibleButtonOrder(next);
+            saveButtonOrder(next);
             settleHeaderButtons();
             refresh();
             if (headerAnimationsEnabled()) {
@@ -473,8 +454,6 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         register.accept(downloads, () -> resetKeys(DOWNLOADS));
         register.accept(storyCount, () -> resetKeys(STORY_COUNT));
         register.accept(storiesRight, () -> resetKeys(STORIES_RIGHT));
-        register.accept(left, () -> resetKeys(ORDER));
-        register.accept(right, () -> resetKeys(ORDER));
         register.accept(additionalMenu, () -> resetKeys(ADDITIONAL_MENU_KEYS));
     }
 
@@ -506,9 +485,11 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
             final int id = i;
             sampleButtons[i].setContentDescription(descriptions[i]);
             sampleButtons[i].setOnTouchListener(new HeaderReorderTouch(id));
+            androidx.core.view.ViewCompat.addAccessibilityAction(sampleButtons[i], ogText("main_tabs_move_left"),
+                    (view, arguments) -> moveButton(id, -1));
+            androidx.core.view.ViewCompat.addAccessibilityAction(sampleButtons[i], ogText("main_tabs_move_right"),
+                    (view, arguments) -> moveButton(id, 1));
             sampleButtons[i].setOnClickListener(v -> {
-                selected = id;
-                refresh();
                 if (id == OriGramListHeaderOrder.OPTIONS) showMenuSample();
             });
         }
@@ -544,15 +525,6 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
                 cancelHeaderInteraction();
             }
         });
-
-        LinearLayout tabs = new LinearLayout(context);
-        tabs.setOrientation(LinearLayout.HORIZONTAL);
-        tabs.setPadding(dp(8), 0, dp(8), dp(4));
-        allSample = sampleFolder(context, getString(R.string.FilterAllChats), false);
-        personalSample = sampleFolder(context, ogText("list_header_sample_folder"), true);
-        tabs.addView(allSample, new LinearLayout.LayoutParams(0, dp(36), 1f));
-        tabs.addView(personalSample, new LinearLayout.LayoutParams(0, dp(36), 1f));
-        sample.addView(tabs, new LinearLayout.LayoutParams(-1, -2));
 
         center = new OriGramToggleButton(context, getResourceProvider(), ogText("list_header_center"));
         center.setOnClickListener(v -> {
@@ -603,16 +575,6 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         storyCount.setLabelIcon(R.drawable.msg_stories_timer);
         storiesRight.setLabelIcon(R.drawable.origram_control_swipe_right);
         if (inline) additionalMenu.setStandaloneOverlay(overlay);
-        left = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("main_tabs_move_left"));
-        right = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("main_tabs_move_right"));
-        OriGramInlineLabelIcon.apply(left, R.drawable.origram_control_swipe_left);
-        OriGramInlineLabelIcon.apply(right, R.drawable.origram_control_swipe_right);
-        left.setOnClickListener(v -> move(-1));
-        right.setOnClickListener(v -> move(1));
-        left.setMaxLines(2);
-        right.setMaxLines(2);
-        left.setTextSize(OriGramSettingsCapsules.CONTROL_VALUE_SP);
-        right.setTextSize(OriGramSettingsCapsules.CONTROL_VALUE_SP);
         reset = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("list_header_reset"));
         reset.setOnClickListener(v -> {
             cancelHeaderInteraction();
@@ -636,20 +598,15 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         LinearLayout.LayoutParams modeParams = new LinearLayout.LayoutParams(-1, dp(OriGramPreviewEditor.TAB_HEIGHT));
         modeParams.bottomMargin = dp(OriGramSettingsCapsules.SECTION_GAP_DP);
         content.addView(modeTabs, modeParams);
-        LinearLayout movement = pairedControls(context, left, right);
-        for (View control : new View[]{center, folder, movement, downloads,
+        for (View control : new View[]{center, folder, downloads,
                 storyCount, storiesRight, additionalMenu}) {
             content.addView(control, new LinearLayout.LayoutParams(-1, -2));
         }
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, center, folder);
-        orderHeading = OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("list_header_buttons"));
-        buttonGroup = OriGramSettingsCapsules.wrap(content, getResourceProvider(), orderHeading, movement, downloads);
+        buttonGroup = OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, downloads);
         storyGroup = OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, storyCount, storiesRight);
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, additionalMenu);
 
-        // Keep the full explanation available to accessibility services without
-        // filling the settings panel with a paragraph of demonstration instructions.
-        movement.setContentDescription(ogText("list_header_info"));
         refresh();
         return sample;
     }
@@ -675,17 +632,6 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         refresh();
     }
 
-    private static LinearLayout pairedControls(Context context, View first, View second) {
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setBaselineAligned(false);
-        row.addView(first, new LinearLayout.LayoutParams(0, -2, 1f));
-        LinearLayout.LayoutParams trailing = new LinearLayout.LayoutParams(0, -2, 1f);
-        trailing.setMarginStart(dp(6));
-        row.addView(second, trailing);
-        return row;
-    }
-
     private static ActionBar createSampleBar(Context context, Theme.ResourcesProvider provider) {
         ActionBar bar = new ActionBar(context, provider);
         bar.setOccupyStatusBar(false);
@@ -700,7 +646,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setBackground(Theme.createRoundRectDrawable(dp(16), Theme.getColor(Theme.key_windowBackgroundWhite, provider)));
         content.setClipToOutline(true);
-        String title = usesFolderTitle() ? getString(R.string.FilterAllChats) : "OriGram";
+        String title = usesFolderTitle() ? ogText("list_header_sample_folder") : "OriGram";
         for (boolean stories : new boolean[]{false, true}) {
             // Same ActionBar, order and story renderer as the full editor.
             OriGramChatListHeaderSettingsActivity sample = new OriGramChatListHeaderSettingsActivity();
@@ -732,28 +678,13 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         return content;
     }
 
-    private TextView sampleFolder(Context context, String title, boolean personal) {
-        TextView view = new TextView(context);
-        view.setText(title);
-        view.setGravity(Gravity.CENTER);
-        view.setSingleLine(true);
-        view.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        view.setTextSize(14);
-        view.setFocusable(true);
-        view.setOnClickListener(v -> {
-            personalSelected = personal;
-            refresh();
-        });
-        return view;
-    }
-
     private void refresh() {
         if (activeHeaderTouch != null) cancelHeaderInteraction();
         else if (previewStories) settleHeaderButtons();
         boolean centered = isCentered(), folderTitle = usesFolderTitle();
         preview.setCenterTitleAndGlass(centered);
         preview.setOriGramRegularTitle(regularTitle());
-        String sampleTitle = folderTitle ? (personalSelected ? ogText("list_header_sample_folder") : getString(R.string.FilterAllChats)) : "OriGram";
+        String sampleTitle = folderTitle ? ogText("list_header_sample_folder") : "OriGram";
         preview.setTitle(previewStories ? null : sampleTitle);
         storyHeaderSample.title = showStoryCount() ? org.telegram.messenger.LocaleController.formatPluralString("Stories", 3) : sampleTitle;
         storyHeaderSample.count = compactStories() ? 1 : 3;
@@ -764,9 +695,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         storyHeaderSample.invalidate();
         // In the story sample, simulate idle buttons; switch back to edit all three.
         sampleButtons[OriGramListHeaderOrder.LOCK].setVisibility(previewStories ? View.GONE : View.VISIBLE);
-        sampleButtons[OriGramListHeaderOrder.DOWNLOADS].setVisibility(alwaysShowDownloads() ? View.VISIBLE : View.GONE);
-        if (!alwaysShowDownloads() && selected == OriGramListHeaderOrder.DOWNLOADS)
-            selected = OriGramListHeaderOrder.LOCK;
+        sampleButtons[OriGramListHeaderOrder.DOWNLOADS].setVisibility(!previewStories || alwaysShowDownloads() ? View.VISIBLE : View.GONE);
         modeTabs.select(previewStories ? 1 : 0, modeTabs.isLaidOut());
         buttonsMode.setSelected(!previewStories);
         storiesMode.setSelected(previewStories);
@@ -774,27 +703,13 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         storiesMode.setTextColor(OriGramSettingsCapsules.selectionLabelColor(getResourceProvider(), previewStories));
         buttonGroup.setVisibility(previewStories ? View.GONE : View.VISIBLE);
         storyGroup.setVisibility(previewStories ? View.VISIBLE : View.GONE);
-        allSample.setSelected(!personalSelected);
-        personalSample.setSelected(personalSelected);
-        int accent = getThemedColor(Theme.key_featuredStickers_addButton);
-        int activeFolder = getThemedColor(Theme.key_actionBarTabActiveText);
-        int inactiveFolder = getThemedColor(Theme.key_actionBarTabUnactiveText);
-        allSample.setTextColor(personalSelected ? inactiveFolder : activeFolder);
-        personalSample.setTextColor(personalSelected ? activeFolder : inactiveFolder);
-        orderHeading.setText(sampleButtons[selected].getContentDescription());
         center.setChecked(centered);
         folder.setChecked(folderTitle);
         applyButtonOrder(preview.menu, sampleButtons[0], sampleButtons[1], sampleButtons[2]);
-        for (int i = 0; i < sampleButtons.length; i++) {
-            boolean highlighted = !previewStories && i == selected;
-            sampleButtons[i].setSelected(highlighted);
-            sampleButtons[i].setIconColor(highlighted ? accent : getThemedColor(Theme.key_actionBarDefaultIcon));
+        for (ActionBarMenuItem button : sampleButtons) {
+            button.setIconColor(getThemedColor(Theme.key_actionBarDefaultIcon));
         }
         int[] order = order();
-        left.setEnabled(OriGramListHeaderOrder.move(visibleButtonOrder(), selected, -1));
-        right.setEnabled(OriGramListHeaderOrder.move(visibleButtonOrder(), selected, 1));
-        left.setAlpha(left.isEnabled() ? 1f : .45f);
-        right.setAlpha(right.isEnabled() ? 1f : .45f);
         downloads.setChecked(alwaysShowDownloads());
         storyCount.setChecked(showStoryCount());
         storiesRight.setChecked(storiesOnRight());
