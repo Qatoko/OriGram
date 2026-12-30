@@ -642,7 +642,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int nextMediaTapRow, videoSeekIntervalRow;
     private final android.util.SparseArray<MessageOption> messageOptions = new android.util.SparseArray<>();
     private int textToolsHeaderRow, textToolsSectionRow;
-    private int hidingRow, hidingSectionRow;
+    private int hidingHeaderRow, hidingSectionRow;
 
     private int displayHeaderRow, displaySectionRow, pollsHeaderRow, pollsSectionRow;
     private int messagesHeaderRow, messagesSectionRow, commentAfterForwardRow;
@@ -4959,58 +4959,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
-    /** Centered hiding category with independent, persistent switches. */
-    private final class HidingSettingsCell extends LinearLayout {
-        final org.telegram.ui.Components.OriGramToggleButton trending, greeting, aiEditor, messageSummary, ivSummary;
-
-        HidingSettingsCell(Context context) {
-            super(context);
-            setOrientation(VERTICAL);
-            setTag(RecyclerListView.TAG_NOT_SECTION);
-            trending = addHidingToggle(context, MessageOption.HIDE_TRENDING);
-            greeting = addHidingToggle(context, MessageOption.HIDE_GREETING_STICKER);
-            aiEditor = addHidingToggle(context, MessageOption.HIDE_AI_EDITOR);
-            messageSummary = addHidingToggle(context, MessageOption.HIDE_MESSAGE_SUMMARY);
-            ivSummary = addHidingToggle(context, MessageOption.HIDE_IV_SUMMARY);
-            OriGramSettingsCapsules.wrap(this, getResourceProvider(),
-                    OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("hiding_category")), trending, greeting, aiEditor, messageSummary, ivSummary);
-            refresh();
-        }
-
-        private org.telegram.ui.Components.OriGramToggleButton addHidingToggle(Context context, MessageOption option) {
-            org.telegram.ui.Components.OriGramToggleButton button = new org.telegram.ui.Components.OriGramToggleButton(context, getResourceProvider(), ogText(option.key));
-            button.setMaxLines(5);
-            addView(button, new LinearLayout.LayoutParams(-1, -2));
-            button.setOnClickListener(v -> {
-                option.set(!option.enabled());
-                button.setChecked(option.enabled());
-            });
-            return button;
-        }
-
-        private void refreshToggle(org.telegram.ui.Components.OriGramToggleButton button, MessageOption option) {
-            String title = ogText(option.key);
-            String info = ogText(option.key + "_info");
-            android.text.SpannableString label = new android.text.SpannableString(title + "\n" + info);
-            int start = title.length() + 1;
-            label.setSpan(new android.text.style.RelativeSizeSpan(.80f), start, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            label.setSpan(new android.text.style.TypefaceSpan("sans-serif"), start, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            label.setSpan(new android.text.style.ForegroundColorSpan(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, getResourceProvider())), start, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            button.setText(label);
-            button.setChecked(option.enabled());
-            button.updateColors();
-        }
-
-        void refresh() {
-            refreshToggle(trending, MessageOption.HIDE_TRENDING);
-            refreshToggle(greeting, MessageOption.HIDE_GREETING_STICKER);
-            refreshToggle(aiEditor, MessageOption.HIDE_AI_EDITOR);
-            refreshToggle(messageSummary, MessageOption.HIDE_MESSAGE_SUMMARY);
-            refreshToggle(ivSummary, MessageOption.HIDE_IV_SUMMARY);
-            OriGramSettingsCapsules.refreshGroups(this);
-        }
-    }
-
     private View previewAnchor(RecyclerView.ViewHolder holder) {
         if (holder == null) return null;
         View row = holder.itemView;
@@ -5033,7 +4981,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         rowCount = 0;
         messageOptions.clear();
         textToolsHeaderRow = textToolsSectionRow = -1;
-        hidingRow = hidingSectionRow = -1;
+        hidingHeaderRow = hidingSectionRow = -1;
         displayHeaderRow = displaySectionRow = pollsHeaderRow = pollsSectionRow = -1;
         contactsReimportRow = -1;
         contactsSortRow = -1;
@@ -5200,8 +5148,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             drawerEditorRow = rowCount++;
             cameraEditorRow = rowCount++;
 
-            hidingRow = rowCount++;
-            hidingSectionRow = rowCount++;
         } else if (currentType == THEME_TYPE_LOGIC) {
             messagesHeaderRow = rowCount++;
             sendByEnterRow = rowCount++;
@@ -5240,6 +5186,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             pollsHeaderRow = rowCount++;
             messageOptions.put(rowCount++, MessageOption.POLL_RESULTS);
             pollsSectionRow = rowCount++;
+            // Temporary home for settings without a dedicated interface preview.
+            hidingHeaderRow = rowCount++;
+            messageOptions.put(rowCount++, MessageOption.HIDE_TRENDING);
+            messageOptions.put(rowCount++, MessageOption.HIDE_GREETING_STICKER);
+            messageOptions.put(rowCount++, MessageOption.HIDE_AI_EDITOR);
+            messageOptions.put(rowCount++, MessageOption.HIDE_MESSAGE_SUMMARY);
+            messageOptions.put(rowCount++, MessageOption.HIDE_IV_SUMMARY);
+            hidingSectionRow = rowCount++;
             if (org.telegram.ui.Dictation.DictationAsr.isSupported()) {
                 speechRow = rowCount++;
                 lastShadowRow = rowCount++;
@@ -7565,7 +7519,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         void spacing(int position) {
             boolean last = position + 1 >= rowCount || position + 1 == messagesSectionRow ||
                     position + 1 == otherSectionRow || position + 1 == mediaSoundSectionRow || position + 1 == lastShadowRow
-                    || position + 1 == textToolsSectionRow || position + 1 == pollsSectionRow;
+                    || position + 1 == textToolsSectionRow || position + 1 == pollsSectionRow
+                    || position + 1 == hidingSectionRow;
             OriGramSettingsCapsules.applyRowInsets(this, last);
         }
     }
@@ -7593,7 +7548,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 checked = option.enabled();
                 if (option == MessageOption.KEEP_POSITION || option == MessageOption.DISMISS_KEYBOARD ||
                         option == MessageOption.MANUAL_WIDGET_LAUNCH || option == MessageOption.VOLUME_KEY_PLAYBACK ||
-                        option == MessageOption.CLEAN_LINKS || option == MessageOption.POLL_RESULTS) {
+                        option == MessageOption.CLEAN_LINKS || option == MessageOption.POLL_RESULTS ||
+                        option == MessageOption.HIDE_TRENDING || option == MessageOption.HIDE_GREETING_STICKER ||
+                        option == MessageOption.HIDE_AI_EDITOR || option == MessageOption.HIDE_MESSAGE_SUMMARY ||
+                        option == MessageOption.HIDE_IV_SUMMARY) {
                     hint = ogText(option.key + "_info");
                 }
                 if (option == MessageOption.ZALGO) {
@@ -7785,7 +7743,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final static int TYPE_THEME_EDITOR_BUTTON = 25;
         private final static int TYPE_ORIGRAM_CHAT_LIST_PREVIEW = 27;
         private final static int TYPE_ORIGRAM_MENU_PREVIEW = 28;
-        private final static int TYPE_ORIGRAM_HIDING = 29;
         private final static int TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL = 30;
         private final static int TYPE_LOGIC_TOGGLE = 31, TYPE_LOGIC_DROPDOWN = 32, TYPE_LOGIC_BROWSER = 33, TYPE_LOGIC_HEADER = 34, TYPE_LOGIC_GAP = 35, TYPE_UTILITY_SPEECH = 36, TYPE_APPEARANCE_ASSETS_PREVIEW = 37;
 
@@ -7933,9 +7890,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     break;
                 case TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL:
                     view = new VideoSeekIntervalCell(mContext);
-                    break;
-                case TYPE_ORIGRAM_HIDING:
-                    view = new HidingSettingsCell(mContext);
                     break;
                 case TYPE_APPEARANCE_ASSETS_PREVIEW: {
                     AppearanceAssetsPreview preview = new AppearanceAssetsPreview(mContext);
@@ -8219,6 +8173,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case TYPE_LOGIC_HEADER:
                     ((TextView) holder.itemView).setText(position == textToolsHeaderRow ? ogText("text_tools")
                             : position == pollsHeaderRow ? ogText("poll_settings")
+                            : position == hidingHeaderRow ? ogText("hiding_category")
                             : position == messagesHeaderRow ? getString(R.string.MessagesSettings)
                             : position == otherHeaderRow ? getString(R.string.OtherSettings) : getString(R.string.MediaAndSoundSettings));
                     break;
@@ -8226,9 +8181,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     break;
                 case TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL:
                     ((VideoSeekIntervalCell) holder.itemView).refresh();
-                    break;
-                case TYPE_ORIGRAM_HIDING:
-                    ((HidingSettingsCell) holder.itemView).refresh();
                     break;
                 case TYPE_TEXT_SIZE:
                     ((TextSizeCell) holder.itemView).reload();
@@ -8260,7 +8212,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     } else if (position == mainTabsEditorRow) {
                         cell.setText(ogText("main_tabs_editor"), false);
                     } else if (position == drawerEditorRow) {
-                        cell.setText(getString(R.string.OriGramDrawerTitle), false);
+                        cell.setText(ogText("main_tabs_open_drawer"), false);
                     } else if (position == cameraEditorRow) {
                         cell.setText(getString(R.string.OriGramCameraCamera), false);
                     } else if (position == systemFontRow && currentType == THEME_TYPE_BASIC) {
@@ -8608,8 +8560,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         @Override
         public int getItemViewType(int position) {
             if (currentType == THEME_TYPE_UTILITIES) {
-                if (position == textToolsHeaderRow || position == pollsHeaderRow) return TYPE_LOGIC_HEADER;
-                if (position == textToolsSectionRow || position == pollsSectionRow || position == lastShadowRow) return TYPE_LOGIC_GAP;
+                if (position == textToolsHeaderRow || position == pollsHeaderRow || position == hidingHeaderRow) return TYPE_LOGIC_HEADER;
+                if (position == textToolsSectionRow || position == pollsSectionRow || position == hidingSectionRow || position == lastShadowRow) return TYPE_LOGIC_GAP;
                 if (position == speechRow) return TYPE_UTILITY_SPEECH;
                 return TYPE_LOGIC_TOGGLE;
             }
@@ -8621,7 +8573,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 return TYPE_LOGIC_TOGGLE;
             }
             if (position == iconPackRow && currentType == THEME_TYPE_BASIC) return TYPE_APPEARANCE_ASSETS_PREVIEW;
-            if (position == hidingRow) return TYPE_ORIGRAM_HIDING;
             if (position == videoSeekIntervalRow) return TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL;
             if (position == scheduleFromRow || position == distanceRow ||
                     position == scheduleToRow || position == scheduleUpdateLocationRow ||

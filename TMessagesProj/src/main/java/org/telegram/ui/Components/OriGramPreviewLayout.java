@@ -6,7 +6,7 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.view.MotionEvent;
 import android.view.accessibility.AccessibilityManager;
-import android.view.animation.LinearInterpolator;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.widget.ScrollView;
 import android.graphics.Canvas;
 import android.graphics.Path;
@@ -94,7 +94,6 @@ public final class OriGramPreviewLayout {
         private ViewTreeObserver observer;
         private final ViewTreeObserver.OnScrollChangedListener scrollObserver = this::refreshVisibility;
         private final ViewTreeObserver.OnGlobalLayoutListener layoutObserver = this::refreshVisibility;
-        private final OverviewListMotion listMotion = new OverviewListMotion(this::pauseAutoScroll);
 
         public OverviewViewport(Context context, BooleanSupplier active) {
             super(context);
@@ -102,6 +101,10 @@ public final class OriGramPreviewLayout {
             accessibility = (AccessibilityManager) context.getSystemService(Context.ACCESSIBILITY_SERVICE);
             setFillViewport(false);
             setVerticalScrollBarEnabled(false);
+            setClipChildren(true);
+            setClipToPadding(true);
+            setVerticalFadingEdgeEnabled(true);
+            setFadingEdgeLength(dp(16));
             setOverScrollMode(OVER_SCROLL_NEVER);
             setNestedScrollingEnabled(false);
             setFocusable(false);
@@ -124,6 +127,14 @@ public final class OriGramPreviewLayout {
             if (MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED)
                 cap = Math.min(cap, MeasureSpec.getSize(heightSpec));
             super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
+            setMeasuredDimension(getMeasuredWidthAndState(), Math.min(cap, getMeasuredHeight()));
+        }
+
+        @Override public void draw(Canvas canvas) {
+            int save = canvas.save();
+            canvas.clipRect(getScrollX(), getScrollY(), getScrollX() + getWidth(), getScrollY() + getHeight());
+            super.draw(canvas);
+            canvas.restoreToCount(save);
         }
 
         @Override public boolean onInterceptTouchEvent(MotionEvent event) { return false; }
@@ -160,7 +171,7 @@ public final class OriGramPreviewLayout {
         }
 
         private void schedule(long delay) {
-            if (resume == null || !eligible()) return;
+            if (resume == null || scheduled || autoScroll != null || !eligible()) return;
             removeCallbacks(resume);
             scheduled = true;
             postDelayed(resume, delay);
@@ -184,7 +195,7 @@ public final class OriGramPreviewLayout {
             autoScroll = animator;
             animator.setDuration(Math.max(320L, Math.round(1000f * Math.abs(end - start)
                     / Math.max(1, dp(28)))));
-            animator.setInterpolator(new LinearInterpolator());
+            animator.setInterpolator(new AccelerateDecelerateInterpolator());
             animator.addUpdateListener(a -> {
                 if (autoScroll != a) return;
                 if (!eligible()) {
@@ -245,7 +256,6 @@ public final class OriGramPreviewLayout {
             observer = getViewTreeObserver();
             observer.addOnScrollChangedListener(scrollObserver);
             observer.addOnGlobalLayoutListener(layoutObserver);
-            listMotion.attach(this);
             refreshVisibility();
         }
 
@@ -275,7 +285,6 @@ public final class OriGramPreviewLayout {
                 observer.removeOnGlobalLayoutListener(layoutObserver);
             }
             observer = null;
-            listMotion.detach();
             touching = false;
             stopAutoScroll();
             lastRange = -1;
@@ -317,7 +326,7 @@ public final class OriGramPreviewLayout {
     }
 
     public static final int OVERVIEW_MAX_DP = 252;
-    public static final long OVERVIEW_EDGE_PAUSE_MS = 1400L, OVERVIEW_TOUCH_PAUSE_MS = 2600L;
+    public static final long OVERVIEW_EDGE_PAUSE_MS = 350L, OVERVIEW_TOUCH_PAUSE_MS = 0L;
 
     private static RecyclerView overviewList(View view) {
         for (ViewParent parent = view.getParent(); parent != null; parent = parent.getParent()) {
@@ -356,9 +365,7 @@ public final class OriGramPreviewLayout {
     /** Shared lifecycle and accessibility gate, also used by the drawn menu carousel. */
     public static boolean overviewMotionAllowed(View view, BooleanSupplier active,
                                                 AccessibilityManager accessibility, Rect visible) {
-        RecyclerView list = overviewList(view);
         return view.getHeight() > 0 && view.hasWindowFocus() && OriGramPressMotion.canAnimate(view)
-                && (list == null || list.getScrollState() == RecyclerView.SCROLL_STATE_IDLE)
                 && (active == null || active.getAsBoolean())
                 && view.getLocalVisibleRect(visible) && !visible.isEmpty()
                 && (accessibility == null || !accessibility.isTouchExplorationEnabled());
