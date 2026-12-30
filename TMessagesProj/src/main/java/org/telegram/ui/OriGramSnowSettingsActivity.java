@@ -865,7 +865,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
         // Capture visible control artwork individually, not a full-page screenshot.
         private ArrayList<OriGramControlMorph.Tile> captureTiles() {
-            return OriGramControlMorph.captureScroll(scroll, tabSurfaceColor(), view -> {
+            return OriGramControlMorph.captureScroll(scroll, org.telegram.ui.Components.OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()), view -> {
                 if (view instanceof org.telegram.ui.Components.OriGramSettingsCapsules.Group) return OriGramControlMorph.SECTION_SURFACE;
                 if (view instanceof OriGramToggleButton) return OriGramControlMorph.LABEL_CAPSULE;
                 if (view instanceof OriGramCapsuleSlider || view instanceof OriGramDropdown) return OriGramControlMorph.CAPSULE;

@@ -124,10 +124,6 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         return prefs().getBoolean(SETTINGS_MENU, false);
     }
 
-    static boolean draftsInMenu() {
-        return false;
-    }
-
     static boolean appearanceInMenu() {
         return prefs().getBoolean(APPEARANCE_MENU, false);
     }

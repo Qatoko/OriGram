@@ -1502,6 +1502,8 @@ public final class OriGramSnowEngine {
             modes.add(fixedFrameRateMode(max));
         }
         if (modes.isEmpty()) modes.add(0);
+        // Mode IDs are persisted, not FPS values: sort by the decoded rate.
+        modes.sort(java.util.Comparator.comparingInt(OriGramSnowEngine::frameRateFps));
         if (max > 120) modes.add(2);
         int[] result = new int[modes.size()];
         for (int i = 0; i < result.length; i++) result[i] = modes.get(i);

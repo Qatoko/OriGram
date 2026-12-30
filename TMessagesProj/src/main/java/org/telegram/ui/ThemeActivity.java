@@ -6283,9 +6283,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             choice.setPadding(dp(8), dp(8), dp(8), dp(8));
             choice.setSelected(selected);
             ThemeBind.textColor(choice, Theme.key_dialogTextBlack, getResourceProvider());
-            int base = getThemedColor(Theme.key_windowBackgroundWhite);
-            if (base == getThemedColor(Theme.key_dialogBackground))
-                base = getThemedColor(Theme.key_windowBackgroundGray);
+            int base = OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider());
             int normal = selected ? org.telegram.ui.Components.OriGramSliderStyle.fillColor(base,
                     getThemedColor(Theme.key_featuredStickers_addButton)) : base;
             int pressed = selected ? androidx.core.graphics.ColorUtils.blendARGB(normal, base, .14f)
@@ -8931,10 +8929,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
             @Override public void updateColors() {
                 boolean checked = isChecked();
-                int base = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
-                if (base == Theme.getColor(Theme.key_dialogBackground, getResourceProvider())) {
-                    base = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
-                }
+                int base = OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider());
                 int normal = checked ? org.telegram.ui.Components.OriGramSliderStyle.fillColor(base,
                         Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider())) : base;
                 int pressed = checked ? androidx.core.graphics.ColorUtils.blendARGB(normal, base, .14f)

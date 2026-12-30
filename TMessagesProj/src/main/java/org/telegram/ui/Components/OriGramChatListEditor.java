@@ -1340,9 +1340,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private int capsuleSurface() {
-        int surface = color(Theme.key_windowBackgroundWhite);
-        return surface == color(Theme.key_dialogBackground)
-                ? color(Theme.key_windowBackgroundGray) : surface;
+        return OriGramSettingsCapsules.controlSurfaceColor(provider);
     }
 
     private ArrayList<OriGramControlMorph.Tile> captureTiles() {
