@@ -1497,8 +1497,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         }
     }
 
+    // Experimental client override; validate server acceptance and recipient playback before release.
+    private static final boolean EXPERIMENTAL_ROUND_VIDEO_EFFECTS = true;
+
     private void updatePlainRound() {
-        plainRound = secretChat || !MessagesController.getInstance(currentAccount).config.roundVideoEffectsEnabled.get();
+        plainRound = secretChat || (!EXPERIMENTAL_ROUND_VIDEO_EFFECTS
+                && !MessagesController.getInstance(currentAccount).config.roundVideoEffectsEnabled.get());
     }
 
     /** A dimmed island says "not now"; where both cameras cannot be had at all there is no island. */
