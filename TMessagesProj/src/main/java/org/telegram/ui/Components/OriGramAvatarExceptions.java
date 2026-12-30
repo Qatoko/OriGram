@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import org.telegram.tlgen.*;
+
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.FileLog;
 import org.telegram.tgnet.TLObject;
@@ -22,8 +24,8 @@ public final class OriGramAvatarExceptions {
     }
     public static long peerId(TLObject peer){
         if(OriGramAvatarShape.typeForPeer(peer)<0)return 0;
-        if(peer instanceof TLRPC.User)return ((TLRPC.User)peer).id;
-        if(peer instanceof TLRPC.Chat)return -((TLRPC.Chat)peer).id;
+        if(peer instanceof TLGen_User)return ((TLGen_User)peer).id;
+        if(peer instanceof TLGen_Chat)return -((TLGen_Chat)peer).id;
         return 0;
     }
     private static void load(){

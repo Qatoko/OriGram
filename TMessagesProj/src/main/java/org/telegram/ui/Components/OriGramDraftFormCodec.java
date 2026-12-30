@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import org.telegram.tlgen.*;
+
 import android.text.SpannableStringBuilder;
 
 import org.telegram.messenger.ContactsController;
@@ -151,8 +153,8 @@ final class OriGramDraftFormCodec {
                     out.writeInt32(contact.imported);
                     out.writeBool(contact.user != null);
                     if (contact.user != null) contact.user.serializeToStream(out);
-                } else if (item instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) item;
+                } else if (item instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) item;
                     require(ids.add("u:" + user.id), "Duplicate Telegram contact");
                     out.writeInt32(2);
                     user.serializeToStream(out);
@@ -198,7 +200,7 @@ final class OriGramDraftFormCodec {
                     require(contact.key != null || contact.user != null, "Contact has no lookup key or user");
                     contacts.add(contact);
                 } else if (type == 2) {
-                    TLRPC.User user = user(in);
+                    TLGen_User user = user(in);
                     require(ids.add("u:" + user.id), "Duplicate Telegram contact");
                     contacts.add(user);
                 } else {
@@ -212,8 +214,8 @@ final class OriGramDraftFormCodec {
         }
     }
 
-    private static TLRPC.User user(SerializedData in) {
-        TLRPC.User user = TLRPC.User.TLdeserialize(in, in.readInt32(true), true);
+    private static TLGen_User user(SerializedData in) {
+        TLGen_User user = TLGen_User.TLdeserialize(in, in.readInt32(true), true);
         require(user != null, "Missing contact user");
         return user;
     }

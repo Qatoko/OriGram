@@ -40,7 +40,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -251,8 +251,8 @@ public class WebBrowserSettings extends UniversalFragment implements Notificatio
         ArrayList<View> sites = new ArrayList<>();
         sites.add(panelAction(getString(R.string.BrowserSettingsNeverOpenInAdd), null, 0,
                 OriGramActionButton.Kind.ACTION, () -> performAction(enabled ? BUTTON_ADD_IN_APP_EXCEPTION : BUTTON_ADD_EXTERNAL_EXCEPTION, null, null)));
-        final List<TL_account.WebDomainException> exceptions = getMessagesController().getWebBrowserExceptionsList(enabled);
-        for (TL_account.WebDomainException exception : exceptions) {
+        final List<TLGen_WebDomainException> exceptions = getMessagesController().getWebBrowserExceptionsList(enabled);
+        for (TLGen_WebDomainException exception : exceptions) {
             final String domain = exception.domain;
             CharSequence title = TextUtils.isEmpty(exception.title) ? domain : exception.title;
             sites.add(panelAction(title, TextUtils.equals(title, domain) ? null : domain, 0, OriGramActionButton.Kind.ACTION, () ->
@@ -488,8 +488,8 @@ public class WebBrowserSettings extends UniversalFragment implements Notificatio
             items.add(UItem.asHeader(LocaleController.getString(R.string.BrowserSettingsAlwaysOpenInTitle2)));
             neverOpenRow = items.size();
             items.add(UItem.asButton(BUTTON_ADD_EXTERNAL_EXCEPTION, addIcon, LocaleController.getString(R.string.BrowserSettingsNeverOpenInAdd)).accent());
-            final List<TL_account.WebDomainException> exceptions = getMessagesController().getWebBrowserExceptionsList(false);
-            for (TL_account.WebDomainException exception : exceptions) {
+            final List<TLGen_WebDomainException> exceptions = getMessagesController().getWebBrowserExceptionsList(false);
+            for (TLGen_WebDomainException exception : exceptions) {
                 items.add(WebsiteView.Factory.as(exception.domain, exception.title, exception.favicon));
             }
 
@@ -516,8 +516,8 @@ public class WebBrowserSettings extends UniversalFragment implements Notificatio
             items.add(UItem.asHeader(LocaleController.getString(R.string.BrowserSettingsNeverOpenInTitle2)));
             neverOpenRow = items.size();
             items.add(UItem.asButton(BUTTON_ADD_IN_APP_EXCEPTION, addIcon, LocaleController.getString(R.string.BrowserSettingsNeverOpenInAdd)).accent());
-            final List<TL_account.WebDomainException> exceptions = getMessagesController().getWebBrowserExceptionsList(true);
-            for (TL_account.WebDomainException exception : exceptions) {
+            final List<TLGen_WebDomainException> exceptions = getMessagesController().getWebBrowserExceptionsList(true);
+            for (TLGen_WebDomainException exception : exceptions) {
                 items.add(WebsiteView.Factory.as(exception.domain, exception.title, exception.favicon));
             }
 

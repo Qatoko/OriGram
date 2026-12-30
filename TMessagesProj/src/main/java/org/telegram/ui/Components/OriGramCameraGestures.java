@@ -100,6 +100,8 @@ public final class OriGramCameraGestures {
         }
         return true;
     }
+    public boolean isPinching() { return pinch; }
+
     private void endPinch() { if (pinch) { pinch = false; callback.pinchEnd(); } }
     private static float distance(MotionEvent e,int a,int b) { return (float)Math.hypot(e.getX(a)-e.getX(b),e.getY(a)-e.getY(b)); }
 }

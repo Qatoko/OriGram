@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import org.telegram.tlgen.*;
+
 import android.content.Context;
 import android.graphics.Color;
 import android.text.TextUtils;
@@ -51,8 +53,8 @@ public final class OriGramAvatarExceptionsDialog {
     }
     private String name(long id){
         TLObject peer=peer(id);
-        if(peer instanceof TLRPC.User)return UserObject.getUserName((TLRPC.User)peer);
-        if(peer instanceof TLRPC.Chat)return ((TLRPC.Chat)peer).title;
+        if(peer instanceof TLGen_User)return UserObject.getUserName((TLGen_User)peer);
+        if(peer instanceof TLGen_Chat)return ((TLGen_Chat)peer).title;
         return tr("Чат ","Chat ")+id;
     }
     private TextView button(String title,Runnable run){
@@ -117,7 +119,7 @@ public final class OriGramAvatarExceptionsDialog {
             for(org.telegram.messenger.MessagesStorage.TopicKey key:dids){
                 TLObject p=peer(key.dialogId);
                 if(OriGramAvatarExceptions.peerId(p)==key.dialogId&&key.dialogId!=0
-                        &&!(p instanceof TLRPC.User&&((TLRPC.User)p).self))selected.add(key.dialogId);
+                        &&!(p instanceof TLGen_User&&((TLGen_User)p).self))selected.add(key.dialogId);
             }
             if(selected.isEmpty())return false;
             edit(new ArrayList<>(selected),fragment::finishFragment);
@@ -187,8 +189,8 @@ public final class OriGramAvatarExceptionsDialog {
             void bind(long id){
                 this.id=id;TLObject p=peer(id);
                 title.setText(name(id));
-                if(p instanceof TLRPC.User)placeholder.setInfo(account,(TLRPC.User)p);
-                else if(p instanceof TLRPC.Chat)placeholder.setInfo(account,(TLRPC.Chat)p);
+                if(p instanceof TLGen_User)placeholder.setInfo(account,(TLGen_User)p);
+                else if(p instanceof TLGen_Chat)placeholder.setInfo(account,(TLGen_Chat)p);
                 else placeholder.setInfo(id,name(id),null);
                 OriGramAvatarExceptions.Entry e=OriGramAvatarExceptions.get(id);
                 if(p!=null)OriGramAvatarShape.applyTo(photo.getImageReceiver(),p,dp(21),dp(21));

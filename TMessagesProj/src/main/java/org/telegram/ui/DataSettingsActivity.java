@@ -37,7 +37,7 @@ import org.telegram.messenger.SaveToGallerySettingsHelper;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.StatsController;
 import org.telegram.messenger.voip.Instance;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BackDrawable;
@@ -838,7 +838,7 @@ public class DataSettingsActivity extends BaseFragment {
             builder.setTitle(LocaleController.getString(R.string.AreYouSureClearDraftsTitle));
             builder.setMessage(LocaleController.getString(R.string.AreYouSureClearDrafts));
             builder.setPositiveButton(LocaleController.getString(R.string.Delete), (dialogInterface, i) -> {
-                TLRPC.TL_messages_clearAllDrafts req = new TLRPC.TL_messages_clearAllDrafts();
+                TLMethod_messages_clearAllDrafts req = new TLMethod_messages_clearAllDrafts();
                 getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> getMediaDataController().clearAllDrafts(true)));
             });
             builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
@@ -1244,9 +1244,9 @@ public class DataSettingsActivity extends BaseFragment {
         for (int i = 0; i < exceptions.size(); i++) {
             SaveToGallerySettingsHelper.DialogException exception = exceptions.valueAt(i);
             org.telegram.tgnet.TLObject peer = getMessagesController().getUserOrChat(exception.dialogId);
-            String name = peer instanceof TLRPC.User ? (((TLRPC.User) peer).self ? tr(R.string.SavedMessages)
-                    : org.telegram.messenger.ContactsController.formatName(((TLRPC.User) peer).first_name, ((TLRPC.User) peer).last_name))
-                    : peer instanceof TLRPC.Chat ? ((TLRPC.Chat) peer).title : Long.toString(exception.dialogId);
+            String name = peer instanceof TLGen_User ? (((TLGen_User) peer).self ? tr(R.string.SavedMessages)
+                    : org.telegram.messenger.ContactsController.formatName(((TLGen_User) peer).first_name, ((TLGen_User) peer).last_name))
+                    : peer instanceof TLGen_Chat ? ((TLGen_Chat) peer).title : Long.toString(exception.dialogId);
             OriGramActionButton row = new OriGramActionButton(content.getContext(), getResourceProvider(), OriGramActionButton.Kind.PAGE,
                     dataLabel(name, exception.createDescription(currentAccount)));
             row.setOnClickListener(v -> {

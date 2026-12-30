@@ -46,7 +46,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -521,12 +521,12 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
 
     private int blockedCategory(long id) {
         if (id > 0) {
-            TLRPC.User user = getMessagesController().getUser(id);
+            TLGen_User user = getMessagesController().getUser(id);
             if (user != null && UserObject.isDeleted(user)) return 4;
             if (user != null && user.bot) return 2;
             return 1;
         }
-        TLRPC.Chat chat = getMessagesController().getChat(-id);
+        TLGen_Chat chat = getMessagesController().getChat(-id);
         return chat != null && ChatObject.isChannel(chat) && !chat.megagroup ? 16 : 8;
     }
 
@@ -626,12 +626,12 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         String usernameQuery = blockedQuery.startsWith("@") ? blockedQuery.substring(1) : blockedQuery;
         if (usernameQuery.isEmpty()) return false;
         if (id > 0) {
-            TLRPC.User user = getMessagesController().getUser(id);
+            TLGen_User user = getMessagesController().getUser(id);
             if (user == null) return false;
             if (matches(UserObject.getUserName(user), blockedQuery) ||
                 matches(UserObject.getPublicUsername(user), usernameQuery)) return true;
             if (user.usernames != null) {
-                for (TLRPC.TL_username name : user.usernames) {
+                for (TLGen_Username name : user.usernames) {
                     if (matches(name.username, usernameQuery)) return true;
                 }
             }
@@ -639,11 +639,11 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             return !phone.isEmpty() && blockedQuery.matches("[+0-9 ()-]+")
                 && user.phone != null && user.phone.contains(phone);
         }
-        TLRPC.Chat chat = getMessagesController().getChat(-id);
+        TLGen_Chat chat = getMessagesController().getChat(-id);
         if (chat == null) return false;
         if (matches(chat.title, blockedQuery) || matches(ChatObject.getPublicUsername(chat), usernameQuery)) return true;
         if (chat.usernames != null) {
-            for (TLRPC.TL_username name : chat.usernames) {
+            for (TLGen_Username name : chat.usernames) {
                 if (matches(name.username, usernameQuery)) return true;
             }
         }
@@ -963,8 +963,8 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             checkBox.setColor(Theme.key_checkbox, Theme.key_checkbox, Theme.key_checkboxCheck);
             checkBox.setChecked(selected, animate);
             setSelected(selected);
-            TLRPC.User user = id > 0 ? getMessagesController().getUser(id) : null;
-            TLRPC.Chat chat = id < 0 ? getMessagesController().getChat(-id) : null;
+            TLGen_User user = id > 0 ? getMessagesController().getUser(id) : null;
+            TLGen_Chat chat = id < 0 ? getMessagesController().getChat(-id) : null;
             if (user != null) {
                 placeholder.setInfo(currentAccount, user);
                 avatar.setForUserOrChat(user, placeholder);
@@ -1101,7 +1101,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                     }
                     userCell.setTag(uid);
                     if (uid > 0) {
-                        TLRPC.User user = getMessagesController().getUser(uid);
+                        TLGen_User user = getMessagesController().getUser(uid);
                         if (user != null) {
                             String number;
                             if (user.bot) {
@@ -1114,7 +1114,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                             userCell.setData(user, null, number, position != usersEndRow - 1);
                         }
                     } else {
-                        TLRPC.Chat chat = getMessagesController().getChat(-uid);
+                        TLGen_Chat chat = getMessagesController().getChat(-uid);
                         if (chat != null) {
                             String subtitle;
                             if (chat.participants_count != 0) {

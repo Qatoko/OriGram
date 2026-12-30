@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import org.telegram.tlgen.*;
+
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -156,7 +158,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         profile.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(20),
                 OriGramDrawerItems.profileSurface() ? Theme.getColor(Theme.key_windowBackgroundGray, provider) : 0x00000000,
                 Theme.getColor(Theme.key_listSelector, provider), 0xFF000000));
-        TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+        TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
         AvatarDrawable avatarDrawable = new AvatarDrawable();
         avatarDrawable.setInfo(account, user);
         BackupImageView avatar = new BackupImageView(context);
@@ -301,9 +303,9 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     private boolean showChatMenu(View anchor, long did, int side) {
         if (closing || removed || chatOptions != null || animator != null || progress < 1f
                 || !anchor.isAttachedToWindow() || !ownerIsCurrent()) return false;
-        TLRPC.Dialog dialog = org.telegram.messenger.MessagesController.getInstance(account).dialogs_dict.get(did);
+        TLGen_Dialog dialog = org.telegram.messenger.MessagesController.getInstance(account).dialogs_dict.get(did);
         boolean canRead = changeReadState != null && dialog != null
-                && !(dialog instanceof TLRPC.TL_dialogCommunity)
+                && !(dialog instanceof TLGen_Dialog_dialogCommunity)
                 && OriGramDrawerChats.chatArguments(account, did) != null;
         boolean unread = dialog != null && (dialog.unread_count > 0 || dialog.unread_mark);
         boolean canMute = changeMuteState != null && canRead && did != accountOwner

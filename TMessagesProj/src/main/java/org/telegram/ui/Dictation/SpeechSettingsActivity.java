@@ -74,8 +74,9 @@ public class SpeechSettingsActivity extends UniversalFragment {
     public static final int ID_LIVE_TEXT = 6;
     private static final int ID_SHOW_DETECTED = 8; // betas: tinylid's verdicts over a dictation
     private static final int ID_PARAGRAPHS = 13; // tinypar: long on-device transcriptions in paragraphs
-    private static final int ID_COMPACT = 12; // [SPEECH-SETTINGS-LAYOUT]
     public static final int ID_TRANSCRIBE_DEVICE = 10, ID_TRANSCRIBE_CLOUD = 11; // [SPEECH-SETTINGS-WHERE]
+    private static final int ID_LANGUAGE = 100; // + the row in rowLanguages (the user's languages first)
+    private String[] serverLanguages; // DictationAsr.languages() the rows were made from
 
     private OriGramToggleButton autoRow;
     private UItem languagesItem, whereItem;
@@ -206,8 +207,35 @@ public class SpeechSettingsActivity extends UniversalFragment {
 
     private boolean deleteShown;
 
+    /** The user's languages first (phone country, app, system, keyboard: DictationLanguages.preferred), then the rest
+     *  in the server's order; each language once. */
+    private String[] orderLanguages(Context context, String[] server) {
+        final ArrayList<String> out = new ArrayList<>(server.length);
+        for (String pref : DictationLanguages.preferred(context, currentAccount)) {
+            for (String l : server) {
+                if (DictationLanguages.sameLanguage(l, pref) && !containsLanguage(out, l)) {
+                    out.add(l);
+                    break;
+                }
+            }
+        }
+        for (String l : server) {
+            if (!containsLanguage(out, l)) out.add(l);
+        }
+        return out.toArray(new String[0]);
+    }
+
+    private static boolean containsLanguage(ArrayList<String> list, String lang) {
+        for (String s : list) {
+            if (s.equalsIgnoreCase(lang) || DictationLanguages.sameLanguage(s, lang)) return true;
+        }
+        return false;
+    }
+
+    /** A row per language of the server's models (they change when its list arrives). */
     private void createLanguageRows(Context context) {
-        rowLanguages = DictationAsr.languages();
+        serverLanguages = DictationAsr.languages();
+        rowLanguages = orderLanguages(context, serverLanguages);
         languageRows = new Row[rowLanguages.length];
         for (int i = 0; i < rowLanguages.length; i++) {
             String lang = rowLanguages[i];
@@ -218,7 +246,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
     }
 
     private void onModelsChanged() {
-        if (!java.util.Arrays.equals(rowLanguages, DictationAsr.languages()) && getContext() != null && listView != null) {
+        if (!java.util.Arrays.equals(serverLanguages, DictationAsr.languages()) && getContext() != null && listView != null) {
             createLanguageRows(getContext());
             listView.adapter.update(true);
             highlightLanguageRow();
@@ -527,6 +555,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
                 DictationAsr.deleteAll();
                 break; // the row leaves with the models
             case ID_DELETE_TRANSCRIPTIONS:
+                org.telegram.ui.Components.VideoPlayerCaptions.forgetHeard(); // and what was heard in videos
                 for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
                     if (!UserConfig.getInstance(a).isClientActivated()) continue;
                     final boolean current = a == currentAccount;
@@ -556,6 +585,8 @@ public class SpeechSettingsActivity extends UniversalFragment {
         final String[] variants;
         final LinearLayout card;
         final TextView name, status;
+        final String languageTitle;
+        String displayedTag;
         final OriGramToggleButton select;
         final OriGramActionButton action;
         final OriGramDropdown variant;
@@ -589,7 +620,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
             name.setTypeface(AndroidUtilities.bold());
             name.setMaxLines(2);
             name.setEllipsize(TextUtils.TruncateAt.END);
-            name.setText(title);
+            languageTitle = title;
             ThemeBind.textColor(name, Theme.key_windowBackgroundWhiteBlackText);
             labels.addView(name, new LinearLayout.LayoutParams(-1, -2));
             if (variants.length > 1) {
@@ -666,6 +697,12 @@ public class SpeechSettingsActivity extends UniversalFragment {
             float progress = model == null ? 0 : (updating ? DictationAsr.languageProgress(lang) : DictationAsr.userLanguageProgress(lang));
 
             if (variant != null) variant.refresh();
+            String tag = variant == null ? lang : DictationAsr.variant(model, lang);
+            if (!TextUtils.equals(displayedTag, tag) || TextUtils.isEmpty(name.getText())) {
+                displayedTag = tag;
+                String flag = DictationController.languageFlag(tag);
+                name.setText(TextUtils.isEmpty(flag) ? languageTitle : flag + " " + languageTitle);
+            }
             // The row expands only if both selection and update are available.
             LinearLayout.LayoutParams actionParams = (LinearLayout.LayoutParams) action.getLayoutParams();
             int gap = updatable ? dp(4) : 0;

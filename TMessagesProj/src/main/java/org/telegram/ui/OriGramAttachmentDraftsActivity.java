@@ -1,5 +1,7 @@
 package org.telegram.ui;
 
+import org.telegram.tlgen.*;
+
 import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
@@ -346,10 +348,10 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
             int mode = edit ? 0 : Integer.parseInt(parts[4]);
             String name = null;
             if (DialogObject.isUserDialog(dialog)) {
-                TLRPC.User user = getMessagesController().getUser(dialog);
+                TLGen_User user = getMessagesController().getUser(dialog);
                 if (user != null) name = UserObject.getUserName(user);
             } else if (DialogObject.isChatDialog(dialog)) {
-                TLRPC.Chat chat = getMessagesController().getChat(-dialog);
+                TLGen_Chat chat = getMessagesController().getChat(-dialog);
                 if (chat != null) name = chat.title;
             }
             if (name == null || name.trim().isEmpty()) name = tr("Чат ", "Chat ") + dialog;
@@ -451,7 +453,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
         long did = target[0], thread = target[1];
         if (DialogObject.isUserDialog(did)) return thread == 0;
         if (!DialogObject.isChatDialog(did) || did == Long.MIN_VALUE) return false;
-        TLRPC.Chat group = getMessagesController().getChat(-did);
+        TLGen_Chat group = getMessagesController().getChat(-did);
         if (group == null || ChatObject.isMonoForum(group)) return false;
         if (thread == 0) return !ChatObject.isForum(group);
         return thread > 0 && thread <= Integer.MAX_VALUE && ChatObject.isForum(group)
@@ -479,7 +481,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
         if (!getMessagesController().checkCanOpenChat(args, this)) return;
         ChatActivity chat = null;
         if (thread == 0) {
-            TLRPC.Chat group = did < 0 ? getMessagesController().getChat(-did) : null;
+            TLGen_Chat group = did < 0 ? getMessagesController().getChat(-did) : null;
             if (!ChatObject.isForum(group) && !ChatObject.isMonoForum(group)) chat = new ChatActivity(args);
         } else if (did < 0 && thread > 0 && thread <= Integer.MAX_VALUE) {
             TLRPC.TL_forumTopic topic = getMessagesController().getTopicsController().findTopic(-did, (int) thread);

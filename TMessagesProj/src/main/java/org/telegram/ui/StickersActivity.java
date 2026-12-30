@@ -56,6 +56,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -120,7 +121,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
     private TrendingStickersAlert trendingStickersAlert;
 
     private ArrayList<TLRPC.TL_messages_stickerSet> sets;
-    private ArrayList<TLRPC.StickerSetCovered> featured;
+    private ArrayList<TLGen_StickerSetCovered> featured;
     private final List<Long> loadingFeaturedStickerSets = new ArrayList<>();
 
     private ActionBarMenuItem archiveMenuItem;
@@ -156,9 +157,9 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
     ArrayList<TLRPC.TL_messages_stickerSet> frozenEmojiPacks;
 
     private ArrayList<TLRPC.TL_messages_stickerSet> emojiPacks;
-    private ArrayList<TLRPC.StickerSetCovered> getFeaturedSets() {
+    private ArrayList<TLGen_StickerSetCovered> getFeaturedSets() {
         final MediaDataController mediaDataController = MediaDataController.getInstance(currentAccount);
-        ArrayList<TLRPC.StickerSetCovered> featuredStickerSets;
+        ArrayList<TLGen_StickerSetCovered> featuredStickerSets;
         if (currentType == TYPE_EMOJIPACKS) {
             featuredStickerSets = new ArrayList<>(mediaDataController.getFeaturedEmojiSets());
             for (int i = 0; i < featuredStickerSets.size(); ++i) {
@@ -537,8 +538,8 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                     return;
                 }
                 if (set.set != null && set.set.emojis) {
-                    final ArrayList<TLRPC.InputStickerSet> inputs = new ArrayList<>();
-                    final TLRPC.TL_inputStickerSetID inputId = new TLRPC.TL_inputStickerSetID();
+                    final ArrayList<TLGen_InputStickerSet> inputs = new ArrayList<>();
+                    final TLGen_InputStickerSet_inputStickerSetID inputId = new TLGen_InputStickerSet_inputStickerSetID();
                     inputId.id = set.set.id;
                     inputId.access_hash = set.set.access_hash;
                     inputs.add(inputId);
@@ -551,13 +552,13 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             }
             return;
         }
-        if (item.object instanceof TLRPC.StickerSetCovered) {
-            final TLRPC.StickerSetCovered set = (TLRPC.StickerSetCovered) item.object;
-            final TLRPC.TL_inputStickerSetID inputStickerSetID = new TLRPC.TL_inputStickerSetID();
+        if (item.object instanceof TLGen_StickerSetCovered) {
+            final TLGen_StickerSetCovered set = (TLGen_StickerSetCovered) item.object;
+            final TLGen_InputStickerSet_inputStickerSetID inputStickerSetID = new TLGen_InputStickerSet_inputStickerSetID();
             inputStickerSetID.id = set.set.id;
             inputStickerSetID.access_hash = set.set.access_hash;
             if (currentType == TYPE_EMOJIPACKS) {
-                final ArrayList<TLRPC.InputStickerSet> inputStickerSets = new ArrayList<>(1);
+                final ArrayList<TLGen_InputStickerSet> inputStickerSets = new ArrayList<>(1);
                 inputStickerSets.add(inputStickerSetID);
                 showDialog(new EmojiPacksAlert(StickersActivity.this, getParentActivity(), getResourceProvider(), inputStickerSets));
             } else {
@@ -610,13 +611,13 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             case ID_FEATURED:
             case ID_SHOW_MORE_FEATURED:
                 if (currentType == TYPE_EMOJIPACKS) {
-                    ArrayList<TLRPC.InputStickerSet> inputStickerSets = new ArrayList<>();
-                    List<TLRPC.StickerSetCovered> featuredStickerSets = getFeaturedSets();
+                    ArrayList<TLGen_InputStickerSet> inputStickerSets = new ArrayList<>();
+                    List<TLGen_StickerSetCovered> featuredStickerSets = getFeaturedSets();
                     if (featuredStickerSets != null) {
                         for (int i = 0; featuredStickerSets != null && i < featuredStickerSets.size(); ++i) {
-                            TLRPC.StickerSetCovered set = featuredStickerSets.get(i);
+                            TLGen_StickerSetCovered set = featuredStickerSets.get(i);
                             if (set != null && set.set != null) {
-                                TLRPC.TL_inputStickerSetID inputStickerSet = new TLRPC.TL_inputStickerSetID();
+                                TLGen_InputStickerSet_inputStickerSetID inputStickerSet = new TLGen_InputStickerSet_inputStickerSetID();
                                 inputStickerSet.id = set.set.id;
                                 inputStickerSet.access_hash = set.set.access_hash;
                                 inputStickerSets.add(inputStickerSet);
@@ -628,12 +629,12 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 } else {
                     TrendingStickersLayout.Delegate trendingDelegate = new TrendingStickersLayout.Delegate() {
                         @Override
-                        public void onStickerSetAdd(TLRPC.StickerSetCovered stickerSet, boolean primary) {
+                        public void onStickerSetAdd(TLGen_StickerSetCovered stickerSet, boolean primary) {
                             MediaDataController.getInstance(currentAccount).toggleStickerSet(getParentActivity(), stickerSet, 2, StickersActivity.this, false, false);
                         }
 
                         @Override
-                        public void onStickerSetRemove(TLRPC.StickerSetCovered stickerSet) {
+                        public void onStickerSetRemove(TLGen_StickerSetCovered stickerSet) {
                             MediaDataController.getInstance(currentAccount).toggleStickerSet(getParentActivity(), stickerSet, 0, StickersActivity.this, false, false);
                         }
                     };
@@ -692,7 +693,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         MediaDataController.getInstance(currentAccount).calcNewHash(currentType);
         activeReorderingRequests++;
 
-        final TLRPC.TL_messages_reorderStickerSets req = new TLRPC.TL_messages_reorderStickerSets();
+        final TLMethod_messages_reorderStickerSets req = new TLMethod_messages_reorderStickerSets();
         req.masks = currentType == TYPE_MASK;
         req.emojis = currentType == TYPE_EMOJIPACKS;
         for (int a = 0; a < sets.size(); a++) {
@@ -757,8 +758,8 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             return;
 
         if (cell.addButtonView == view) {
-            final ArrayList<TLRPC.StickerSetCovered> featured = getMediaDataController().getFeaturedEmojiSets();
-            TLRPC.StickerSetCovered covered = null;
+            final ArrayList<TLGen_StickerSetCovered> featured = getMediaDataController().getFeaturedEmojiSets();
+            TLGen_StickerSetCovered covered = null;
             for (int i = 0; i < featured.size(); ++i) {
                 if (set.set.id == featured.get(i).set.id) {
                     covered = featured.get(i);
@@ -780,7 +781,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
 
     private void onFeaturedAddClick(View view) {
         final FeaturedStickerSetCell2 cell = (FeaturedStickerSetCell2) view.getParent();
-        final TLRPC.StickerSetCovered pack = cell.getStickerSet();
+        final TLGen_StickerSetCovered pack = cell.getStickerSet();
         if (loadingFeaturedStickerSets.contains(pack.set.id)) {
             return;
         }
@@ -1146,7 +1147,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             emojiPacks.add(set);
         }
     }
-    private void checkPack(TLRPC.StickerSetCovered covered) {
+    private void checkPack(TLGen_StickerSetCovered covered) {
         if (covered == null) {
             return;
         }
@@ -1166,15 +1167,15 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             emojiPacks.add(convertFeatured(covered));
         }
     }
-    private TLRPC.TL_messages_stickerSet convertFeatured(TLRPC.StickerSetCovered covered) {
+    private TLRPC.TL_messages_stickerSet convertFeatured(TLGen_StickerSetCovered covered) {
         if (covered == null) {
             return null;
         }
         TLRPC.TL_messages_stickerSet stickerSet = new TLRPC.TL_messages_stickerSet();
         stickerSet.set = covered.set;
-        if (covered instanceof TLRPC.TL_stickerSetFullCovered) {
-            stickerSet.documents = ((TLRPC.TL_stickerSetFullCovered) covered).documents;
-            stickerSet.packs = ((TLRPC.TL_stickerSetFullCovered) covered).packs;
+        if (covered instanceof TLGen_StickerSetCovered_stickerSetFullCovered) {
+            stickerSet.documents = ((TLGen_StickerSetCovered_stickerSetFullCovered) covered).documents;
+            stickerSet.packs = ((TLGen_StickerSetCovered_stickerSetFullCovered) covered).packs;
         } else {
             stickerSet.documents = covered.covers;
         }

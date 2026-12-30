@@ -1,5 +1,7 @@
 package org.telegram.messenger.utils;
 
+import org.telegram.tlgen.*;
+
 import android.content.Context;
 import android.util.Base64;
 import android.text.Spanned;
@@ -29,12 +31,12 @@ public final class OriGramArticleClipboard {
         return RichMessageConvert.blocksFromCharSequence(text);
     }
 
-    public static boolean copy(int account, CharSequence plain, TL_iv.RichMessage rich) {
+    public static boolean copy(int account, CharSequence plain, TLGen_RichMessage rich) {
         return copy(account, plain, rich, null);
     }
 
     /** Keep the editor's structural HTML as the portable fallback, and the original TL blocks privately. */
-    public static boolean copy(int account, CharSequence plain, TL_iv.RichMessage rich, String structuralHtml) {
+    public static boolean copy(int account, CharSequence plain, TLGen_RichMessage rich, String structuralHtml) {
         if (rich == null || rich.blocks == null || rich.blocks.isEmpty() || TextUtils.isEmpty(plain) || plain.length() > MAX_BYTES / 4) return false;
         SerializedData out = null;
         try {
@@ -57,13 +59,13 @@ public final class OriGramArticleClipboard {
         }
     }
 
-    public static TL_iv.RichMessage read(Context context, int account, CharSequence keyboardText) {
+    public static TLGen_RichMessage read(Context context, int account, CharSequence keyboardText) {
         byte[] payload = OriGramRichClipboard.readNative(context, UserConfig.getInstance(account).getClientUserId(), keyboardText);
         if (payload == null) return null;
         SerializedData in = null;
         try {
             in = new SerializedData(payload);
-            return TL_iv.RichMessage.TLdeserialize(in, in.readInt32(true), true);
+            return TLGen_RichMessage.TLdeserialize(in, in.readInt32(true), true);
         } catch (Exception e) {
             return null;
         } finally {

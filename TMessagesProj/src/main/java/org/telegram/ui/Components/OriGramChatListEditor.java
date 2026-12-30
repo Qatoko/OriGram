@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import org.telegram.tlgen.*;
+
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -940,26 +942,26 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         return -1;
     }
 
-    private static boolean onlineForPreview(TLRPC.User user,MessagesController controller,int now){
+    private static boolean onlineForPreview(TLGen_User user,MessagesController controller,int now){
         return user.status!=null&&(user.status.expires>now
                 ||user.status.expires<=0&&controller.onlinePrivacy.containsKey(user.id));
     }
 
-    private static MessageObject topPreviewMessage(MessagesController controller,TLRPC.Dialog dialog){
+    private static MessageObject topPreviewMessage(MessagesController controller,TLGen_Dialog dialog){
         ArrayList<MessageObject> list=controller.dialogMessage.get(dialog.id);
         if(list!=null)for(MessageObject message:list)
             if(message!=null&&!message.deleted&&message.getId()==dialog.top_message)return message;
         return null;
     }
 
-    private static int scorePreviewRole(int role, TLObject peer, TLRPC.Dialog dialog,
+    private static int scorePreviewRole(int role, TLObject peer, TLGen_Dialog dialog,
                                         MessagesController controller, int now) {
         // Category is the requirement; visual diversity is a preference.
         MessageObject message = topPreviewMessage(controller, dialog);
         int score = message == null ? 0 : 16;
         int unread = dialog.unread_count;
         boolean muted = controller.isDialogMuted(dialog.id, 0);
-        boolean verified = peer instanceof TLRPC.User ? ((TLRPC.User) peer).verified : ((TLRPC.Chat) peer).verified;
+        boolean verified = peer instanceof TLGen_User ? ((TLGen_User) peer).verified : ((TLGen_Chat) peer).verified;
         if (dialog.pinned == (role == 0)) score += 3;
         if (muted == (role == 2)) score += 2;
         if ((unread > 0) == (role == 0 || role == 2 || role == 3)) score += 2;
@@ -967,14 +969,14 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         if (role == 2 && unread >= 10 && unread <= 999) score += 2;
         if (role == 3 && unread >= 1000) score += 2;
         if (role == 3 && verified) score += 2;
-        if (role == 1 && onlineForPreview((TLRPC.User) peer, controller, now)) score += 3;
+        if (role == 1 && onlineForPreview((TLGen_User) peer, controller, now)) score += 3;
         if (role == 1 && message != null && message.isOutOwner() && dialog.read_outbox_max_id >= message.getId()) score += 2;
         if (role == 2) {
-            TLRPC.Chat chat = (TLRPC.Chat) peer;
+            TLGen_Chat chat = (TLGen_Chat) peer;
             java.util.List<TLRPC.TL_forumTopic> topics = controller.getTopicsController().getTopics(chat.id);
             if (topics != null && !topics.isEmpty()) score += 4;
         }
-        if (peer instanceof TLRPC.User ? ((TLRPC.User) peer).photo != null : ((TLRPC.Chat) peer).photo != null) score += 2;
+        if (peer instanceof TLGen_User ? ((TLGen_User) peer).photo != null : ((TLGen_Chat) peer).photo != null) score += 2;
         return score;
     }
 
@@ -984,23 +986,23 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         if (!useReal || !UserConfig.getInstance(account).isClientActivated()) return result;
         MessagesController controller = MessagesController.getInstance(account);
         int now = ConnectionsManager.getInstance(account).getCurrentTime();
-        TLRPC.Dialog[] best = new TLRPC.Dialog[5];
+        TLGen_Dialog[] best = new TLGen_Dialog[5];
         TLObject[] bestPeers = new TLObject[5];
         int[] scores = {-1,-1,-1,-1,-1};
-        TLRPC.Dialog[] unmutedBest = new TLRPC.Dialog[SAMPLE_COUNT];
+        TLGen_Dialog[] unmutedBest = new TLGen_Dialog[SAMPLE_COUNT];
         TLObject[] unmutedPeers = new TLObject[SAMPLE_COUNT];
         int[] unmutedScores = {-1,-1,-1,-1};
-        for (TLRPC.Dialog dialog : controller.getAllDialogs()) {
-            if (dialog == null || dialog.id == 0 || dialog instanceof TLRPC.TL_dialogFolder
-                    || dialog instanceof TLRPC.TL_dialogCommunity || DialogObject.isEncryptedDialog(dialog.id)) continue;
+        for (TLGen_Dialog dialog : controller.getAllDialogs()) {
+            if (dialog == null || dialog.id == 0 || dialog instanceof TLGen_Dialog_dialogFolder
+                    || dialog instanceof TLGen_Dialog_dialogCommunity || DialogObject.isEncryptedDialog(dialog.id)) continue;
             TLObject peer = dialog.id > 0 ? controller.getUser(dialog.id) : controller.getChat(-dialog.id);
-            if (peer instanceof TLRPC.User) {
-                TLRPC.User user = (TLRPC.User) peer;
+            if (peer instanceof TLGen_User) {
+                TLGen_User user = (TLGen_User) peer;
                 if (UserObject.isUserSelf(user) || UserObject.isDeleted(user)
                         || UserObject.isReplyUser(user) || UserObject.isAnonymous(user)
                         || android.text.TextUtils.isEmpty(user.first_name) && android.text.TextUtils.isEmpty(user.last_name)) continue;
-            } else if (peer instanceof TLRPC.Chat) {
-                TLRPC.Chat chat = (TLRPC.Chat) peer;
+            } else if (peer instanceof TLGen_Chat) {
+                TLGen_Chat chat = (TLGen_Chat) peer;
                 if (ChatObject.isNotInChat(chat) || android.text.TextUtils.isEmpty(chat.title)) continue;
             } else continue;
             int role = previewRole(OriGramAvatarShape.typeForPeer(peer));
@@ -1009,8 +1011,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             if (role < SAMPLE_COUNT && score > unmutedScores[role]) {
                 int unread = dialog.unread_count;
                 boolean muted = controller.isDialogMuted(dialog.id, 0);
-                if (peer instanceof TLRPC.Chat && ((TLRPC.Chat) peer).forum) {
-                    int[] counts = controller.getTopicsController().getForumUnreadCount(((TLRPC.Chat) peer).id);
+                if (peer instanceof TLGen_Chat && ((TLGen_Chat) peer).forum) {
+                    int[] counts = controller.getTopicsController().getForumUnreadCount(((TLGen_Chat) peer).id);
                     unread = counts == null ? 0 : counts[0];
                     muted = muted && (counts == null || counts[3] == 0);
                 }

@@ -40,6 +40,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.support.LongSparseIntArray;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.SimpleTextView;
@@ -79,9 +80,9 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
     private boolean multipleSelectionAllowed;
 
     public interface PhonebookShareAlertDelegate {
-        void didSelectContact(TLRPC.User user, boolean notify, int scheduleDate, long effectId, boolean invertMedia, long payStars);
+        void didSelectContact(TLGen_User user, boolean notify, int scheduleDate, long effectId, boolean invertMedia, long payStars);
 
-        default void didSelectContacts(ArrayList<TLRPC.User> users, String caption, boolean notify, int scheduleDate, long effectId, boolean invertMedia, long payStars) {
+        default void didSelectContacts(ArrayList<TLGen_User> users, String caption, boolean notify, int scheduleDate, long effectId, boolean invertMedia, long payStars) {
 
         }
     }
@@ -95,12 +96,12 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         private CheckBox2 checkBox;
 
         private AvatarDrawable avatarDrawable;
-        private TLRPC.User currentUser;
+        private TLGen_User currentUser;
         private int currentId;
 
         private CharSequence currentName;
         private CharSequence currentStatus;
-        private TLRPC.User formattedPhoneNumberUser;
+        private TLGen_User formattedPhoneNumberUser;
         private CharSequence formattedPhoneNumber;
 
         private String lastName;
@@ -154,7 +155,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
             currentId = id;
         }
 
-        public void setData(TLRPC.User user, CharSequence name, CharSequence status, boolean divider) {
+        public void setData(TLGen_User user, CharSequence name, CharSequence status, boolean divider) {
             if (user == null && name == null && status == null) {
                 currentStatus = null;
                 currentName = null;
@@ -176,7 +177,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
             CharSequence run();
         }
 
-        public void setData(TLRPC.User user, CharSequence name, CharSequenceCallback status, boolean divider) {
+        public void setData(TLGen_User user, CharSequence name, CharSequenceCallback status, boolean divider) {
             setData(user, name, (CharSequence) null, divider);
             Utilities.globalQueue.postRunnable(() -> {
                 final CharSequence newCurrentStatus = status.run();
@@ -326,8 +327,8 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         public static ListItemID of(Object object) {
             if (object instanceof ContactsController.Contact) {
                 return new ListItemID(Type.CONTACT, ((ContactsController.Contact) object).contact_id);
-            } else if (object instanceof TLRPC.User) {
-                return new ListItemID(Type.USER, ((TLRPC.User) object).id);
+            } else if (object instanceof TLGen_User) {
+                return new ListItemID(Type.USER, ((TLGen_User) object).id);
             }
             return null;
         }
@@ -489,7 +490,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
                         lastName = contact.last_name;
                     }
                 } else {
-                    TLRPC.User user = (TLRPC.User) object;
+                    TLGen_User user = (TLGen_User) object;
                     contact = new ContactsController.Contact();
                     firstName = contact.first_name = user.first_name;
                     lastName = contact.last_name = user.last_name;
@@ -661,7 +662,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
                 final long liveUser = live.user == null ? 0 : live.user.id;
                 if (savedUser != liveUser) return null;
                 current = live;
-            } else if (!(item instanceof TLRPC.User)) {
+            } else if (!(item instanceof TLGen_User)) {
                 return null;
             }
             final ListItemID id = ListItemID.of(current);
@@ -691,19 +692,19 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         return !selectedContactsOrder.isEmpty();
     }
 
-    static ArrayList<TLRPC.User> getOriGramDraftPreviewUsers(OriGramContactsDraft draft, int account) {
-        final ArrayList<TLRPC.User> users = new ArrayList<>(draft.contacts.size());
+    static ArrayList<TLGen_User> getOriGramDraftPreviewUsers(OriGramContactsDraft draft, int account) {
+        final ArrayList<TLGen_User> users = new ArrayList<>(draft.contacts.size());
         for (Object item : draft.contacts) {
             users.add(prepareContact(item, account));
         }
         return users;
     }
 
-    private TLRPC.User prepareContact(Object object) {
+    private TLGen_User prepareContact(Object object) {
         return prepareContact(object, parentAlert.currentAccount);
     }
 
-    private static TLRPC.User prepareContact(Object object, int account) {
+    private static TLGen_User prepareContact(Object object, int account) {
         ContactsController.Contact contact;
         String firstName;
         String lastName;
@@ -717,7 +718,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
                 lastName = contact.last_name;
             }
         } else {
-            TLRPC.User user = (TLRPC.User) object;
+            TLGen_User user = (TLGen_User) object;
             contact = new ContactsController.Contact();
             firstName = contact.first_name = user.first_name;
             lastName = contact.last_name = user.last_name;
@@ -726,11 +727,11 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         }
 
         String name = ContactsController.formatName(firstName, lastName);
-        ArrayList<TLRPC.User> result = null;
+        ArrayList<TLGen_User> result = null;
         ArrayList<AndroidUtilities.VcardItem> items = new ArrayList<>();
         ArrayList<AndroidUtilities.VcardItem> phones = new ArrayList<>();
         ArrayList<AndroidUtilities.VcardItem> other = new ArrayList<>();
-        ArrayList<TLRPC.RestrictionReason> vcard = null;
+        ArrayList<TLGen_RestrictionReason> vcard = null;
         if (contact.key != null) {
             Uri uri = Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_VCARD_URI, contact.key);
             result = AndroidUtilities.loadVCardFromStream(uri, account, true, items, name);
@@ -740,7 +741,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
             item.vcardData.add(item.fullData = "TEL;MOBILE:+" + contact.user.phone);
             phones.add(item);
         }
-        TLRPC.User user = contact.user;
+        TLGen_User user = contact.user;
         if (result != null) {
             for (int a = 0; a < items.size(); a++) {
                 AndroidUtilities.VcardItem item = items.get(a);
@@ -762,7 +763,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
                 }
             }
             if (!result.isEmpty()) {
-                TLRPC.User u = result.get(0);
+                TLGen_User u = result.get(0);
                 vcard = u.restriction_reason;
                 if (TextUtils.isEmpty(firstName)) {
                     firstName = u.first_name;
@@ -771,7 +772,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
             }
         }
 
-        TLRPC.User currentUser = new TLRPC.TL_userContact_old2();
+        TLGen_User currentUser = new TLRPC.TL_userContact_old2();
 
         if (user != null) {
             currentUser.id = user.id;
@@ -820,7 +821,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
                 }
             }
             currentUser.restriction_reason.clear();
-            TLRPC.RestrictionReason reason = new TLRPC.RestrictionReason();
+            TLGen_RestrictionReason reason = new TLGen_RestrictionReason();
             reason.text = builder.toString();
             reason.reason = "";
             reason.platform = "";
@@ -837,7 +838,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         }
         sendPressed = true;
 
-        ArrayList<TLRPC.User> users = new ArrayList<>(selectedContacts.size());
+        ArrayList<TLGen_User> users = new ArrayList<>(selectedContacts.size());
         for (ListItemID id : selectedContactsOrder) {
             Object object = selectedContacts.get(id);
             users.add(prepareContact(object));
@@ -848,8 +849,8 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         });
     }
 
-    public ArrayList<TLRPC.User> getSelected() {
-        ArrayList<TLRPC.User> users = new ArrayList<>(selectedContacts.size());
+    public ArrayList<TLGen_User> getSelected() {
+        ArrayList<TLGen_User> users = new ArrayList<>(selectedContacts.size());
         for (ListItemID id : selectedContactsOrder) {
             Object object = selectedContacts.get(id);
             users.add(prepareContact(object));
@@ -1164,7 +1165,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
             if (holder.getItemViewType() == 0) {
                 UserCell userCell = (UserCell) holder.itemView;
                 Object object = getItem(section, position);
-                TLRPC.User user = null;
+                TLGen_User user = null;
                 boolean divider = section != getSectionCount() - 2 || position != getCountForSection(section) - 1;
                 if (object instanceof ContactsController.Contact) {
                     ContactsController.Contact contact = (ContactsController.Contact) object;
@@ -1175,10 +1176,10 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
                         userCell.setData(null, ContactsController.formatName(contact.first_name, contact.last_name), () -> contact.phones.isEmpty() ? "" : PhoneFormat.getInstance().format(contact.phones.get(0)), divider);
                     }
                 } else {
-                    user = (TLRPC.User) object;
+                    user = (TLGen_User) object;
                 }
                 if (user != null) {
-                    final TLRPC.User finalUser = user;
+                    final TLGen_User finalUser = user;
                     userCell.setData(user, null, () -> PhoneFormat.getInstance().format("+" + finalUser.phone), divider);
                 }
 
@@ -1246,7 +1247,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
             AndroidUtilities.runOnUIThread(() -> {
                 final int currentAccount = UserConfig.selectedAccount;
                 final ArrayList<ContactsController.Contact> contactsCopy = new ArrayList<>(ContactsController.getInstance(currentAccount).contactsBook.values());
-                final ArrayList<TLRPC.TL_contact> contactsCopy2 = new ArrayList<>(ContactsController.getInstance(currentAccount).contacts);
+                final ArrayList<TLGen_Contact> contactsCopy2 = new ArrayList<>(ContactsController.getInstance(currentAccount).contacts);
                 Utilities.searchQueue.postRunnable(() -> {
                     String search1 = query.trim().toLowerCase();
                     if (search1.length() == 0) {
@@ -1313,11 +1314,11 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
                     }
 
                     for (int a = 0; a < contactsCopy2.size(); a++) {
-                        TLRPC.TL_contact contact = contactsCopy2.get(a);
+                        TLGen_Contact contact = contactsCopy2.get(a);
                         if (foundUids.indexOfKey(contact.user_id) >= 0) {
                             continue;
                         }
-                        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(contact.user_id);
+                        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(contact.user_id);
                         String name = ContactsController.formatName(user.first_name, user.last_name).toLowerCase();
                         String tName = LocaleController.getInstance().getTranslitString(name);
                         if (name.equals(tName)) {
@@ -1405,7 +1406,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
 
                 boolean divider = position != getItemCount() - 2;
                 Object object = getItem(position);
-                TLRPC.User user = null;
+                TLGen_User user = null;
                 if (object instanceof ContactsController.Contact) {
                     ContactsController.Contact contact = (ContactsController.Contact) object;
                     if (contact.user != null) {
@@ -1415,10 +1416,10 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
                         userCell.setData(null, searchResultNames.get(position - 1), () -> contact.phones.isEmpty() ? "" : PhoneFormat.getInstance().format(contact.phones.get(0)), divider);
                     }
                 } else {
-                    user = (TLRPC.User) object;
+                    user = (TLGen_User) object;
                 }
                 if (user != null) {
-                    final TLRPC.User finalUser = user;
+                    final TLGen_User finalUser = user;
                     userCell.setData(user, searchResultNames.get(position - 1), () -> PhoneFormat.getInstance().format("+" + finalUser.phone), divider);
                 }
 

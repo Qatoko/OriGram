@@ -1,5 +1,7 @@
 package org.telegram.ui.Cells;
 
+import org.telegram.tlgen.*;
+
 import static com.google.zxing.common.detector.MathUtils.distance;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.ui.ActionBar.FloatingToolbar.STYLE_THEME;
@@ -2290,7 +2292,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
             try {
                 final int from = Math.min(selectionStart, selectionEnd);
                 final int to = Math.max(selectionStart, selectionEnd);
-                final org.telegram.tgnet.tl.TL_iv.RichMessage payload =
+                final org.telegram.tlgen.TLGen_RichMessage payload =
                         from <= 0 && to >= rich.joinedText.length() && rich.richMessage != null
                         ? rich.richMessage : org.telegram.ui.iv.RichEditorListView.richFromClipboardHtml(html);
                 if (org.telegram.messenger.utils.OriGramArticleClipboard.copy(

@@ -472,33 +472,31 @@ public final class OriGramSettingsCapsules {
     /** The same section surface also supports mixed grids and lists with custom exclusions. */
     public static void install(RecyclerListView list, Theme.ResourcesProvider provider,
                                java.util.function.Predicate<View> includedView, IntPredicate included) {
-        list.setSections(view -> !java.util.Objects.equals(view.getTag(), RecyclerListView.TAG_NOT_SECTION)
-                        && includedView.test(view),
-                type -> included.test(type), AndroidUtilities.dp(SECTION_SIDE_DP), AndroidUtilities.dp(SECTION_RADIUS_DP), true);
-        list.setSectionsDrawBackground(true);
-        // Custom rounded surfaces leave transparent corner pixels. Paint the themed
-        // background underneath the entire list instead of skipping section bounds.
-        list.setSectionsDrawingMode(RecyclerListView.SectionsDrawingMode.FULL_BACKGROUND);
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Path path = new Path();
         final float[] radii = new float[8];
-        list.setSectionsBackgroundDrawer((canvas, rect, top, bottom, alpha) -> {
-            int background = Theme.getColor(Theme.key_windowBackgroundGray, provider);
-            int card = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
-            if (card == Theme.getColor(Theme.key_dialogBackground, provider)) {
-                card = background;
-                background = Theme.getColor(Theme.key_dialogBackground, provider);
-            }
-            paint.setColor(Theme.multAlpha(ColorUtils.blendARGB(background, card, .55f), alpha));
-            if (top.equals(bottom)) {
-                canvas.drawRoundRect(rect, top, top, paint);
-            } else {
-                radii[0] = radii[1] = radii[2] = radii[3] = top;
-                radii[4] = radii[5] = radii[6] = radii[7] = bottom;
-                path.rewind();
-                path.addRoundRect(rect, radii, Path.Direction.CW);
-                canvas.drawPath(path, paint);
-            }
-        });
+        list.setSections(view -> !java.util.Objects.equals(view.getTag(), RecyclerListView.TAG_NOT_SECTION)
+                        && includedView.test(view),
+                type -> included.test(type), AndroidUtilities.dp(SECTION_SIDE_DP), AndroidUtilities.dp(SECTION_RADIUS_DP),
+                (canvas, rect, top, bottom, alpha) -> {
+                    int background = Theme.getColor(Theme.key_windowBackgroundGray, provider);
+                    int card = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
+                    if (card == Theme.getColor(Theme.key_dialogBackground, provider)) {
+                        card = background;
+                        background = Theme.getColor(Theme.key_dialogBackground, provider);
+                    }
+                    paint.setColor(Theme.multAlpha(ColorUtils.blendARGB(background, card, .55f), alpha));
+                    if (top.equals(bottom)) {
+                        canvas.drawRoundRect(rect, top, top, paint);
+                    } else {
+                        radii[0] = radii[1] = radii[2] = radii[3] = top;
+                        radii[4] = radii[5] = radii[6] = radii[7] = bottom;
+                        path.rewind();
+                        path.addRoundRect(rect, radii, Path.Direction.CW);
+                        canvas.drawPath(path, paint);
+                    }
+                }, true);
+        list.setSectionsDrawBackground(true);
+        list.setSectionsDrawingMode(RecyclerListView.SectionsDrawingMode.FULL_BACKGROUND);
     }
 }

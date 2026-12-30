@@ -10,7 +10,6 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.LocaleController;
-import org.telegram.messenger.MediaController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -27,8 +26,8 @@ import org.telegram.utils.settings.SharedSettings;
 /** OriGram sound settings. */
 public class AudioRecorderSettingsActivity extends BaseFragment {
     private static final int TYPE_HEADER = 0;
-    private static final int TYPE_VALUE = 2;
-    private static final int TYPE_INFO = 3;
+    private static final int TYPE_VALUE = 1;
+    private static final int TYPE_INFO = 2;
 
     private static final int ROW_GENERAL_HEADER = 0;
     private static final int ROW_NOISE_SUPPRESSION = 1;
@@ -75,9 +74,6 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
     }
 
     private void onRowClicked(int position) {
-        if (!MediaController.shouldUseAudioRecorderV2(currentAccount)) {
-            return;
-        }
         if (position == ROW_NOISE_SUPPRESSION) {
             showNoiseSuppressionChoice();
         }
@@ -125,9 +121,7 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
-            int position = holder.getAdapterPosition();
-            return MediaController.shouldUseAudioRecorderV2(currentAccount)
-                    && position == ROW_NOISE_SUPPRESSION;
+            return holder.getAdapterPosition() == ROW_NOISE_SUPPRESSION;
         }
 
         @NonNull
@@ -137,9 +131,7 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
             if (viewType == TYPE_HEADER) {
                 view = new HeaderCell(context);
             } else if (viewType == TYPE_VALUE) {
-                TextSettingsCell cell = new TextSettingsCell(context);
-                cell.setCanDisable(true);
-                view = cell;
+                view = new TextSettingsCell(context);
             } else {
                 view = new TextInfoPrivacyCell(context);
             }
@@ -152,12 +144,10 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
 
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-            boolean enabled = MediaController.shouldUseAudioRecorderV2(currentAccount);
             if (holder.getItemViewType() == TYPE_HEADER) {
                 ((HeaderCell) holder.itemView).setText(LocaleController.getString(R.string.AudioRecorderSettings));
             } else if (holder.getItemViewType() == TYPE_VALUE) {
                 TextSettingsCell cell = (TextSettingsCell) holder.itemView;
-                cell.setEnabled(enabled);
                 cell.setTextAndValue(
                         LocaleController.getString(R.string.AudioRecorderNoiseSuppression),
                         noiseSuppressionLabel(

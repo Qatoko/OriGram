@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import org.telegram.tlgen.*;
+
 import android.text.SpannableStringBuilder;
 
 import org.telegram.messenger.MediaController;
@@ -147,7 +149,7 @@ final class OriGramDraftPhotoCodec {
             if (stickers >= 0) {
                 photo.stickers = new ArrayList<>(stickers);
                 for (int i = 0; i < stickers; i++) {
-                    photo.stickers.add(TLRPC.InputDocument.TLdeserialize(in, in.readInt32(true), true));
+                    photo.stickers.add(TLGen_InputDocument.TLdeserialize(in, in.readInt32(true), true));
                 }
             }
             photo.editedInfo = video(in);

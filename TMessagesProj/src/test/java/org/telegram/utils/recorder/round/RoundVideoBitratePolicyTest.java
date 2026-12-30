@@ -7,6 +7,13 @@ import org.junit.Test;
 
 public class RoundVideoBitratePolicyTest {
     @Test
+    public void dualCameraKeepsAdaptiveModeAndScalesFixedRates() {
+        assertEquals(RoundVideoBitratePolicy.ADAPTIVE, RoundVideoBitratePolicy.forFrame(RoundVideoBitratePolicy.ADAPTIVE, true));
+        assertEquals(1_500_000, RoundVideoBitratePolicy.forFrame(1_000_000, true));
+        assertEquals(1_000_000, RoundVideoBitratePolicy.forFrame(1_000_000, false));
+    }
+
+    @Test
     public void shortRecordingStartsAtMaximumQuality() {
         assertEquals(2_000_000, RoundVideoBitratePolicy.target(0, 0, 60_000));
     }

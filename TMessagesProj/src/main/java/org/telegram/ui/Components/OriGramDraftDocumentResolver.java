@@ -1,12 +1,14 @@
 package org.telegram.ui.Components;
 
+import org.telegram.tlgen.*;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLObject;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLRPC;
 
 import java.util.ArrayList;
@@ -54,31 +56,31 @@ final class OriGramDraftDocumentResolver {
             if (ref.channel != first.channel) { callback.accept(null); return; }
             ids.add(ref.message);
         }
-        TLObject request;
+        TLMethod<?> request;
         if (first.channel != 0) {
-            TLRPC.Chat source = controller.getChat(first.channel);
+            TLGen_Chat source = controller.getChat(first.channel);
             if (source == null || !ChatObject.isChannel(source) || source.access_hash == 0) {
                 callback.accept(null);
                 return;
             }
-            TLRPC.TL_channels_getMessages req = new TLRPC.TL_channels_getMessages();
+            TLMethod_channels_getMessages req = new TLMethod_channels_getMessages();
             req.channel = MessagesController.getInputChannel(source);
-            req.id = ids;
+            req.id = MessagesController.getInputMessages(ids);
             request = req;
         } else {
-            TLRPC.TL_messages_getMessages req = new TLRPC.TL_messages_getMessages();
-            req.id = ids;
+            TLMethod_messages_getMessages req = new TLMethod_messages_getMessages();
+            req.id = MessagesController.getInputMessages(ids);
             request = req;
         }
         ConnectionsManager.getInstance(account).sendRequest(request, (response, error) ->
                 AndroidUtilities.runOnUIThread(() -> {
                     if (UserConfig.getInstance(account).getClientUserId() != user
-                            || error != null || !(response instanceof TLRPC.messages_Messages)) {
+                            || error != null || !(response instanceof TLGen_messages_Messages)) {
                         callback.accept(null);
                         return;
                     }
-                    TLRPC.messages_Messages result = (TLRPC.messages_Messages) response;
-                    for (TLRPC.Chat source : result.chats) {
+                    TLGen_messages_Messages result = (TLGen_messages_Messages) response;
+                    for (TLGen_Chat source : result.chats) {
                         if (first.dialog == -source.id && (source.noforwards || source.migrated_to != null)) {
                             callback.accept(null);
                             return;

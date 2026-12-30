@@ -1,5 +1,7 @@
 package org.telegram.ui;
 
+import org.telegram.tlgen.*;
+
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -267,11 +269,11 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         final long time;
         final String[] icons;
         final TLRPC.Message message;
-        final TLRPC.InputPeer peer;
+        final TLGen_InputPeer peer;
         final int account;
         final long userId;
 
-        UpdateOffer(String version, String commit, long time, String[] icons, TLRPC.Message message, TLRPC.InputPeer peer, int account) {
+        UpdateOffer(String version, String commit, long time, String[] icons, TLRPC.Message message, TLGen_InputPeer peer, int account) {
             this.account = account;
             this.userId = UserConfig.getInstance(account).getClientUserId();
             this.version = version;
@@ -286,9 +288,9 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     // Normal Telegram new-message path; no separate connection or history request.
     public static void onNewMessages(int account, long dialogId, java.util.ArrayList<MessageObject> messages) {
         if (dialogId != -BUILD_CHANNEL || !UserConfig.isValidAccount(account) || !isAutoUpdateEnabled()) return;
-        TLRPC.Chat chat = MessagesController.getInstance(account).getChat(BUILD_CHANNEL);
+        TLGen_Chat chat = MessagesController.getInstance(account).getChat(BUILD_CHANNEL);
         if (chat == null || !ChatObject.isChannel(chat) || ChatObject.isNotInChat(chat)) return;
-        TLRPC.InputPeer peer = MessagesController.getInputPeer(chat);
+        TLGen_InputPeer peer = MessagesController.getInputPeer(chat);
         if (peer == null) return;
         UpdateOffer best = getOffer();
         UpdateOffer before = best;
@@ -743,9 +745,9 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         return 0;
     }
 
-    private void checkCatalog(TLRPC.InputPeer peer) {
+    private void checkCatalog(TLGen_InputPeer peer) {
         final long requestEventGeneration = eventGeneration;
-        TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+        TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
         req.peer = peer;
         req.limit = 30;
         requestId = ConnectionsManager.getInstance(account).sendRequest(req, (response, error) ->
@@ -757,7 +759,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                         close(false);
                         return;
                     }
-                    if (!(response instanceof TLRPC.messages_Messages)) {
+                    if (!(response instanceof TLGen_messages_Messages)) {
                         fail(R.string.OriGramUpdateCheckFailed);
                         return;
                     }
@@ -768,7 +770,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                     long currentTime = installedBuildTime();
                     TLRPC.Message newest = null;
                     String[] available = null;
-                    for (TLRPC.Message item : ((TLRPC.messages_Messages) response).messages) {
+                    for (TLRPC.Message item : ((TLGen_messages_Messages) response).messages) {
                         if (item.peer_id == null || item.peer_id.channel_id != BUILD_CHANNEL) continue;
                         TLRPC.Document doc = MessageObject.getDocument(item);
                         if (doc == null || item.message == null) continue;
@@ -1058,7 +1060,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             // Reuse a known authorized account; otherwise try the selected account,
             // then other signed-in accounts. Never reuse one account's input peer in another.
             int source = preferredAccount;
-            TLRPC.Chat chat = findBuildChannel(source);
+            TLGen_Chat chat = findBuildChannel(source);
             if (chat == null) {
                 source = requestedAccount;
                 chat = findBuildChannel(source);
@@ -1074,7 +1076,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                 }
             }
             final int foundAccount = source;
-            final TLRPC.Chat found = chat;
+            final TLGen_Chat found = chat;
             final long foundUserId = found == null ? 0 : UserConfig.getInstance(foundAccount).getClientUserId();
             AndroidUtilities.runOnUIThread(() -> {
                 if (closed) return;
@@ -1084,55 +1086,55 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                 }
                 account = foundAccount;
                 MessagesController.getInstance(account).putChat(found, true);
-                TLRPC.InputPeer peer = MessagesController.getInputPeer(found);
+                TLGen_InputPeer peer = MessagesController.getInputPeer(found);
                 if (update) checkCatalog(peer); else search(peer);
             });
         });
     }
 
-    private static TLRPC.Chat findBuildChannel(int account) {
+    private static TLGen_Chat findBuildChannel(int account) {
         if (!UserConfig.isValidAccount(account)) return null;
-        TLRPC.Chat chat = MessagesController.getInstance(account).getChat(BUILD_CHANNEL);
+        TLGen_Chat chat = MessagesController.getInstance(account).getChat(BUILD_CHANNEL);
         if (chat == null) chat = MessagesStorage.getInstance(account).getChatSync(BUILD_CHANNEL);
         return chat != null && ChatObject.isChannel(chat) && !ChatObject.isNotInChat(chat) ? chat : null;
     }
 
-    private void search(TLRPC.InputPeer peer) {
+    private void search(TLGen_InputPeer peer) {
         AndroidUtilities.cancelRunOnUIThread(catalogTimeout);
         AndroidUtilities.runOnUIThread(catalogTimeout, 20000);
-        TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
+        TLMethod_messages_search req = new TLMethod_messages_search();
         req.peer = peer;
         req.q = filename;
         req.saved_reaction = null;
-        req.filter = new TLRPC.TL_inputMessagesFilterDocument();
+        req.filter = new TLGen_MessagesFilter_inputMessagesFilterDocument();
         req.limit = 30;
         requestId = ConnectionsManager.getInstance(account).sendRequest(req, (response, error) ->
                 AndroidUtilities.runOnUIThread(() -> {
                     requestId = 0;
                     if (closed || document != null) return;
-                    if (response instanceof TLRPC.messages_Messages && find((TLRPC.messages_Messages) response)) return;
+                    if (response instanceof TLGen_messages_Messages && find((TLGen_messages_Messages) response)) return;
                     // Some Telegram clients/servers don't index complete filenames.
                     // The recent channel history is a reliable fallback.
                     history(peer);
                 }));
     }
 
-    private void history(TLRPC.InputPeer peer) {
+    private void history(TLGen_InputPeer peer) {
         AndroidUtilities.cancelRunOnUIThread(catalogTimeout);
         AndroidUtilities.runOnUIThread(catalogTimeout, 20000);
-        TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+        TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
         req.peer = peer;
         req.limit = 100;
         requestId = ConnectionsManager.getInstance(account).sendRequest(req, (response, error) ->
                 AndroidUtilities.runOnUIThread(() -> {
                     requestId = 0;
                     if (closed || document != null) return;
-                    if (response instanceof TLRPC.messages_Messages && find((TLRPC.messages_Messages) response)) return;
+                    if (response instanceof TLGen_messages_Messages && find((TLGen_messages_Messages) response)) return;
                     fail(R.string.OriGramSystemIconUnavailable);
                 }));
     }
 
-    private boolean find(TLRPC.messages_Messages result) {
+    private boolean find(TLGen_messages_Messages result) {
         for (TLRPC.Message item : result.messages) {
             TLRPC.Document candidate = MessageObject.getDocument(item);
             if (item.peer_id == null || item.peer_id.channel_id != BUILD_CHANNEL || candidate == null

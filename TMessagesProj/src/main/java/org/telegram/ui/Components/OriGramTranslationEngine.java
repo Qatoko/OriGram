@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import org.telegram.tlgen.*;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.Uri;
@@ -359,7 +361,7 @@ public final class OriGramTranslationEngine {
         CancellationSignal signal = request.transport;
         Utilities.Callback<String> finish = value -> complete(request, value);
         if (provider == SharedConfig.TRANSLATE_TELEGRAM) {
-            TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
+            TLMethod_messages_translateText req = new TLMethod_messages_translateText();
             req.flags = 2;
             TLRPC.TL_textWithEntities sample = new TLRPC.TL_textWithEntities();
             sample.text = text;
@@ -367,8 +369,8 @@ public final class OriGramTranslationEngine {
             req.to_lang = target;
             int requestId = ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
                 String result = null;
-                if (response instanceof TLRPC.TL_messages_translateResult) {
-                    var items = ((TLRPC.TL_messages_translateResult) response).result;
+                if (response instanceof TLGen_messages_TranslatedText) {
+                    var items = ((TLGen_messages_TranslatedText) response).result;
                     if (!items.isEmpty() && items.get(0) != null) result = items.get(0).text;
                 }
                 finish.run(result);

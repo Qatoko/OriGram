@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import org.telegram.tlgen.*;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
@@ -44,7 +46,7 @@ public final class OriGramReactionButton extends OriGramActionButton {
                 }
             } catch (NumberFormatException ignored) {}
         }
-        TLRPC.TL_availableReaction available = reaction == null ? null :
+        TLGen_AvailableReaction available = reaction == null ? null :
                 MediaDataController.getInstance(account).getReactionsMap().get(reaction);
         if (available != null && available.static_icon != null) {
             fallbackReaction = null;

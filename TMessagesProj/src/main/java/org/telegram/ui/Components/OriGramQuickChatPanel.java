@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import org.telegram.tlgen.*;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.animation.ValueAnimator;
@@ -58,12 +60,12 @@ public final class OriGramQuickChatPanel extends LinearLayout {
             this.searchTitle = this.title.toLowerCase(Locale.ROOT);
             // A topic has its own title, not the public address of the parent forum.
             if (topic == null) {
-                if (peer instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) peer;
+                if (peer instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) peer;
                     addUsername(user.username);
                     addActiveUsernames(user.usernames);
-                } else if (peer instanceof TLRPC.Chat) {
-                    TLRPC.Chat chat = (TLRPC.Chat) peer;
+                } else if (peer instanceof TLGen_Chat) {
+                    TLGen_Chat chat = (TLGen_Chat) peer;
                     addUsername(chat.username);
                     addActiveUsernames(chat.usernames);
                 }
@@ -85,8 +87,8 @@ public final class OriGramQuickChatPanel extends LinearLayout {
             if (!searchUsernames.contains(normalized)) searchUsernames.add(normalized);
         }
 
-        private void addActiveUsernames(java.util.List<TLRPC.TL_username> usernames) {
-            if (usernames != null) for (TLRPC.TL_username username : usernames) {
+        private void addActiveUsernames(java.util.List<TLGen_Username> usernames) {
+            if (usernames != null) for (TLGen_Username username : usernames) {
                 if (username != null && username.active) addUsername(username.username);
             }
         }
@@ -380,9 +382,9 @@ public final class OriGramQuickChatPanel extends LinearLayout {
                         OriGramPreviewAvatars.forSample((int) entry.id)));
             } else if (entry.topic != null) {
                 ForumUtilities.setTopicIcon(getContext(), avatar.getImageReceiver(), entry.topic, true, true, provider);
-                if (entry.peer instanceof TLRPC.Chat) status = ((TLRPC.Chat) entry.peer).title;
-            } else if (entry.peer instanceof TLRPC.User) {
-                TLRPC.User user = (TLRPC.User) entry.peer;
+                if (entry.peer instanceof TLGen_Chat) status = ((TLGen_Chat) entry.peer).title;
+            } else if (entry.peer instanceof TLGen_User) {
+                TLGen_User user = (TLGen_User) entry.peer;
                 placeholder.setInfo(account, user);
                 if (UserObject.isUserSelf(user)) {
                     placeholder.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
@@ -393,15 +395,15 @@ public final class OriGramQuickChatPanel extends LinearLayout {
                     OriGramAvatarShape.applyTo(avatar.getImageReceiver(), user, dp(18), dp(18));
                     status = user.bot ? UserObject.getBotStatus(user) : LocaleController.formatUserStatus(account, user, new boolean[1], null);
                 }
-            } else if (entry.peer instanceof TLRPC.Chat) {
-                TLRPC.Chat chat = (TLRPC.Chat) entry.peer;
+            } else if (entry.peer instanceof TLGen_Chat) {
+                TLGen_Chat chat = (TLGen_Chat) entry.peer;
                 placeholder.setInfo(account, chat);
                 avatar.setRoundRadius(dp(ChatObject.isForum(chat) ? 13 : 18));
                 avatar.setForUserOrChat(chat, placeholder);
                 OriGramAvatarShape.applyTo(avatar.getImageReceiver(), chat, dp(ChatObject.isForum(chat) ? 13 : 18), dp(18));
                 // The switcher is a local snapshot, so never display a loading
                 // subtitle that requires a network request to resolve.
-                TLRPC.ChatFull full = MessagesController.getInstance(account).getChatFull(chat.id);
+                TLGen_ChatFull full = MessagesController.getInstance(account).getChatFull(chat.id);
                 if (full != null && full.participants_count > 0) {
                     status = ChatAvatarContainer.getChatSubtitle(chat, full, 0);
                 } else if (chat.participants_count > 0) {

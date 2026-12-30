@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import org.telegram.tlgen.*;
+
 import android.graphics.Path;
 import org.telegram.messenger.MessagesController;
 
@@ -571,15 +573,15 @@ public final class OriGramAvatarShape {
     }
     public static int typeForPeer(org.telegram.tgnet.TLObject peer) {
         int type = -1;
-        if (peer instanceof org.telegram.tgnet.TLRPC.User) {
-            org.telegram.tgnet.TLRPC.User user = (org.telegram.tgnet.TLRPC.User) peer;
+        if (peer instanceof org.telegram.tlgen.TLGen_User) {
+            org.telegram.tlgen.TLGen_User user = (org.telegram.tlgen.TLGen_User) peer;
             if (!org.telegram.messenger.UserObject.isReplyUser(user)
                     && !org.telegram.messenger.UserObject.isAnonymous(user)) {
                 type = user.bot ? org.telegram.ui.Cells.DialogCell.ORIGRAM_AVATAR_BOT
                         : org.telegram.ui.Cells.DialogCell.ORIGRAM_AVATAR_PERSON;
             }
-        } else if (peer instanceof org.telegram.tgnet.TLRPC.Chat) {
-            org.telegram.tgnet.TLRPC.Chat chat = (org.telegram.tgnet.TLRPC.Chat) peer;
+        } else if (peer instanceof org.telegram.tlgen.TLGen_Chat) {
+            org.telegram.tlgen.TLGen_Chat chat = (org.telegram.tlgen.TLGen_Chat) peer;
             if (!chat.monoforum && !org.telegram.messenger.ChatObject.isCommunity(chat)) {
                 type = chat.forum ? org.telegram.ui.Cells.DialogCell.ORIGRAM_AVATAR_FORUM
                         : org.telegram.messenger.ChatObject.isChannelAndNotMegaGroup(chat)

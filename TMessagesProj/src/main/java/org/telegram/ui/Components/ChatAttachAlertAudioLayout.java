@@ -44,6 +44,7 @@ import org.telegram.messenger.audioinfo.AudioInfo;
 import org.telegram.messenger.utils.TextWatcherImpl;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.Theme;
@@ -1081,8 +1082,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         TLRPC.TL_message message = new TLRPC.TL_message();
         message.id = globalAudioMessageId--;
         message.out = true;
-        message.peer_id = new TLRPC.TL_peerUser();
-        message.from_id = new TLRPC.TL_peerUser();
+        message.peer_id = new TLGen_Peer_peerUser();
+        message.from_id = new TLGen_Peer_peerUser();
         message.peer_id.user_id = message.from_id.user_id = UserConfig.getInstance(parentAlert.currentAccount).getClientUserId();
         message.date = (int) (System.currentTimeMillis() / 1000);
         message.message = "";
@@ -1270,8 +1271,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                     final TLRPC.TL_message message = new TLRPC.TL_message();
                     message.out = true;
                     message.id = id;
-                    message.peer_id = new TLRPC.TL_peerUser();
-                    message.from_id = new TLRPC.TL_peerUser();
+                    message.peer_id = new TLGen_Peer_peerUser();
+                    message.from_id = new TLGen_Peer_peerUser();
                     message.peer_id.user_id = message.from_id.user_id = UserConfig.getInstance(parentAlert.currentAccount).getClientUserId();
                     message.date = (int) (System.currentTimeMillis() / 1000);
                     message.message = "";
@@ -1368,8 +1369,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             searchChatsRequestId = -1;
         }
 
-        final TLRPC.TL_messages_searchGlobal req = new TLRPC.TL_messages_searchGlobal();
-        req.filter = new TLRPC.TL_inputMessagesFilterMusic();
+        final TLMethod_messages_searchGlobal req = new TLMethod_messages_searchGlobal();
+        req.filter = new TLGen_MessagesFilter_inputMessagesFilterMusic();
         lastSearchChatsQuery = query;
         req.q = query == null ? "" : query;
         req.limit = foundInChats.isEmpty() ? 3 : 15;
@@ -1381,7 +1382,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         } else {
             req.offset_rate = 0;
             req.offset_id = 0;
-            req.offset_peer = new TLRPC.TL_inputPeerEmpty();
+            req.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
         }
 
         searchChatsRequestId = connectionsManager.sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
@@ -1428,7 +1429,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     private String lastSearchGlobalQuery;
     private final Runnable searchGlobalRunnable = this::searchGlobal;
     private boolean searchGlobalHasMore;
-    private TLRPC.User globalAudioBot;
+    private TLGen_User globalAudioBot;
     private boolean resolvingGlobalAudioBot;
     private boolean failedToResolveGlobalAudioBot;
     private String globalAudioOffset;
@@ -1479,8 +1480,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             return;
         }
 
-        final TLRPC.User self = UserConfig.getInstance(account).getCurrentUser();
-        final TLRPC.TL_messages_getInlineBotResults req = new TLRPC.TL_messages_getInlineBotResults();
+        final TLGen_User self = UserConfig.getInstance(account).getCurrentUser();
+        final TLMethod_messages_getInlineBotResults req = new TLMethod_messages_getInlineBotResults();
         req.bot = messagesController.getInputUser(globalAudioBot);
         req.peer = MessagesController.getInputPeer(self);
         req.offset = foundGlobal.isEmpty() || globalAudioOffset == null ? "" : globalAudioOffset;
@@ -1490,15 +1491,15 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             loadingSearchGlobal = false;
             if (res != null) {
                 messagesController.putUsers(res.users, false);
-                for (TLRPC.BotInlineResult r : res.results) {
-                    if (r instanceof TLRPC.TL_botInlineMediaResult) {
-                        final TLRPC.TL_botInlineMediaResult rMedia = (TLRPC.TL_botInlineMediaResult) r;
+                for (TLGen_BotInlineResult r : res.results) {
+                    if (r instanceof TLGen_BotInlineResult_botInlineMediaResult) {
+                        final TLGen_BotInlineResult_botInlineMediaResult rMedia = (TLGen_BotInlineResult_botInlineMediaResult) r;
                         if (rMedia.document != null) {
                             final TLRPC.TL_message message = new TLRPC.TL_message();
                             message.out = true;
                             message.id = globalAudioMessageId--;
-                            message.peer_id = new TLRPC.TL_peerUser();
-                            message.from_id = new TLRPC.TL_peerUser();
+                            message.peer_id = new TLGen_Peer_peerUser();
+                            message.from_id = new TLGen_Peer_peerUser();
                             message.peer_id.user_id = message.from_id.user_id = UserConfig.getInstance(account).getClientUserId();
                             message.date = (int) (System.currentTimeMillis() / 1000);
                             message.message = "";

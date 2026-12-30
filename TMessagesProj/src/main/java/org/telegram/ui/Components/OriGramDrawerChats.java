@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import org.telegram.tlgen.*;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Bundle;
@@ -86,11 +88,11 @@ public final class OriGramDrawerChats {
     /** One ephemeral projection for the block and the indicators on other shortcuts. */
     static java.util.Map<Long, Integer> draftDates(int account, java.util.Collection<Long> localDrafts) {
         MediaDataController media = MediaDataController.getInstance(account);
-        androidx.collection.LongSparseArray<androidx.collection.LongSparseArray<TLRPC.DraftMessage>> drafts = media.getDrafts();
+        androidx.collection.LongSparseArray<androidx.collection.LongSparseArray<TLGen_DraftMessage>> drafts = media.getDrafts();
         java.util.HashMap<Long, Integer> dates = new java.util.HashMap<>();
         for (int i = 0; i < drafts.size(); i++) {
             long did = drafts.keyAt(i);
-            TLRPC.DraftMessage draft = media.getDraft(did, 0);
+            TLGen_DraftMessage draft = media.getDraft(did, 0);
             if (!OriGramNativeDraftInventory.visibleText(draft)
                     || chatArguments(account, did) == null) continue;
             dates.put(did, draft.date);
@@ -163,9 +165,9 @@ public final class OriGramDrawerChats {
         seen.addAll(excluded);
         // Keep the native dialog order and avoid repeating pinned shortcuts.
         for (int folder : new int[]{0, 1}) {
-            ArrayList<TLRPC.Dialog> dialogs = controller.getDialogs(folder);
+            ArrayList<TLGen_Dialog> dialogs = controller.getDialogs(folder);
             if (dialogs == null) continue;
-            for (TLRPC.Dialog dialog : dialogs) {
+            for (TLGen_Dialog dialog : dialogs) {
                 if (dialog == null || dialog.unread_count <= 0 && !dialog.unread_mark
                         || !seen.add(dialog.id) || chatArguments(account, dialog.id) == null) continue;
                 result.add(dialog.id);
@@ -238,17 +240,17 @@ public final class OriGramDrawerChats {
 
     public static Bundle chatArguments(int account, long did) {
         MessagesController controller = MessagesController.getInstance(account);
-        TLRPC.Dialog dialog = controller.dialogs_dict.get(did);
-        if (dialog == null || dialog instanceof TLRPC.TL_dialogFolder || DialogObject.isEncryptedDialog(did)
+        TLGen_Dialog dialog = controller.dialogs_dict.get(did);
+        if (dialog == null || dialog instanceof TLGen_Dialog_dialogFolder || DialogObject.isEncryptedDialog(did)
                 || controller.isPromoDialog(did, false) || controller.isNewsOnlyDialog(did)) return null;
         Bundle args = new Bundle();
         if (DialogObject.isUserDialog(did)) {
-            TLRPC.User user = controller.getUser(did);
+            TLGen_User user = controller.getUser(did);
             if (user == null || UserObject.isDeleted(user)
                     || !TextUtils.isEmpty(controller.getRestrictionReason(user.restriction_reason))) return null;
             args.putLong("user_id", did);
         } else if (DialogObject.isChatDialog(did)) {
-            TLRPC.Chat chat = controller.getChat(-did);
+            TLGen_Chat chat = controller.getChat(-did);
             if (chat == null || ChatObject.isNotInChat(chat) || ChatObject.isForum(chat)
                     || ChatObject.isMonoForum(chat) || ChatObject.isCommunity(chat) || chat.migrated_to != null
                     || !TextUtils.isEmpty(controller.getRestrictionReason(chat.restriction_reason))) return null;
@@ -309,7 +311,7 @@ public final class OriGramDrawerChats {
     }
 
     private static View unreadBadge(Context context, Theme.ResourcesProvider provider,
-                                    MessagesController controller, long did, TLRPC.Dialog dialog,
+                                    MessagesController controller, long did, TLGen_Dialog dialog,
                                     boolean compact) {
         if (dialog == null || dialog.unread_count <= 0 && !dialog.unread_mark) return null;
         int color = Theme.getColor(controller.isDialogMuted(did, 0)
@@ -368,7 +370,7 @@ public final class OriGramDrawerChats {
 
         void refreshState(boolean draft) {
             MessagesController controller = MessagesController.getInstance(account);
-            TLRPC.Dialog dialog = controller.dialogs_dict.get(did);
+            TLGen_Dialog dialog = controller.dialogs_dict.get(did);
             int count = dialog == null ? 0 : Math.max(0, dialog.unread_count);
             boolean marked = dialog != null && dialog.unread_mark;
             boolean muted = dialog != null && did != UserConfig.getInstance(account).getClientUserId()
@@ -508,14 +510,14 @@ public final class OriGramDrawerChats {
         AvatarDrawable placeholder = new AvatarDrawable();
         String name;
         if (DialogObject.isUserDialog(did)) {
-            TLRPC.User user = controller.getUser(did);
+            TLGen_User user = controller.getUser(did);
             if (user == null) return null;
             placeholder.setInfo(account, user);
             avatar.setForUserOrChat(user, placeholder);
             name = UserObject.isUserSelf(user) ? LocaleController.getString(R.string.SavedMessages)
                     : UserObject.getUserName(user);
         } else {
-            TLRPC.Chat chat = controller.getChat(-did);
+            TLGen_Chat chat = controller.getChat(-did);
             if (chat == null) return null;
             placeholder.setInfo(account, chat);
             avatar.setForUserOrChat(chat, placeholder);

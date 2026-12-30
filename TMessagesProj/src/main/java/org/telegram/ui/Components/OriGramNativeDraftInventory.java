@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import org.telegram.tlgen.*;
+
 import android.text.TextUtils;
 import androidx.collection.LongSparseArray;
 import org.telegram.messenger.DialogObject;
@@ -14,7 +16,7 @@ import java.util.Objects;
 
 /** Projection of Telegram-owned drafts. These rows never enter the OriGram DB or attachment slots. */
 final class OriGramNativeDraftInventory {
-    private static String textRevision(TLRPC.DraftMessage draft) {
+    private static String textRevision(TLGen_DraftMessage draft) {
         return draft.date + ":" + System.identityHashCode(draft) + ":" + Objects.hashCode(draft.message);
     }
 
@@ -22,15 +24,15 @@ final class OriGramNativeDraftInventory {
         return System.identityHashCode(draft) + ":" + draft.recordTimeCount + ":" + draft.left + ":" + draft.right + ":" + draft.once;
     }
 
-    static boolean visibleText(TLRPC.DraftMessage draft) {
-        return draft != null && !(draft instanceof TLRPC.TL_draftMessageEmpty)
+    static boolean visibleText(TLGen_DraftMessage draft) {
+        return draft != null && !(draft instanceof TLGen_DraftMessage_draftMessageEmpty)
                 && (!TextUtils.isEmpty(draft.message) || draft.reply_to != null || draft.rich_message != null
                     || draft.effect != 0 || draft.suggested_post != null);
     }
 
     /** Shared masking for both the short list title and the full read-only preview.
      * With a malformed spoiler entity, fail closed rather than show hidden text. */
-    private static String safeDraftText(TLRPC.DraftMessage draft, int limit) {
+    private static String safeDraftText(TLGen_DraftMessage draft, int limit) {
         if (TextUtils.isEmpty(draft.message)) return "";
         int length = draft.message.length();
         int end = Math.min(length, limit);
@@ -52,7 +54,7 @@ final class OriGramNativeDraftInventory {
         return safe.toString();
     }
 
-    private static String draftTitle(TLRPC.DraftMessage draft) {
+    private static String draftTitle(TLGen_DraftMessage draft) {
         // Only a bounded, already masked fragment is retained by the inventory.
         String text = OriGramDraftPresentation.oneLine(safeDraftText(draft, 80), 81);
         return text.isEmpty() ? null : text;
@@ -61,13 +63,13 @@ final class OriGramNativeDraftInventory {
     static OriGramDraftInventory.Snapshot merge(int account, long user, OriGramDraftInventory.Snapshot local) {
         MediaDataController controller = MediaDataController.getInstance(account);
         ArrayList<OriGramDraftInventory.Item> items = new ArrayList<>(local.items);
-        LongSparseArray<LongSparseArray<TLRPC.DraftMessage>> dialogs = controller.getDrafts();
+        LongSparseArray<LongSparseArray<TLGen_DraftMessage>> dialogs = controller.getDrafts();
         for (int i = 0; i < dialogs.size(); i++) {
             long dialog = dialogs.keyAt(i);
             if (dialog == 0 || DialogObject.isEncryptedDialog(dialog)) continue;
-            LongSparseArray<TLRPC.DraftMessage> threads = dialogs.valueAt(i);
+            LongSparseArray<TLGen_DraftMessage> threads = dialogs.valueAt(i);
             for (int j = 0; threads != null && j < threads.size(); j++) {
-                TLRPC.DraftMessage draft = threads.valueAt(j);
+                TLGen_DraftMessage draft = threads.valueAt(j);
                 if (!visibleText(draft)) continue;
                 String key = OriGramDraftIdentity.chatKey(account, user, dialog, threads.keyAt(j), 0);
                 items.add(new OriGramDraftInventory.Item(key, -1, OriGramDraftInventory.NATIVE_TEXT, 1, 0,
@@ -107,7 +109,7 @@ final class OriGramNativeDraftInventory {
             if (dialog == 0 || DialogObject.isEncryptedDialog(dialog)) return null;
             MediaDataController controller = MediaDataController.getInstance(account);
             if (item.kind == OriGramDraftInventory.NATIVE_TEXT) {
-                TLRPC.DraftMessage draft = controller.getDraft(dialog, topic);
+                TLGen_DraftMessage draft = controller.getDraft(dialog, topic);
                 if (!visibleText(draft) || !item.revision.equals(textRevision(draft))) return null;
             } else {
                 MediaDataController.DraftVoice draft = controller.getDraftVoice(dialog, topic);
@@ -126,7 +128,7 @@ final class OriGramNativeDraftInventory {
         List<OriGramDraftInventory.PreviewLine> lines = new ArrayList<>();
         boolean missing = false;
         if (item.kind == OriGramDraftInventory.NATIVE_TEXT) {
-            TLRPC.DraftMessage draft = controller.getDraft(target[0], target[1]);
+            TLGen_DraftMessage draft = controller.getDraft(target[0], target[1]);
             if (!TextUtils.isEmpty(draft.message)) {
                 lines.add(new OriGramDraftInventory.PreviewLine(safeDraftText(draft, Integer.MAX_VALUE), null, false, false, 0));
             }

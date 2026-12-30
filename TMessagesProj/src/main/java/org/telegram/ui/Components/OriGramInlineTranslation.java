@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import org.telegram.tlgen.*;
+
 import static org.telegram.messenger.LocaleController.getString;
 import static org.telegram.messenger.OriGramSettingsStrings.ogText;
 
@@ -58,7 +60,7 @@ public final class OriGramInlineTranslation {
         if (m == null || m.messageOwner == null || m.getId() <= 0 || m.isEphemeral() || m.isSecret()
                 || m.isSecretMedia() || DialogObject.isEncryptedDialog(m.getDialogId()) || m.isSponsored()
                 || m.messageOwner.noforwards || m.isRestrictedMessage || m.scheduled || m.translated || m.summarized
-                || m.isVoiceTranscriptionOpen() || m.hasValidGroupId() || m.messageOwner.action != null && !(m.messageOwner.action instanceof TLRPC.TL_messageActionEmpty)
+                || m.isVoiceTranscriptionOpen() || m.hasValidGroupId() || m.messageOwner.action != null && !(m.messageOwner.action instanceof TLGen_MessageAction_messageActionEmpty)
                 || m.type == MessageObject.TYPE_PAID_MEDIA || m.type == MessageObject.TYPE_ARTICLE
                 || m.isStoryMedia() || m.isPaidSuggestedPostProtected() || m.getDialogId() == org.telegram.messenger.UserObject.VERIFY
                 || m.type != MessageObject.TYPE_TEXT && TextUtils.isEmpty(m.caption)
@@ -144,15 +146,15 @@ public final class OriGramInlineTranslation {
         timeout = () -> done.run(null);
         AndroidUtilities.runOnUIThread(timeout, 20000);
         if (provider == SharedConfig.TRANSLATE_TELEGRAM) {
-            TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
+            TLMethod_messages_translateText req = new TLMethod_messages_translateText();
             req.flags = 1;
             req.peer = MessagesController.getInstance(account).getInputPeer(m.getDialogId());
             req.id.add(m.getId());
             req.to_lang = target;
             requestId = ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
                 TLRPC.TL_textWithEntities result = null;
-                if (response instanceof TLRPC.TL_messages_translateResult) {
-                    var items = ((TLRPC.TL_messages_translateResult) response).result;
+                if (response instanceof TLGen_messages_TranslatedText) {
+                    var items = ((TLGen_messages_TranslatedText) response).result;
                     if (!items.isEmpty() && items.get(0) != null) result = items.get(0);
                 }
                 TLRPC.TL_textWithEntities value = result;

@@ -26,7 +26,7 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
-import org.telegram.ui.Components.RLottieDrawable;
+import org.telegram.ui.Components.VideoMessageGlyph;
 import org.telegram.ui.Components.OriGramCameraGestures;
 import org.telegram.ui.Components.OriGramDropdown;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
@@ -297,7 +297,7 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         final ImageView flip,flash,reset;
         final TextView label,pause;
         final OriGramCameraGestures gestures;
-        final RLottieDrawable flipIcon,flashOn,flashOff;
+        final VideoMessageGlyph flipIcon,flashOn,flashOff;
         boolean rear,lit,paused;
         SharedSettings.RoundVideoInitialCamera lastInitialCamera;
         float zoom,startZoom;
@@ -313,12 +313,11 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
             flip=button(context,R.drawable.msg_reset,R.string.OriGramRoundVideoSwitchCamera,()->perform(RoundVideoDoubleTap.SWITCH_CAMERA));
             flash=button(context,R.drawable.msg_reset,R.string.OriGramCameraFlash,()->perform(RoundVideoDoubleTap.FLASH));
             reset=button(context,R.drawable.msg_zoomout,R.string.OriGramRoundVideoResetZoom,()->perform(RoundVideoDoubleTap.RESET_ZOOM));
-            flipIcon=new RLottieDrawable(R.raw.roundcamera_flip,dp(24),dp(24));
-            flipIcon.setCallback(flip);flipIcon.setCurrentFrame(flipIcon.getFramesCount()-1);flip.setImageDrawable(flipIcon);
-            flashOn=new RLottieDrawable(R.raw.roundcamera_flash_on,dp(24),dp(24));
-            flashOff=new RLottieDrawable(R.raw.roundcamera_flash_off,dp(24),dp(24));
-            flashOn.setCallback(flash);flashOff.setCallback(flash);
-            flashOn.setCurrentFrame(flashOn.getFramesCount()-1);flashOff.setCurrentFrame(flashOff.getFramesCount()-1);
+            flipIcon=new VideoMessageGlyph(VideoMessageGlyph.FLIP);
+            flip.setImageDrawable(flipIcon);
+            flashOn=new VideoMessageGlyph(VideoMessageGlyph.FLASH);
+            flashOff=new VideoMessageGlyph(VideoMessageGlyph.FLASH);
+            flashOff.setOff(true,false);
             label=new TextView(context);label.setTextSize(12);label.setGravity(Gravity.CENTER);label.setText(getString(R.string.OriGramCameraPreview));
             addView(label,LayoutHelper.createFrame(-1,32,Gravity.TOP,4,2,4,0));
             pause=new TextView(context);pause.setTextSize(16);pause.setGravity(Gravity.CENTER);pause.setText("Ⅱ");pause.setContentDescription(getString(R.string.OriGramCameraPause));
@@ -361,7 +360,7 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         void perform(RoundVideoDoubleTap a){
             if(a==RoundVideoDoubleTap.NONE||paused)return;
             if(SharedSettings.roundVideoHaptics.get())performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            switch(a){case SWITCH_CAMERA:rear=!rear;zoom=0;lit=false;flipIcon.setCurrentFrame(0);flipIcon.start();break;case RESET_ZOOM:zoom=0;break;case ZOOM_IN:zoom=Math.min(1,zoom+.15f);break;case ZOOM_OUT:zoom=Math.max(0,zoom-.15f);break;case FLASH:lit=!lit;break;case PAUSE:paused=true;break;}
+            switch(a){case SWITCH_CAMERA:rear=!rear;zoom=0;lit=false;flipIcon.spin();break;case RESET_ZOOM:zoom=0;break;case ZOOM_IN:zoom=Math.min(1,zoom+.15f);break;case ZOOM_OUT:zoom=Math.max(0,zoom-.15f);break;case FLASH:lit=!lit;break;case PAUSE:paused=true;break;}
             update();
         }
         void update(){

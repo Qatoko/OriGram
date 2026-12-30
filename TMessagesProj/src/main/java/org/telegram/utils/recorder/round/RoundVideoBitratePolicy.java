@@ -14,11 +14,16 @@ public final class RoundVideoBitratePolicy {
 
     private RoundVideoBitratePolicy() {}
 
+    // ADAPTIVE is a stored mode, not a fixed rate to scale for dual-camera frames.
+    static int forFrame(int setting, boolean tall) {
+        return tall && setting != ADAPTIVE ? setting * 3 / 2 : setting;
+    }
+
     static int target(long elapsedMs, long videoBytes, long maxDurationMs) {
         long remainingMs = Math.max(1000L, maxDurationMs - elapsedMs);
         long remainingBytes = Math.max(0L, videoBudget(maxDurationMs) - videoBytes);
         // Give the start extra quality, fading the boost over the first 12 seconds.
-        long boost = 600_000L * Math.max(0L, 12_000L - elapsedMs) / 12_000L;
+        long boost = 700_000L * Math.max(0L, 12_000L - elapsedMs) / 12_000L;
         return quantize(remainingBytes * 8000L / remainingMs + boost);
     }
 
