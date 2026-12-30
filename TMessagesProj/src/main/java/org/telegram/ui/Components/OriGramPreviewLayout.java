@@ -33,6 +33,25 @@ import org.telegram.messenger.R;
 public final class OriGramPreviewLayout {
     private OriGramPreviewLayout() {}
 
+    /** The preview sits behind a real sheet. Keep the two settings surfaces
+     * unchanged and separate only the backdrop, including pure-black themes. */
+    public static int previewBackdropColor(Theme.ResourcesProvider provider) {
+        final int surface = OriGramSettingsCapsules.controlSurfaceColor(provider) | 0xff000000;
+        final double contrast = 1.28;
+        final int black = android.graphics.Color.BLACK;
+        final int white = android.graphics.Color.WHITE;
+        final int target = androidx.core.graphics.ColorUtils.calculateContrast(black, surface) >= contrast
+                ? black : white;
+        float low = 0f, high = 1f;
+        for (int i = 0; i < 12; i++) {
+            float mid = (low + high) / 2f;
+            int candidate = androidx.core.graphics.ColorUtils.blendARGB(surface, target, mid);
+            if (androidx.core.graphics.ColorUtils.calculateContrast(candidate, surface) >= contrast) high = mid;
+            else low = mid;
+        }
+        return androidx.core.graphics.ColorUtils.blendARGB(surface, target, high);
+    }
+
     /** Common in-fragment vertical container for a preview and its settings panel. */
     public static class Host extends LinearLayout {
         private final OriGramSheetMotion.HeightMotion previewMotion = new OriGramSheetMotion.HeightMotion();
@@ -76,7 +95,7 @@ public final class OriGramPreviewLayout {
                           Runnable close, boolean split) {
             super(context);
             this.split = split;
-            cover = new android.graphics.drawable.ColorDrawable(Theme.getColor(Theme.key_windowBackgroundGray, provider));
+            cover = new android.graphics.drawable.ColorDrawable(previewBackdropColor(provider));
             setBackground(cover);
             setClickable(true);
             preview = new OriGramPreviewSampleSection(context, 1_500_000L, false);

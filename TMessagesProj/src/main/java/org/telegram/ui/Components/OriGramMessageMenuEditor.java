@@ -1263,7 +1263,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
         };
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(color(Theme.key_windowBackgroundGray));
+        root.setBackgroundColor(OriGramPreviewLayout.previewBackdropColor(provider));
         root.setFitsSystemWindows(android.os.Build.VERSION.SDK_INT < 30);
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             root.setOnApplyWindowInsetsListener((view, insets) -> {

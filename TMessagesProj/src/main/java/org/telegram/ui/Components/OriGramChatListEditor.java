@@ -142,7 +142,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         titles = new String[]{tr("Компоновка", "Layout"), tr("Аватарки", "Avatars"),
                 tr("Отображение", "Display"), tr("Жесты", "Gestures"), tr("Папки", "Folders")};
         setOrientation(VERTICAL);
-        setBackgroundColor(color(Theme.key_windowBackgroundGray));
+        setBackgroundColor(OriGramPreviewLayout.previewBackdropColor(provider));
         setClickable(true);
         previewArea = new FrameLayout(context);
         previewArea.setOnClickListener(v -> {if(avatarEditType>=0)openAvatarEditor(-1);else close.run();});

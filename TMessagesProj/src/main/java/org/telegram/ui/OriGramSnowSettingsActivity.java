@@ -390,7 +390,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             setClickable(true);
             setClipChildren(false);
             setClipToPadding(false);
-            surface.setColor(getThemedColor(Theme.key_windowBackgroundGray));
+            surface.setColor(OriGramPreviewLayout.previewBackdropColor(getResourceProvider()));
             surface.setAlpha(0);
             setBackground(surface);
             previewArea = new FrameLayout(context) {
@@ -716,7 +716,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             panelSurface.setColor(org.telegram.ui.Components.OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()));
             if (host != null) {
                 int alpha = host.surface.getAlpha();
-                host.surface.setColor(getThemedColor(Theme.key_windowBackgroundGray));
+                host.surface.setColor(OriGramPreviewLayout.previewBackdropColor(getResourceProvider()));
                 host.surface.setAlpha(alpha);
             }
             stripSurface.setColor(tabSurfaceColor());
