@@ -1393,17 +1393,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         dropdown.setStandaloneOverlay(effectsPanel.overlay);
         dropdown.setTag(key);
         dropdown.setAccentBySelectedFraction(true);
-        dropdown.setMultipleSummary(count -> {
-            if (count == 0) return text("decor_nowhere");
-            if (count == choices.length) return text("pine_everywhere");
-            StringBuilder selected = new StringBuilder();
-            for (int i = 0; i < choices.length; i++) {
-                if ((get.getAsInt() & DECOR_TARGET_BITS[i + offset]) == 0) continue;
-                if (selected.length() > 0) selected.append(", ");
-                selected.append(choices[i]);
-            }
-            return selected.toString();
-        });
         column.addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
         return dropdown;
     }

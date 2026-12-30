@@ -447,7 +447,6 @@ public class LiteModeSettingsActivity extends BaseFragment {
                 dropdown.setLabelIcon(next.iconResId);
                 dropdown.setChoiceIcons(next.choiceIcons);
                 dropdown.setAccentBySelectedFraction(true);
-                dropdown.setMultipleSummary(count -> LocaleController.formatString("Of", R.string.Of, count, next.choiceFlags.length));
                 addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
             }
             refresh();

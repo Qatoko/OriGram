@@ -14,6 +14,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay;
@@ -335,14 +337,17 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             nextAccent = selectedCount > 0 ? 1f : 0f;
         }
         setAccentTarget(nextAccent);
-        CharSequence text = multiple && multipleSummary != null ? multipleSummary.apply(selectedCount) :
-                !multiple && selectedCount == 1 && choiceColors != null ? choiceLabel(selectedIndex) : value.toString();
+        CharSequence text = multiple
+                ? (multipleSummary != null ? multipleSummary.apply(selectedCount)
+                        : LocaleController.formatString("Of", R.string.Of, selectedCount, choices.length))
+                : selectedCount == 1 && choiceColors != null ? choiceLabel(selectedIndex) : value.toString();
         if (!TextUtils.equals(valueView.getText(), text)) {
             valueView.setValue(text, 0, true);
             setContentDescription(title + ": " + text);
         }
-        if (multiple && multipleSummary != null) {
-            setContentDescription(title + ": " + (selectedCount == 0 ? text : value.toString()));
+        if (multiple) {
+            setContentDescription(title + ": " + text
+                    + (selectedCount == 0 ? "" : ". " + value));
         }
     }
 

@@ -564,7 +564,6 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
                     if (STORIES_MENU.equals(key)) previewStories = true;
                     refresh();
                 }, true, null);
-        additionalMenu.setMultipleSummary(count -> count + " / " + ADDITIONAL_MENU_KEYS.length);
         if (inline) additionalMenu.setStandaloneOverlay(overlay);
         left = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("main_tabs_move_left"));
         right = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("main_tabs_move_right"));
