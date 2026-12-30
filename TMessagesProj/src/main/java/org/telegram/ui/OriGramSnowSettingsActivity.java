@@ -1166,9 +1166,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     }
 
     private void applyWeatherControlIcons(View view) {
-        // Only weather controls opt in; the tab strip and other app settings retain their style.
-        if (view instanceof OriGramToggleButton) ((OriGramToggleButton) view).setMutedAccent(true);
-        if (view instanceof OriGramDropdown) ((OriGramDropdown) view).setMutedAccent(true);
         if (view.getTag() instanceof String) {
             int icon = weatherControlIcon((String) view.getTag());
             if (icon != 0) {
@@ -1395,7 +1392,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 i -> set.accept(get.getAsInt() ^ DECOR_TARGET_BITS[i + offset]), true, null);
         dropdown.setStandaloneOverlay(effectsPanel.overlay);
         dropdown.setTag(key);
-        dropdown.setMutedAccent(true);
         dropdown.setAccentBySelectedFraction(true);
         dropdown.setMultipleSummary(count -> {
             if (count == 0) return text("decor_nowhere");

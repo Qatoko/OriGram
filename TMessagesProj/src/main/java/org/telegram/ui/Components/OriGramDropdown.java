@@ -76,12 +76,10 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     private int menuMaxHeightDp = 0;
     public void setMenuMaxHeightDp(int value) { menuMaxHeightDp = Math.max(0, value); }
     private boolean accentForActiveAction;
-    private boolean mutedAccent = true;
     private boolean uniformSecondaryColor;
     private boolean accentBySelectedFraction;
     private float accentProgress, accentTarget;
     private android.animation.ValueAnimator accentAnimator;
-    private android.graphics.drawable.GradientDrawable animatedSurface;
     private float[] choiceAccents;
     private int[] choiceIcons;
     private int[] choiceColors;
@@ -143,7 +141,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             @Override protected void onDraw(Canvas canvas) {
                 paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(
                         OriGramSettingsCapsules.secondaryTextColor(provider),
-                        Theme.getColor(mutedAccent ? Theme.key_windowBackgroundWhiteBlackText : Theme.key_featuredStickers_buttonText, provider), accentProgress));
+                        OriGramSettingsCapsules.selectionLabelColor(provider, true), accentProgress));
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(dp(1.7f));
                 paint.setStrokeCap(Paint.Cap.ROUND);
@@ -264,39 +262,28 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         refresh();
     }
 
-    public void setMutedAccent(boolean muted) {
-        if (mutedAccent == muted) return;
-        mutedAccent = muted;
-        updateColors();
-    }
+    /** Compatibility with older callers; all selectors now share the label-only accent. */
+    @Deprecated public void setMutedAccent(boolean muted) {}
 
     private int baseSurface() {
         return OriGramSettingsCapsules.controlSurfaceColor(provider);
     }
 
-    private int surface() {
-        int base = baseSurface();
-        int accent = Theme.getColor(Theme.key_featuredStickers_addButton, provider);
-        int target = mutedAccent ? OriGramSliderStyle.fillColor(base, accent) : accent;
-        return androidx.core.graphics.ColorUtils.blendARGB(base, target, accentProgress);
-    }
+    private int surface() { return baseSurface(); }
 
     @Override public void updateColors() {
         cancelAccentAnimation();
         accentProgress = accentTarget;
+        setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), surface(),
+                Theme.getColor(Theme.key_listSelector, provider), 0xff000000));
         renderColors();
     }
 
     private void renderColors() {
         int normal = surface();
-        int pressed = mutedAccent && accentProgress > 0f
-                ? androidx.core.graphics.ColorUtils.blendARGB(normal, baseSurface(), .14f)
-                : Theme.getColor(accentProgress >= .5f ? Theme.key_featuredStickers_addButtonPressed : Theme.key_listSelector, provider);
-        if (animatedSurface != null) animatedSurface.setColor(normal);
-        else setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), normal, pressed, 0xff000000));
         int titleColor = androidx.core.graphics.ColorUtils.blendARGB(
-                Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider),
-                Theme.getColor(mutedAccent ? Theme.key_windowBackgroundWhiteBlackText : Theme.key_featuredStickers_buttonText, provider), accentProgress);
+                OriGramSettingsCapsules.selectionLabelColor(provider, false),
+                OriGramSettingsCapsules.selectionLabelColor(provider, true), accentProgress);
         titleView.setTextColor(titleColor);
         valueView.setTextColor(uniformSecondaryColor ? OriGramSettingsCapsules.secondaryTextColor(provider)
                 : OriGramSettingsCapsules.secondaryTextColor(titleColor, normal));
@@ -351,7 +338,6 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         android.animation.ValueAnimator previous = accentAnimator;
         accentAnimator = null;
         if (previous != null) previous.cancel();
-        animatedSurface = null;
     }
 
     private void setAccentTarget(float target) {
@@ -366,10 +352,6 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             updateColors();
             return;
         }
-        animatedSurface = new android.graphics.drawable.GradientDrawable();
-        animatedSurface.setCornerRadius(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP));
-        animatedSurface.setColor(surface());
-        setBackground(animatedSurface);
         accentAnimator = OriGramPreviewTransition.stateAnimator(accentProgress, target);
         accentAnimator.addUpdateListener(a -> {
             if (accentAnimator != a) return;

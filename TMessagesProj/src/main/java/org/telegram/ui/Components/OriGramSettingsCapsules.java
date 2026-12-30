@@ -51,6 +51,12 @@ public final class OriGramSettingsCapsules {
                 ? Theme.getColor(Theme.key_dialogBackground, provider) : base;
     }
 
+    /** Same foreground accent as the preview tabs; selection does not tint the surface. */
+    public static int selectionLabelColor(Theme.ResourcesProvider provider, boolean selected) {
+        return Theme.getColor(selected ? Theme.key_featuredStickers_addButton
+                : Theme.key_windowBackgroundWhiteBlackText, provider);
+    }
+
     /** Secondary labels follow the actual surface, including muted accent fills. */
     public static int secondaryTextColor(int primary, int surface) {
         return ColorUtils.blendARGB(primary, surface, .25f);
