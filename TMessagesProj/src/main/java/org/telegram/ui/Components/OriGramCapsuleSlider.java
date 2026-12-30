@@ -215,7 +215,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         previous.invalidate();
         next.invalidate();
         track.setContentDescription(title + ": " + text);
-        float fraction = max == min ? 0f : (index - min) / (float) (max - min);
+        float fraction = OriGramSliderStyle.fraction(min, max, index);
         if (Float.isNaN(displayed) || !isEnabled() || !OriGramPressMotion.canAnimate(this)) {
             cancelProgressAnimation();
             progressFollow.stop();
@@ -252,7 +252,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         progressFollow.stop();
         cancelProgressAnimation();
         cancelMarkerAnimation();
-        displayed = target = max == min ? 0f : (index - min) / (float) (max - min);
+        displayed = target = OriGramSliderStyle.fraction(min, max, index);
         marker = markerTarget;
         value.setValue(formatter.apply(index), 0, false);
         track.invalidate();
@@ -452,15 +452,16 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             super.onDraw(canvas);
             // The parent capsule provides the same neutral background as every
             // other setting. Only the thin rail represents the current value.
-            float left = Math.min(dp(RAIL_INSET_DP), getWidth() / 2f);
+            float left = railInset();
             float right = getWidth() - left;
             if (right <= left) return;
             float bottom = getHeight() - dp(RAIL_BOTTOM_DP);
             float top = bottom - dp(RAIL_HEIGHT_DP);
-            paint.setColor(neutralIndicator());
+            int railColor = OriGramSettingsCapsules.sectionSurfaceColor(provider);
+            paint.setColor(railColor != surface() ? railColor : neutralIndicator());
             drawRail(canvas, left, right, top, bottom);
             float progress = Float.isNaN(displayed)
-                    ? (max == min ? 0f : (index - min) / (float) (max - min)) : displayed;
+                    ? (OriGramSliderStyle.fraction(min, max, index)) : displayed;
             if (hasProgress() && progress > 0f) {
                 paint.setColor(accent());
                 drawRail(canvas, left, left + (right - left) * Math.min(1f, progress), top, bottom);
@@ -480,10 +481,14 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             canvas.drawRoundRect(left, top, right, bottom, radius, radius, paint);
         }
 
+        private float railInset() {
+            return Math.min(dp(RAIL_INSET_DP), getWidth() / 2f);
+        }
+
         private void position(float x) {
-            float inset = Math.min(dp(RAIL_INSET_DP), getWidth() / 2f);
+            float inset = railInset();
             float width = getWidth() - 2f * inset;
-            if (width > 0f) preview(min + Math.round(Math.max(0f, Math.min(1f, (x - inset) / width)) * (max - min)));
+            if (width > 0f) preview(OriGramSliderStyle.valueAt(min, max, (x - inset) / width));
         }
         private void cancelGesture() {
             if (!tracking) return;
