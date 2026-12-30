@@ -218,6 +218,12 @@ public final class OriGramPreviewLayout {
         private int lastRange = -1;
         private View lastContent;
         private final Rect visibleRect = new Rect();
+        // One reusable alpha mask, applied only inside the scrolling viewport.
+        private final android.graphics.Paint edgeMask = new android.graphics.Paint();
+        private final android.graphics.Matrix edgeMatrix = new android.graphics.Matrix();
+        private final android.graphics.LinearGradient edgeGradient = new android.graphics.LinearGradient(
+                0, 0, 0, 1, new int[]{0x00000000, 0x00000000, 0xffffffff},
+                new float[]{0f, .14f, 1f}, android.graphics.Shader.TileMode.CLAMP);
         private final BooleanSupplier active;
         private ViewTreeObserver observer;
         private final ViewTreeObserver.OnScrollChangedListener scrollObserver = this::refreshVisibility;
@@ -231,8 +237,11 @@ public final class OriGramPreviewLayout {
             setVerticalScrollBarEnabled(false);
             setClipChildren(true);
             setClipToPadding(true);
-            setVerticalFadingEdgeEnabled(true);
-            setFadingEdgeLength(dp(16));
+            // Native fading edges can leave a visible rim of an opaque nested
+            // sample. Mask the complete rendered viewport instead.
+            setVerticalFadingEdgeEnabled(false);
+            edgeMask.setShader(edgeGradient);
+            edgeMask.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
             setOverScrollMode(OVER_SCROLL_NEVER);
             setNestedScrollingEnabled(false);
             setFocusable(false);
@@ -259,9 +268,43 @@ public final class OriGramPreviewLayout {
         }
 
         @Override public void draw(Canvas canvas) {
+            final int x = getScrollX(), y = getScrollY(), w = getWidth(), h = getHeight();
             int save = canvas.save();
-            canvas.clipRect(getScrollX(), getScrollY(), getScrollX() + getWidth(), getScrollY() + getHeight());
-            super.draw(canvas);
+            canvas.clipRect(x, y, x + w, y + h);
+            int range = scrollRange();
+            int feather = Math.min(dp(24), h / 3);
+            boolean top = y > 0, bottom = y < range;
+            if (range <= 0 || feather <= 0 || w <= 0 || !top && !bottom) {
+                super.draw(canvas);
+            } else {
+                // Work in the same scrolled coordinates as the child draw.
+                // Mask images, separators and opaque child backgrounds together.
+                int layer = canvas.saveLayer(x, y, x + w, y + h, null);
+                super.draw(canvas);
+                if (top) maskEdge(canvas, x, y, w, feather, Math.min(1f, y / (float) Math.max(1, dp(4))));
+                if (bottom) maskEdge(canvas, x, y + h, w, -feather,
+                        Math.min(1f, (range - y) / (float) Math.max(1, dp(4))));
+                canvas.restoreToCount(layer);
+            }
+            canvas.restoreToCount(save);
+        }
+
+        private void maskEdge(Canvas canvas, int x, int y, int width, int height, float strength) {
+            // DST_IN must preserve pixels outside this strip. A normalized
+            // shader avoids allocating gradients while the sample auto-scrolls.
+            int save = canvas.save();
+            canvas.translate(x, y);
+            canvas.scale(width, height);
+            canvas.clipRect(0, 0, 1, 1);
+            // At a scroll endpoint the mask disappears continuously.
+            if (strength >= 1f) {
+                canvas.drawRect(0, 0, 1, 1, edgeMask);
+            } else {
+                edgeMatrix.setScale(1f, Math.max(.001f, strength));
+                edgeGradient.setLocalMatrix(edgeMatrix);
+                canvas.drawRect(0, 0, 1, 1, edgeMask);
+                edgeGradient.setLocalMatrix(null);
+            }
             canvas.restoreToCount(save);
         }
 

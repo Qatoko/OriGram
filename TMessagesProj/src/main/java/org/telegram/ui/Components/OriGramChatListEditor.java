@@ -626,6 +626,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                     boundRealIds[i]=realId;
                 }
                 bindPreviewCell(cells[i],role,russian,previewPeers,account);
+                // No separator after the last sample row.
+                cells[i].useSeparator = i + 1 < cells.length;
                 cells[i].refreshOriGramPreviewAvatarRadius();
                 cells[i].requestLayout();
                 cells[i].invalidate();
