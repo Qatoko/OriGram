@@ -105,6 +105,8 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
     private Drop candidate, released;
     private float touchX, touchY, startX, startY;
     private boolean cancelled, destroyed;
+    private int dragGeneration, dragAccount;
+    private long dragOwner;
     private boolean appearanceExpanded;
     private int previewDraftGeneration, previewObservedAccount = -1;
     private long previewOwner;
@@ -216,6 +218,8 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
     }
 
     @Override public View createView(Context context) {
+        cancelDrawerDrag(false);
+        detachDrawerDrag();
         destroyed = false;
         setHasOwnBackground(true);
         simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
@@ -239,8 +243,27 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                 canvas.restoreToCount(save);
             }
 
+            @Override protected void onAttachedToWindow() {
+                super.onAttachedToWindow();
+                if (list == this && !destroyed) attachDrawerDrag();
+            }
+
+            @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
+                super.onWindowFocusChanged(hasWindowFocus);
+                if (!hasWindowFocus && list == this) cancelDrawerDrag(true);
+            }
+
+            @Override protected void onWindowVisibilityChanged(int visibility) {
+                super.onWindowVisibilityChanged(visibility);
+                if (visibility != View.VISIBLE && list == this) cancelDrawerDrag(true);
+            }
+
             @Override protected void onDetachedFromWindow() {
-                finishMorph();
+                if (list == this) {
+                    cancelDrawerDrag(false);
+                    detachDrawerDrag();
+                    finishMorph();
+                }
                 super.onDetachedFromWindow();
             }
 
@@ -250,7 +273,8 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                 touchY = event.getY();
                 int action = event.getActionMasked();
                 if (lifted != null) {
-                    if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
+                    if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN
+                            || event.getPointerCount() != 1) {
                         cancelled = true;
                         candidate = released = null;
                         invalidateTargets();
@@ -286,6 +310,12 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         adapter.setHasStableIds(true);
         list.setAdapter(adapter);
         root.addView(list, LayoutHelper.createFrame(-1, -1));
+        attachDrawerDrag();
+        return root;
+    }
+
+    private void attachDrawerDrag() {
+        if (drag != null || list == null || destroyed) return;
         drag = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(
                 ItemTouchHelper.UP | ItemTouchHelper.DOWN | ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT, 0) {
             @Override public int getDragDirs(@NonNull RecyclerView recycler, @NonNull RecyclerView.ViewHolder holder) {
@@ -306,6 +336,9 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                 Entry e = entry(holder.getBindingAdapterPosition());
                 if (e == null || e.type != ACTIVE) return;
                 lifted = holder;
+                dragGeneration++;
+                dragAccount = currentAccount;
+                dragOwner = UserConfig.getInstance(dragAccount).getClientUserId();
                 source = e.key();
                 startX = touchX;
                 startY = touchY;
@@ -326,19 +359,23 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                 holder.itemView.setAlpha(1f);
                 if (lifted != holder) return;
                 final String moved = source;
+                final int generation = dragGeneration, account = dragAccount;
+                final long owner = dragOwner;
                 final Drop drop = cancelled ? null : released;
                 candidate = released = null;
                 invalidateTargets();
                 // Keep the editor locked until the native helper has left its callback.
                 recycler.post(() -> {
-                    if (destroyed || list != recycler || lifted != holder) return;
+                    if (destroyed || list != recycler || lifted != holder || generation != dragGeneration) return;
                     lifted = null;
                     source = null;
-                    if (drop != null && recycler.isAttachedToWindow()) {
+                    if (drop != null && !cancelled && !isPaused() && recycler.isAttachedToWindow()
+                            && recycler.isShown() && recycler.hasWindowFocus() && currentAccount == account
+                            && owner != 0 && UserConfig.getInstance(account).getClientUserId() == owner) {
                         animateChange(moved, () -> {
                             boolean changed = drop.target == null
-                                    ? OriGramDrawerLayout.moveToPanel(currentAccount, moved, drop.panel)
-                                    : OriGramDrawerLayout.move(currentAccount, moved, drop.target, drop.join, drop.before);
+                                    ? OriGramDrawerLayout.moveToPanel(account, moved, drop.panel)
+                                    : OriGramDrawerLayout.move(account, moved, drop.target, drop.join, drop.before);
                             if (changed) rebuild();
                         });
                     }
@@ -347,7 +384,31 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             }
         });
         drag.attachToRecyclerView(list);
-        return root;
+    }
+
+    private void detachDrawerDrag() {
+        ItemTouchHelper previous = drag;
+        drag = null;
+        if (previous != null) previous.attachToRecyclerView(null);
+    }
+
+    /** Invalidate pending recovery callbacks before resetting the native drag helper. */
+    private void cancelDrawerDrag(boolean reattach) {
+        dragGeneration++;
+        cancelled = true;
+        candidate = released = null;
+        RecyclerView.ViewHolder previous = lifted;
+        lifted = null;
+        source = null;
+        if (previous == null) return;
+        // Do not reuse a helper that may still hold its native selected item.
+        detachDrawerDrag();
+        follow.reset();
+        ItemTouchHelper.Callback.getDefaultUIUtil().clearView(previous.itemView);
+        previous.itemView.setAlpha(1f);
+        invalidateTargets();
+        if (reattach && list != null && list.isAttachedToWindow() && !destroyed) attachDrawerDrag();
+        schedulePreviewUpdate();
     }
 
     private Drop findDrop() {
@@ -665,6 +726,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         super.onResume();
         stopPreviewUpdates();
         if (destroyed) return;
+        if (list != null && list.isAttachedToWindow()) attachDrawerDrag();
         previewOwner = UserConfig.getInstance(currentAccount).getClientUserId();
         if (previewOwner == 0) return;
         previewObservedAccount = currentAccount;
@@ -675,6 +737,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
 
     @Override public void onPause() {
         stopPreviewUpdates();
+        cancelDrawerDrag(false);
         finishMorph();
         super.onPause();
     }
@@ -683,12 +746,9 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         destroyed = true;
         stopPreviewUpdates();
         finishMorph();
-        candidate = released = null;
-        lifted = null;
-        source = null;
-        if (drag != null) drag.attachToRecyclerView(null);
+        cancelDrawerDrag(false);
+        detachDrawerDrag();
         follow.reset();
-        drag = null;
         super.onFragmentDestroy();
     }
 
@@ -739,7 +799,9 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             previewLabel = label;
             refreshPreviewDraft();
             View.OnLongClickListener hold = v -> {
-                if (drag == null || lifted != null || holder.getBindingAdapterPosition() == RecyclerView.NO_POSITION) return false;
+                if (drag == null || lifted != null || destroyed || isPaused() || list == null
+                        || !list.isAttachedToWindow() || !list.hasWindowFocus()
+                        || holder.getBindingAdapterPosition() == RecyclerView.NO_POSITION) return false;
                 drag.startDrag(holder);
                 return lifted == holder;
             };
