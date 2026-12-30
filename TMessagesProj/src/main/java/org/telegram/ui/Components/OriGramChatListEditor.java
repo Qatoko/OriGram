@@ -489,7 +489,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             return order;
         }
         ArrayList<Integer> order = buildPreviewOrder(previewPeers);
-        if (!foldersOnly && selected == 0) order.add(0, 13);
+        if (!foldersOnly) order.add(0, 13);
         if (!order.contains(4)) order.add(4);
         return order;
     }
