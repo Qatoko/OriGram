@@ -22,6 +22,7 @@ import androidx.dynamicanimation.animation.SpringForce;
 import android.util.Log;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.OriGramMainTabWidths;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedLinearLayout;
@@ -58,6 +59,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
     private static final float[] PASS_TEXT_SIZES_DP = {12f, 12f, 10f};
     private static final int[] PASS_PADDINGS_DP = {16, 8, 4};
+    private static final int MIN_TAB_WIDTH_DP = 32;
 
     private int maxWidthPx;
 
@@ -72,13 +74,14 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int width = MeasureSpec.getSize(widthMeasureSpec);
         final int height = MeasureSpec.getSize(heightMeasureSpec);
-        final int tabHeight = height - getPaddingTop() - getPaddingBottom();
+        final int tabHeight = Math.max(0, height - getPaddingTop() - getPaddingBottom());
 
         if (maxWidthPx > 0 && width > maxWidthPx) {
             width = maxWidthPx;
         }
 
-        final int maxTotalWidthForTabs = width - getPaddingLeft() - getPaddingRight();
+        final int maxTotalWidthForTabs = Math.max(0, width - getPaddingLeft() - getPaddingRight());
+        final int minimumSlot = dp(MIN_TAB_WIDTH_DP);
         final int minTotalWidthForTabs = Math.min(dp(320), maxTotalWidthForTabs);
 
         int chosenPass = PASS_TEXT_SIZES_DP.length - 1;
@@ -92,7 +95,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             float total = 0;
             for (int a = 0, N = getChildCount(); a < N; a++) {
                 if (!isViewVisible(getChildAt(a))) continue;
-                final float withMargin = tabsTextWidth[a] + padding * 2;
+                final float withMargin = Math.max(minimumSlot, tabsTextWidth[a] + padding * 2);
                 total += withMargin;
             }
             final boolean fits = total <= maxTotalWidthForTabs;
@@ -117,7 +120,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
                 continue;
             }
 
-            tabsTextWidthWithMargin[a] = tabsTextWidth[a] + tabPadding * 2;
+            tabsTextWidthWithMargin[a] = Math.max(minimumSlot, tabsTextWidth[a] + tabPadding * 2);
             tabsWeight[a] = tabsTextWidthWithMargin[a] > (maxTabTextWidthIfEq + tabPadding * 2) ? 0 : 1;
 
             totalWidth += tabsTextWidthWithMargin[a];
@@ -132,11 +135,8 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         }
 
         if (totalWidth > maxTotalWidthForTabs) {
-            final float m = maxTotalWidthForTabs / totalWidth;
-            for (int a = 0, N = getChildCount(); a < N; a++) {
-                tabsTextWidthWithMargin[a] *= m;
-            }
-        } else if (totalWidth < minTotalWidthForTabs) {
+            OriGramMainTabWidths.compress(tabsTextWidthWithMargin, getChildCount(), maxTotalWidthForTabs, minimumSlot);
+        } else if (totalWidth < minTotalWidthForTabs && totalWeight > 0) {
             final float growW = minTotalWidthForTabs - totalWidth;
             final float growP = growW / totalWeight;
 
@@ -146,14 +146,20 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         }
 
         int l = 0;
+        float cumulativeWidth = 0f;
         for (int a = 0, N = getChildCount(); a < N; a++) {
             if (!isViewVisible(getChildAt(a))) {
+                // Exiting children retain their own last size for the existing animation,
+                // not the cached width of a different button after reordering.
+                tabsWidth[a] = getChildAt(a).getMeasuredWidth();
                 continue;
             }
 
-            tabsWidth[a] = Math.round(tabsTextWidthWithMargin[a]);
+            cumulativeWidth += tabsTextWidthWithMargin[a];
+            int end = Math.min(maxTotalWidthForTabs, Math.round(cumulativeWidth));
+            tabsWidth[a] = end - l;
             tabsLeftPos[a] = l;
-            l += tabsWidth[a];
+            l = end;
         }
         setMeasuredDimension(l + getPaddingLeft() + getPaddingRight(), height);
         for (int a = 0, N = getChildCount(); a < N; a++) {
