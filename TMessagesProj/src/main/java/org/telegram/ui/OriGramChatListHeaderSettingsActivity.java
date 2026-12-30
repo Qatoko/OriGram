@@ -413,12 +413,30 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         editor.setSample(buildContent(context, content, true, overlay));
         editor.setControls(content);
         editor.setResetAction(getResourceProvider(), () -> reset.performClick());
+        editor.registerReset(center, () -> resetKeys(CENTER));
+        editor.registerReset(folder, () -> resetKeys(FOLDER));
+        editor.registerReset(regularTitle, () -> resetKeys(REGULAR_TITLE));
+        editor.registerReset(downloads, () -> resetKeys(DOWNLOADS));
+        editor.registerReset(storyCount, () -> resetKeys(STORY_COUNT));
+        editor.registerReset(compactStories, () -> resetKeys(COMPACT_STORIES));
+        editor.registerReset(storiesRight, () -> resetKeys(STORIES_RIGHT));
+        editor.registerReset(left, () -> resetKeys(ORDER));
+        editor.registerReset(right, () -> resetKeys(ORDER));
+        editor.registerReset(additionalMenu, () -> resetKeys(ADDITIONAL_MENU_KEYS));
         editor.setOnDispose(() -> {
             cancelHeaderInteraction();
             additionalMenu.setStandaloneOverlay(null);
             inlineOwner = null;
         });
         return editor;
+    }
+
+    private void resetKeys(String... keys) {
+        cancelHeaderInteraction();
+        SharedPreferences.Editor edit = prefs().edit();
+        for (String key : keys) edit.remove(key);
+        edit.apply();
+        refresh();
     }
 
     private View buildContent(Context context, LinearLayout content, boolean inline,

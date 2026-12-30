@@ -49,7 +49,6 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
         super(context, provider, title(), close, true);
         grid = new SampleGrid(context, provider, true);
         setSample(createPanel(context, provider, grid, true));
-        OriGramPreviewEditor.ResetButton reset = resetButton;
         OriGramToggleButton pinch = new OriGramToggleButton(context, provider, tr("Щипок", "Pinch to zoom"));
         pinch.setChecked(OriGramMediaPickerSettings.pinchEnabled());
         OriGramDropdown transition = new OriGramDropdown(context, provider, tr("Переход сетки", "Grid transition"),
@@ -83,84 +82,27 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
             controls.addView(control, params);
         }
         OriGramSettingsCapsules.wrap(controls, provider, null, pinch, transition, feedback);
-        reset.setOnClickListener(v -> {
-            if (resetMode) {
-                resetMode = false;
-                reset.setActive(false);
-                return;
-            }
-            if (!(getParent() instanceof FrameLayout)) return;
-            resetMenu.show((FrameLayout) getParent(), reset, provider,
-                    new String[]{"effects_reset_tab", "effects_reset_one"}, index -> {
-                        if (index == 0) {
-                            grid.cancelZoom();
-                            OriGramMediaPickerSettings.reset();
-                            refresh.run();
-                        } else {
-                            resetMode = true;
-                            reset.setActive(true);
-                        }
-                    });
+        setControls(controls);
+        setResetAction(provider, () -> {
+            grid.cancelZoom();
+            OriGramMediaPickerSettings.reset();
+            refresh.run();
         });
-        OriGramSheetMotion.AnimatedScrollView resetScroll = new OriGramSheetMotion.AnimatedScrollView(context) {
-            private float downX, downY;
-            private int downRow = -1;
-            private int hit(float x, float y) {
-                View[] rows = {pinch, transition, feedback};
-                int[] location = new int[2];
-                for (int i = 0; i < rows.length; i++) {
-                    rows[i].getLocationOnScreen(location);
-                    if (x >= location[0] && x < location[0] + rows[i].getWidth()
-                            && y >= location[1] && y < location[1] + rows[i].getHeight()) return i;
-                }
-                return -1;
-            }
-            @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
-                if (!resetMode) return super.dispatchTouchEvent(event);
-                switch (event.getActionMasked()) {
-                    case android.view.MotionEvent.ACTION_DOWN:
-                        downX = event.getRawX(); downY = event.getRawY();
-                        downRow = hit(downX, downY);
-                        break;
-                    case android.view.MotionEvent.ACTION_MOVE:
-                        if (Math.hypot(event.getRawX()-downX, event.getRawY()-downY)
-                                > android.view.ViewConfiguration.get(context).getScaledTouchSlop()) downRow = -1;
-                        break;
-                    case android.view.MotionEvent.ACTION_UP:
-                        if (downRow >= 0 && downRow == hit(event.getRawX(), event.getRawY())) {
-                            grid.cancelZoom();
-                            if (downRow == 0) OriGramMediaPickerSettings.setPinchEnabled(true);
-                            else if (downRow == 1) OriGramMediaPickerSettings.setSoftTransition(true);
-                            else OriGramMediaPickerSettings.setHaptic(OriGramMediaPickerSettings.HAPTIC_NORMAL);
-                            refresh.run();
-                            resetMode = false;
-                            reset.setActive(false);
-                        }
-                        downRow = -1;
-                        break;
-                    case android.view.MotionEvent.ACTION_CANCEL:
-                    case android.view.MotionEvent.ACTION_POINTER_DOWN:
-                        downRow = -1;
-                        break;
-                }
-                return true;
-            }
-        };
-        setControls(controls, resetScroll);
-    }
-
-    private boolean resetMode;
-
-    @Override public boolean handleBack(boolean invoked) {
-        if (super.handleBack(invoked)) return true;
-        if (resetMode) {
-            if (invoked) {
-                resetMode = false;
-                resetButton.setActive(false);
-            }
-            return true;
-        }
-        return false;
+        registerReset(pinch, () -> {
+            grid.cancelZoom();
+            OriGramMediaPickerSettings.setPinchEnabled(true);
+            refresh.run();
+        });
+        registerReset(transition, () -> {
+            grid.cancelZoom();
+            OriGramMediaPickerSettings.setSoftTransition(true);
+            refresh.run();
+        });
+        registerReset(feedback, () -> {
+            grid.cancelZoom();
+            OriGramMediaPickerSettings.setHaptic(OriGramMediaPickerSettings.HAPTIC_NORMAL);
+            refresh.run();
+        });
     }
 
     @Override public void dispose() {

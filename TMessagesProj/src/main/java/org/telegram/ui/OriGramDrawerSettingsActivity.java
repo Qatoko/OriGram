@@ -101,6 +101,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
     private final ArrayList<Entry> settingsEntries = new ArrayList<>();
     private BaseFragment inlineOwner;
     private SimpleActionBarMenuOverlay inlineOverlay;
+    private OriGramPreviewLayout.SinglePage inlineEditor;
     private Adapter controlsAdapter;
     private final OriGramReorderFollow follow = new OriGramReorderFollow();
     private RecyclerListView list;
@@ -286,7 +287,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         inlineOwner = owner;
         inlineOverlay = overlay;
         destroyed = false;
-        OriGramPreviewLayout.SinglePage editor = new OriGramPreviewLayout.SinglePage(context,
+        OriGramPreviewLayout.SinglePage editor = inlineEditor = new OriGramPreviewLayout.SinglePage(context,
                 getResourceProvider(), ogText("main_tabs_open_drawer"), close, true);
         editor.setSample(buildEditorList(context));
 
@@ -312,6 +313,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             controls.setAdapter(null);
             controlsAdapter = null;
             inlineOverlay = null;
+            inlineEditor = null;
             inlineOwner = null;
         });
         return editor;
@@ -1149,6 +1151,26 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         }
     }
 
+    private Runnable resetForType(int type) {
+        switch (type) {
+            case CAPTIONS: return () -> OriGramDrawerItems.setHorizontalCaptions(false);
+            case CELL_SURFACES: return () -> OriGramDrawerItems.setCellSurfaces(false);
+            case TALL_CELLS: return () -> OriGramDrawerItems.setTallCells(false);
+            case SCRIM: return () -> OriGramDrawerItems.setScrimMode(1);
+            case WIDTH: return () -> OriGramDrawerItems.setWidthMode(1);
+            case CORNERS: return () -> OriGramDrawerItems.setCornersMode(1);
+            case SIDE: return () -> OriGramDrawerItems.setSide(OriGramDrawerItems.LEFT);
+            case EDGE: return () -> OriGramDrawerItems.setEdgeGesture(false);
+            case INDICATORS: return () -> {
+                OriGramDrawerItems.setUnreadBadges(true);
+                OriGramDrawerItems.setMuteIndicator(true);
+                OriGramDrawerItems.setDraftIndicator(true);
+            };
+            case REMEMBER_SECTIONS: return () -> OriGramDrawerLayout.setRememberCollapsedSections(currentAccount, false);
+            default: return null;
+        }
+    }
+
     private void resetAll() {
         if (lifted != null || destroyed) return;
         animateChange(null, () -> {
@@ -1309,6 +1331,17 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             }
             if (view instanceof org.telegram.ui.Components.OriGramDropdown && inlineOwner != null) {
                 ((org.telegram.ui.Components.OriGramDropdown) view).setStandaloneOverlay(inlineOverlay);
+            }
+            if (inlineEditor != null && rows == settingsEntries) {
+                Runnable reset = resetForType(type);
+                if (reset != null) inlineEditor.registerReset(view, () -> {
+                    if (lifted != null || destroyed) return;
+                    animateChange(null, () -> {
+                        reset.run();
+                        rebuild();
+                    });
+                    refreshPreviewDrafts();
+                });
             }
             RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(-1, type == ACTIVE ? dp(54) : -2);
             if (type == LEFT_HEADING || type == RIGHT_HEADING) {

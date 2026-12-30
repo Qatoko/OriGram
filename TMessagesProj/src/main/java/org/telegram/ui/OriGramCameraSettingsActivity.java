@@ -66,7 +66,7 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         IntConsumer choose;
         Supplier<Boolean> checked;
         Supplier<Boolean> enabled;
-        Runnable action;
+        Runnable action, reset;
         Row(int title) { this.title = title; }
     }
     @Override protected boolean useSimpleActionBar(){return true;}
@@ -111,7 +111,7 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
             LinearLayout host = new LinearLayout(context);
             host.setOrientation(LinearLayout.VERTICAL);
             controls.addView(host, new LinearLayout.LayoutParams(-1, -2));
-            SectionHolder holder = new SectionHolder(host, section, overlay);
+            SectionHolder holder = new SectionHolder(host, section, overlay, editor);
             inlineSections.add(holder);
             holder.refreshControls();
         }
@@ -241,12 +241,36 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         header(R.string.OriGramCameraAppearance);
         percentages(R.string.OriGramCameraCircleSize,SharedSettings.roundVideoCircleSize,70,80,90,100);
         percentages(R.string.OriGramCameraBackgroundDim,SharedSettings.roundVideoBackgroundDim,0,25,50,75,100);
+        for (Section section : sections) for (Row row : section.rows) {
+            if (row.title == R.string.OriGramCameraSingleTap) row.reset = SharedSettings.roundVideoSingleTap::reset;
+            if (row.title == R.string.OriGramRoundVideoDoubleTap) row.reset = SharedSettings.roundVideoDoubleTap::reset;
+            if (row.title == R.string.OriGramCameraSwipeUp) row.reset = SharedSettings.roundVideoSwipeUp::reset;
+            if (row.title == R.string.OriGramCameraSwipeDown) row.reset = SharedSettings.roundVideoSwipeDown::reset;
+            if (row.title == R.string.OriGramCameraSwipeLeft) row.reset = SharedSettings.roundVideoSwipeLeft::reset;
+            if (row.title == R.string.OriGramCameraSwipeRight) row.reset = SharedSettings.roundVideoSwipeRight::reset;
+            if (row.title == R.string.OriGramCameraHaptics) row.reset = SharedSettings.roundVideoHaptics::reset;
+            if (row.title == R.string.OriGramCameraCameraButton) row.reset = SharedSettings.roundVideoShowSwitch::reset;
+            if (row.title == R.string.OriGramCameraFlashButton) row.reset = SharedSettings.roundVideoShowFlash::reset;
+            if (row.title == R.string.OriGramCameraResetButton) row.reset = SharedSettings.roundVideoShowReset::reset;
+            if (row.title == R.string.OriGramCameraReverseButtons) row.reset = SharedSettings.roundVideoReverseButtons::reset;
+            if (row.title == R.string.OriGramCameraControlPosition) row.reset = SharedSettings.roundVideoControlPosition::reset;
+            if (row.title == R.string.OriGramRoundVideoKeepZoom) row.reset = SharedSettings.roundVideoKeepZoom::reset;
+            if (row.title == R.string.OriGramCameraRememberZoom) row.reset = SharedSettings.roundVideoRememberZoom::reset;
+            if (row.title == R.string.OriGramCameraSensitivity) row.reset = SharedSettings.roundVideoZoomSensitivity::reset;
+            if (row.title == R.string.RoundVideoOutputResolution) row.reset = SharedSettings.roundVideoOutputResolution::reset;
+            if (row.title == R.string.RoundVideoCameraResolution) row.reset = SharedSettings.roundVideoCameraResolution::reset;
+            if (row.title == R.string.RoundVideoFrameRate) row.reset = SharedSettings.roundVideoFrameRate::reset;
+            if (row.title == R.string.RoundVideoBitrate) row.reset = SharedSettings.roundVideoVideoBitrate::reset;
+            if (row.title == R.string.OriGramCameraInitialCamera) row.reset = SharedSettings.roundVideoInitialCamera::reset;
+            if (row.title == R.string.OriGramCameraCircleSize) row.reset = SharedSettings.roundVideoCircleSize::reset;
+            if (row.title == R.string.OriGramCameraBackgroundDim) row.reset = SharedSettings.roundVideoBackgroundDim::reset;
+        }
     }
     private final class SectionHolder extends RecyclerView.ViewHolder {
         final ArrayList<Runnable> bindings = new ArrayList<>();
         final ArrayList<OriGramDropdown> dropdowns = new ArrayList<>();
 
-        SectionHolder(LinearLayout host, Section section, SimpleActionBarMenuOverlay overlay) {
+        SectionHolder(LinearLayout host, Section section, SimpleActionBarMenuOverlay overlay, OriGramPreviewLayout.SinglePage editor) {
             super(host);
             Context context = host.getContext();
             ArrayList<View> controls = new ArrayList<>();
@@ -291,6 +315,10 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
                     info.setTextColor(OriGramSettingsCapsules.secondaryTextColor(getResourceProvider()));
                     control = info;
                 }
+                if (editor != null && row.reset != null) editor.registerReset(control, () -> {
+                    row.reset.run();
+                    refresh();
+                });
                 host.addView(control, new LinearLayout.LayoutParams(-1, -2));
                 controls.add(control);
             }
@@ -326,7 +354,7 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
             host.setPadding(dp(OriGramSettingsCapsules.SECTION_SIDE_DP), 0,
                     dp(OriGramSettingsCapsules.SECTION_SIDE_DP), 0);
             host.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-            return new SectionHolder(host, sections.get(type - 1), getSimpleMenuOverlay());
+            return new SectionHolder(host, sections.get(type - 1), getSimpleMenuOverlay(), null);
         }
 
         @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {

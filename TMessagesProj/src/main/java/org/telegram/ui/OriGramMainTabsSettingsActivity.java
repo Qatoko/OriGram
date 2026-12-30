@@ -69,6 +69,34 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         editor.setSample(buildContent(context, content, true));
         editor.setControls(content);
         editor.setResetAction(getResourceProvider(), () -> reset.performClick());
+        editor.registerReset(capsuleToggle, () -> {
+            cancelPreviewDrag();
+            MainTabsActivity.setOriGramCapsuleHidden(false);
+            capsuleHidden = false;
+            refresh(true);
+        });
+        editor.registerReset(labelsToggle, () -> {
+            cancelPreviewDrag();
+            MainTabsActivity.setOriGramTabLabelsVisible(true);
+            refresh(true);
+        });
+        Runnable resetOrder = () -> {
+            cancelPreviewDrag();
+            order = OriGramMainTabOrder.parse("");
+            MainTabsActivity.saveOriGramTabOrder(order);
+            refresh(true);
+        };
+        editor.registerReset(left, resetOrder);
+        editor.registerReset(right, resetOrder);
+        for (int id = 0; id < visibilityControls.length; id++) {
+            final int tabId = id;
+            editor.registerReset(visibilityControls[id], () -> {
+                cancelPreviewDrag();
+                overrides &= ~(1 << tabId);
+                MainTabsActivity.saveOriGramTabVisibilityOverrides(overrides);
+                refresh(true);
+            });
+        }
         editor.setOnDispose(this::cancelPreviewDrag);
         return editor;
     }
