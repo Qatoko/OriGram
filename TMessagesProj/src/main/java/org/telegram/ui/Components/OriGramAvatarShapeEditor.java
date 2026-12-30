@@ -354,31 +354,24 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
 
     private void setToolSelected(ToolIconView button,boolean active){
         final boolean primary=button==modes[2];
-        final int textColor=color(active||primary?Theme.key_featuredStickers_addButton:Theme.key_dialogTextBlack);
-        final int fill=active?color(Theme.key_windowBackgroundWhite):primary?Theme.multAlpha(textColor,.14f):android.graphics.Color.TRANSPARENT;
+        final int textColor=OriGramSettingsCapsules.selectionLabelColor(provider,active||primary);
+        final int fill=OriGramSettingsCapsules.controlSurfaceColor(provider);
         final boolean changed=button.isSelected()!=active;
-        if(!changed&&button.getBackground() instanceof GradientDrawable&&toolAnimations.containsKey(button))return;
+        if(!changed&&toolAnimations.containsKey(button))return;
         ValueAnimator old=toolAnimations.remove(button);
         if(old!=null)old.cancel();
         final int fromText=button.iconColor;
-        int fromFill=button.isSelected()?color(Theme.key_windowBackgroundWhite):android.graphics.Color.TRANSPARENT;
-        if(android.os.Build.VERSION.SDK_INT>=24&&button.getBackground() instanceof GradientDrawable){
-            android.content.res.ColorStateList current=((GradientDrawable)button.getBackground()).getColor();
-            if(current!=null)fromFill=current.getDefaultColor();
-        }
-        final GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(dp(12));
-        button.setBackground(bg);button.setSelected(active);
+        button.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12),fill,
+                color(Theme.key_listSelector),0xFF000000));
+        button.setSelected(active);
         if(!changed||!canAnimateTools()){
-            bg.setColor(fill);button.setIconColor(textColor);return;
+            button.setIconColor(textColor);return;
         }
-        final int startFill=fromFill;
-        bg.setColor(startFill);
         final android.animation.ArgbEvaluator evaluator=new android.animation.ArgbEvaluator();
         ValueAnimator animator=ValueAnimator.ofFloat(0f,1f);
         animator.setDuration(170);animator.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
         animator.addUpdateListener(a->{
             float t=(float)a.getAnimatedValue();
-            bg.setColor((int)evaluator.evaluate(t,startFill,fill));
             button.setIconColor((int)evaluator.evaluate(t,fromText,textColor));
         });
         animator.addListener(new android.animation.AnimatorListenerAdapter(){
@@ -536,10 +529,8 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         int height=Math.max(dp(160),Math.min(dp(300),getResources().getDisplayMetrics().heightPixels/2));
         LayoutParams cropParams=new LayoutParams(-1,height);cropParams.topMargin=dp(8);
         content.addView(crop,cropParams);
-        TextView fit=button(tr("Вместить всё","Fit all"),()->{});
-        GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(dp(12));
-        bg.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(color(Theme.key_featuredStickers_addButton),38));
-        fit.setBackground(bg);fit.setTextColor(color(Theme.key_featuredStickers_addButton));
+        OriGramActionButton fit=new OriGramActionButton(getContext(),provider,OriGramActionButton.Kind.ACTION,
+                tr("Вместить всё","Fit all"));
         fit.setOnClickListener(v->{
             crop.setFitAll(!crop.isFitAll());
             fit.setText(crop.isFitAll()?tr("Кадрировать","Crop"):tr("Вместить всё","Fit all"));
@@ -551,9 +542,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         actions.setLayoutDirection(LAYOUT_DIRECTION_LTR);
         OriGramActionButton cancel=new OriGramActionButton(getContext(),provider,OriGramActionButton.Kind.ACTION,tr("Отмена","Cancel"));
         OriGramActionButton apply=new OriGramActionButton(getContext(),provider,OriGramActionButton.Kind.ACTION,tr("Применить","Apply"));
-        int accent=color(Theme.key_featuredStickers_addButton);
-        apply.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16),Theme.multAlpha(accent,.24f),color(Theme.key_listSelector),0xFF000000));
-        apply.setTextColor(accent);
+        apply.setAccentLabel(true);
         LayoutParams cancelParams=new LayoutParams(0,dp(48),1f);cancelParams.rightMargin=dp(4);
         LayoutParams applyParams=new LayoutParams(0,dp(48),1f);applyParams.leftMargin=dp(4);
         actions.addView(cancel,cancelParams);actions.addView(apply,applyParams);

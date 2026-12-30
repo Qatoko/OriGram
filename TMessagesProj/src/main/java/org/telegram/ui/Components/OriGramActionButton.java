@@ -21,6 +21,7 @@ public class OriGramActionButton extends OriGramPressMotion.Text implements Them
     private final Theme.ResourcesProvider provider;
     private final Kind kind;
     private boolean exceptionStyle;
+    private boolean accentLabel;
     private boolean expanded;
     private float expansionProgress;
     private android.animation.ValueAnimator expansionAnimator;
@@ -109,6 +110,13 @@ public class OriGramActionButton extends OriGramPressMotion.Text implements Them
         updateColors();
     }
 
+    /** Highlight a primary action without tinting its shared capsule. */
+    public void setAccentLabel(boolean enabled) {
+        if (accentLabel == enabled) return;
+        accentLabel = enabled;
+        updateColors();
+    }
+
     private static float hueDistance(float a, float b) {
         float d = Math.abs(a - b) % 360f;
         return Math.min(d, 360f - d);
@@ -133,12 +141,11 @@ public class OriGramActionButton extends OriGramPressMotion.Text implements Them
         double bestContrast = 0;
         float bestDistance = Float.MAX_VALUE;
         boolean found = false;
-        // Test the actual tinted background, preserving hue in light and AMOLED themes.
+        // Test the shared neutral background, preserving hue in light and AMOLED themes.
         for (int step = 0; step <= 100; step++) {
             hsl[2] = step / 100f;
             int candidate = ColorUtils.HSLToColor(hsl);
-            int tinted = ColorUtils.blendARGB(surface, candidate, .14f);
-            double contrast = ColorUtils.calculateContrast(candidate, tinted);
+            double contrast = ColorUtils.calculateContrast(candidate, surface);
             float distance = Math.abs(hsl[2] - target);
             if (contrast >= 4.5) {
                 if (!found || distance < bestDistance) {
@@ -162,10 +169,10 @@ public class OriGramActionButton extends OriGramPressMotion.Text implements Them
         int base = OriGramSettingsCapsules.controlSurfaceColor(provider);
         if (exceptionStyle && kind != Kind.DESTRUCTIVE) {
             int accent = exceptionAccent(base);
-            base = ColorUtils.blendARGB(base, accent, .14f);
             setTextColor(accent);
         } else {
-            setTextColor(color(kind == Kind.DESTRUCTIVE ? Theme.key_text_RedBold : Theme.key_windowBackgroundWhiteBlackText));
+            setTextColor(kind == Kind.DESTRUCTIVE ? color(Theme.key_text_RedBold)
+                    : OriGramSettingsCapsules.selectionLabelColor(provider, accentLabel));
         }
         Drawable front = Theme.createSimpleSelectorRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), base, color(Theme.key_listSelector), 0xFF000000);
         if (kind == Kind.COLLECTION) {

@@ -9,6 +9,7 @@ import org.telegram.ui.ActionBar.Theme;
 
 /** One shared timestamp toggle for the chat and chat-list appearance editors. */
 public final class OriGramSecondsControl extends OriGramToggleButton {
+    private final int area;
     public OriGramSecondsControl(Context context, Theme.ResourcesProvider provider, int area, Runnable changed) {
         this(context, provider, area, null, changed);
     }
@@ -16,7 +17,7 @@ public final class OriGramSecondsControl extends OriGramToggleButton {
     public OriGramSecondsControl(Context context, Theme.ResourcesProvider provider, int area,
                                 Runnable beforeChange, Runnable changed) {
         super(context, provider, LocaleController.getString(R.string.OriGramShowSeconds));
-        setMutedAccent(true);
+        this.area = area;
         setLabelIcon(R.drawable.msg_stories_timer);
         setOnClickListener(v -> {
             if (beforeChange != null) beforeChange.run();
@@ -28,7 +29,7 @@ public final class OriGramSecondsControl extends OriGramToggleButton {
     }
 
     public void refresh() {
-        setChecked(SharedConfig.oriGramChatSeconds);
+        setChecked(SharedConfig.getOriGramSeconds(area));
     }
 
     @Override protected void onAttachedToWindow() {
