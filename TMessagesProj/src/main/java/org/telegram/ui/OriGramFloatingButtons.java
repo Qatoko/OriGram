@@ -14,6 +14,7 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 final class OriGramFloatingButtons {
     static final int COMPOSE = 0, STORY = 1;
     static final int MIN_SIZE = 40, MAX_SIZE = 64;
+    static final int[] SIZES = {40, 48, 56, 64};
     static final int CENTER_INSET = 44, BOTTOM = 14, GAP = 4;
     private static final String PREFIX = "origram_chat_fab_";
     private static final String STORY_BELOW = PREFIX + "story_below";

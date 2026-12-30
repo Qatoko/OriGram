@@ -10101,11 +10101,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (storyHint != null) {
                 if (custom) {
                     boolean left = OriGramFloatingButtons.left(OriGramFloatingButtons.STORY);
-                    int size = OriGramFloatingButtons.size(OriGramFloatingButtons.STORY);
                     storyHint.setDirection(left ? HintView2.DIRECTION_LEFT : HintView2.DIRECTION_RIGHT);
-                    storyHint.setJoint(1, -OriGramFloatingButtons.CENTER_INSET);
+                    storyHint.setJoint(1, -(OriGramFloatingButtons.CENTER_INSET - 4));
                     FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) storyHint.getLayoutParams();
-                    int margin = dp(OriGramFloatingButtons.CENTER_INSET + size / 2f + 32);
+                    int margin = dp(OriGramFloatingButtons.CENTER_INSET + 36);
                     if (lp.leftMargin != (left ? margin : 0) || lp.rightMargin != (left ? 0 : margin)) {
                         lp.leftMargin = left ? margin : 0;
                         lp.rightMargin = left ? 0 : margin;

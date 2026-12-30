@@ -439,6 +439,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         private final RectF[] settleFrom = {new RectF(), new RectF()};
         private boolean destinationLeft, destinationBelow, settling;
         private ValueAnimator markerAnimator;
+        private final ValueAnimator[] buttonMotion = new ValueAnimator[2];
         private int source = -1;
         private float rawX, rawY;
         private boolean dragging;
@@ -500,7 +501,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             boolean sameSide = left == OriGramFloatingButtons.left(otherId);
             float threshold = slot(source, left, 0).centerY()
                     - dp(OriGramFloatingButtons.size(otherId) + OriGramFloatingButtons.GAP) / 2f;
-            boolean below = cy >= threshold;
+            boolean below = !sameSide || cy >= threshold;
             if (!first && left == destinationLeft && below == destinationBelow) return;
             destinationLeft = left;
             destinationBelow = below;
@@ -528,8 +529,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             FragmentFloatingButton other = buttons[otherId];
             int otherOffset = sameSide && below ? OriGramFloatingButtons.size(source) + OriGramFloatingButtons.GAP : 0;
             RectF next = slot(otherId, OriGramFloatingButtons.left(otherId), otherOffset);
-            other.animate().translationX(next.left - other.getLeft()).translationY(next.top - other.getTop())
-                    .setDuration(180).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+            animateButton(otherId, next.left - other.getLeft(), next.top - other.getTop(), 1f, 180);
             invalidate();
         }
 
@@ -545,9 +545,40 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             super.dispatchDraw(canvas);
         }
 
-        private void settleButton(FragmentFloatingButton button) {
-            button.animate().translationX(0).translationY(0).alpha(1f)
-                    .setDuration(220).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+        private void stopButtonMotion(int id) {
+            if (buttonMotion[id] != null) {
+                buttonMotion[id].cancel();
+                buttonMotion[id] = null;
+            }
+        }
+
+        // FragmentFloatingButton keeps internal and additional translationY
+        // separately; use its setter rather than a render-node property animator.
+        private void animateButton(int id, float x, float y, float alpha, int duration) {
+            stopButtonMotion(id);
+            FragmentFloatingButton button = buttons[id];
+            if (android.os.Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) {
+                button.setTranslationX(x);
+                button.setTranslationY(y);
+                button.setAlpha(alpha);
+                return;
+            }
+            float fromX = button.getTranslationX(), fromY = button.getTranslationY(), fromAlpha = button.getAlpha();
+            ValueAnimator motion = ValueAnimator.ofFloat(0f, 1f);
+            buttonMotion[id] = motion;
+            motion.setDuration(duration);
+            motion.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            motion.addUpdateListener(a -> {
+                float t = (Float) a.getAnimatedValue();
+                button.setTranslationX(fromX + (x - fromX) * t);
+                button.setTranslationY(fromY + (y - fromY) * t);
+                button.setAlpha(fromAlpha + (alpha - fromAlpha) * t);
+            });
+            motion.start();
+        }
+
+        private void settleButton(int id) {
+            animateButton(id, 0, 0, 1f, 220);
         }
 
         @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
@@ -558,7 +589,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
                     FragmentFloatingButton button = buttons[i];
                     button.setTranslationX(settleFrom[i].left - button.getLeft());
                     button.setTranslationY(settleFrom[i].top - button.getTop());
-                    settleButton(button);
+                    settleButton(i);
                 }
             }
         }
@@ -567,11 +598,11 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 cancelDrag();
-                for (FragmentFloatingButton button : buttons) {
-                    button.animate().cancel();
-                    button.setTranslationX(0);
-                    button.setTranslationY(0);
-                    button.setAlpha(1f);
+                for (int i = 0; i < buttons.length; i++) {
+                    stopButtonMotion(i);
+                    buttons[i].setTranslationX(0);
+                    buttons[i].setTranslationY(0);
+                    buttons[i].setAlpha(1f);
                 }
                 source = id;
                 rawX = event.getRawX();
@@ -583,7 +614,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
                     dragging = true;
                     buttons[id].performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                     buttons[id].setTranslationZ(dp(8));
-                    buttons[id].animate().alpha(.82f).setDuration(120).start();
+                    buttons[id].setAlpha(.82f);
                     updateDestination(buttons[id].getX() + buttons[id].getWidth() / 2f,
                             buttons[id].getY() + buttons[id].getHeight() / 2f, true);
                 };
@@ -619,7 +650,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
                             button.getY() + button.getHeight() / 2f, false);
                     for (int i = 0; i < buttons.length; i++) {
                         FragmentFloatingButton item = buttons[i];
-                        item.animate().cancel();
+                        stopButtonMotion(i);
                         settleFrom[i].set(item.getX(), item.getY(), item.getX() + item.getWidth(), item.getY() + item.getHeight());
                     }
                     OriGramFloatingButtons.move(id, destinationLeft, destinationBelow);
@@ -651,10 +682,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             clearDragState();
             settling = false;
             if (!active) return;
-            for (FragmentFloatingButton button : buttons) {
-                button.animate().cancel();
-                settleButton(button);
-            }
+            for (int i = 0; i < buttons.length; i++) settleButton(i);
         }
 
         @Override public void onWindowFocusChanged(boolean focused) {
@@ -665,11 +693,11 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         @Override protected void onDetachedFromWindow() {
             clearDragState();
             settling = false;
-            for (FragmentFloatingButton button : buttons) {
-                button.animate().cancel();
-                button.setTranslationX(0);
-                button.setTranslationY(0);
-                button.setAlpha(1f);
+            for (int i = 0; i < buttons.length; i++) {
+                stopButtonMotion(i);
+                buttons[i].setTranslationX(0);
+                buttons[i].setTranslationY(0);
+                buttons[i].setAlpha(1f);
             }
             super.onDetachedFromWindow();
         }
