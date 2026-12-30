@@ -272,7 +272,8 @@
     "text_tools": "Links and text",
     "clean_tracking_links": "Remove trackers",
     "clean_tracking_links_info": "Remove known tracking parameters when opening or copying a single web link. Messages stay unchanged.",
-    "hide_zalgo": "Filter Zalgo text",
+    "hide_zalgo": "Filter distorted text",
+    "hide_zalgo_info": "Hides excessive marks stacked on letters. Original text and copying stay unchanged.",
     "spoilers_section": "Spoilers",
     "reveal_text_spoilers": "Reveal text spoilers automatically",
     "reveal_media_spoilers": "Reveal media spoilers automatically",
@@ -723,7 +724,8 @@
     "text_tools": "Ссылки и текст",
     "clean_tracking_links": "Убирать метки слежения",
     "clean_tracking_links_info": "При открытии или копировании отдельной веб-ссылки удалять известные метки. Текст сообщений не меняется.",
-    "hide_zalgo": "Фильтр Zalgo",
+    "hide_zalgo": "Фильтр искажённого текста",
+    "hide_zalgo_info": "Убирает нагромождение знаков над и под буквами. Исходный текст и копирование не меняются.",
     "spoilers_section": "Спойлеры",
     "reveal_text_spoilers": "Раскрывать текстовые спойлеры",
     "reveal_media_spoilers": "Раскрывать спойлеры медиа",
@@ -1032,7 +1034,9 @@
     "background_download_info": "متابعة التنزيلات اليدوية في الخلفية. يظهر التقدم في الإشعارات.",
     "background_download_pause": "إيقاف مؤقت",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/ث",
-    "smooth_section_transitions": "انتقالات سلسة بين الأقسام"
+    "smooth_section_transitions": "انتقالات سلسة بين الأقسام",
+    "hide_zalgo": "تصفية النص المشوّه",
+    "hide_zalgo_info": "يخفي العلامات المتراكمة على الحروف. يبقى النص الأصلي والنسخ دون تغيير."
   },
   "de": {
     "login_phone_prompt": "Wähle dein Land und gib deine Telefonnummer ein",
@@ -1172,7 +1176,9 @@
     "background_download_info": "Manuelle Downloads im Hintergrund fortsetzen. Fortschritt in Mitteilungen.",
     "background_download_pause": "Pausieren",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Fließende Übergänge zwischen Bereichen"
+    "smooth_section_transitions": "Fließende Übergänge zwischen Bereichen",
+    "hide_zalgo": "Verzerrten Text filtern",
+    "hide_zalgo_info": "Blendet übermäßig gestapelte Zeichen auf Buchstaben aus. Originaltext und Kopieren bleiben unverändert."
   },
   "es": {
     "login_phone_prompt": "Elige tu país e introduce tu número de teléfono",
@@ -1312,7 +1318,9 @@
     "background_download_info": "Continúa las descargas manuales en segundo plano. Progreso en notificaciones.",
     "background_download_pause": "Pausar",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Transiciones suaves entre secciones"
+    "smooth_section_transitions": "Transiciones suaves entre secciones",
+    "hide_zalgo": "Filtrar texto distorsionado",
+    "hide_zalgo_info": "Oculta los signos excesivos acumulados sobre las letras. El texto original y la copia no cambian."
   },
   "it": {
     "login_phone_prompt": "Scegli il tuo paese e inserisci il tuo numero di telefono",
@@ -1445,7 +1453,9 @@
     "background_download_info": "Continua i download manuali in background. Avanzamento nelle notifiche.",
     "background_download_pause": "Metti in pausa",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Transizioni fluide tra sezioni"
+    "smooth_section_transitions": "Transizioni fluide tra sezioni",
+    "hide_zalgo": "Filtra testo distorto",
+    "hide_zalgo_info": "Nasconde i segni eccessivi sovrapposti alle lettere. Il testo originale e la copia non cambiano."
   },
   "nl": {
     "login_phone_prompt": "Kies je land en voer je telefoonnummer in",
@@ -1578,7 +1588,9 @@
     "background_download_info": "Handmatige downloads op de achtergrond voortzetten. Voortgang in meldingen.",
     "background_download_pause": "Pauzeren",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Vloeiende overgangen tussen secties"
+    "smooth_section_transitions": "Vloeiende overgangen tussen secties",
+    "hide_zalgo": "Vervormde tekst filteren",
+    "hide_zalgo_info": "Verbergt overtollige tekens op letters. De oorspronkelijke tekst en het kopiëren blijven ongewijzigd."
   },
   "pt": {
     "login_phone_prompt": "Escolha o seu país e introduza o seu número de telefone",
@@ -1711,7 +1723,9 @@
     "background_download_info": "Continua downloads manuais em segundo plano. Progresso nas notificações.",
     "background_download_pause": "Pausar",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Transições suaves entre seções"
+    "smooth_section_transitions": "Transições suaves entre seções",
+    "hide_zalgo": "Filtrar texto distorcido",
+    "hide_zalgo_info": "Oculta marcas excessivas acumuladas nas letras. O texto original e a cópia não mudam."
   },
   "ko": {
     "login_phone_prompt": "국가를 선택하고 전화번호를 입력하세요",
@@ -1844,7 +1858,9 @@
     "background_download_info": "수동 다운로드를 백그라운드에서 계속합니다. 알림에 진행률 표시.",
     "background_download_pause": "일시정지",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/초",
-    "smooth_section_transitions": "섹션 간 부드러운 전환"
+    "smooth_section_transitions": "섹션 간 부드러운 전환",
+    "hide_zalgo": "왜곡된 텍스트 필터",
+    "hide_zalgo_info": "글자에 과도하게 겹친 기호를 숨깁니다. 원문과 복사는 변경되지 않습니다."
   },
   "uk": {
     "login_phone_prompt": "Виберіть країну та введіть номер телефону",
@@ -1984,7 +2000,9 @@
     "background_download_info": "Продовжувати ручні завантаження у фоні. Прогрес у сповіщеннях.",
     "background_download_pause": "Призупинити",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с",
-    "smooth_section_transitions": "Плавні переходи між розділами"
+    "smooth_section_transitions": "Плавні переходи між розділами",
+    "hide_zalgo": "Фільтр спотвореного тексту",
+    "hide_zalgo_info": "Приховує надмірне нагромадження знаків на літерах. Початковий текст і копіювання не змінюються."
   },
   "fr": {
     "login_phone_prompt": "Choisissez votre pays et saisissez votre numéro de téléphone",
@@ -2124,7 +2142,9 @@
     "background_download_info": "Poursuit les téléchargements manuels en arrière-plan. Progression dans les notifications.",
     "background_download_pause": "Mettre en pause",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Transitions fluides entre les sections"
+    "smooth_section_transitions": "Transitions fluides entre les sections",
+    "hide_zalgo": "Filtrer le texte déformé",
+    "hide_zalgo_info": "Masque les signes excessifs empilés sur les lettres. Le texte original et la copie restent inchangés."
   },
   "tr": {
     "login_phone_prompt": "Ülkenizi seçin ve telefon numaranızı girin",
@@ -2257,7 +2277,9 @@
     "background_download_info": "Elle başlatılan indirmeleri arka planda sürdürür. İlerleme bildirimlerde görünür.",
     "background_download_pause": "Duraklat",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/sn",
-    "smooth_section_transitions": "Bölümler arasında yumuşak geçişler"
+    "smooth_section_transitions": "Bölümler arasında yumuşak geçişler",
+    "hide_zalgo": "Bozuk metni filtrele",
+    "hide_zalgo_info": "Harflerin üzerinde biriken aşırı işaretleri gizler. Özgün metin ve kopyalama değişmez."
   },
   "fa": {
     "login_phone_prompt": "کشور خود را انتخاب کنید و شماره تلفن خود را وارد کنید",
@@ -2390,7 +2412,9 @@
     "background_download_info": "ادامه دانلودهای دستی در پس‌زمینه. پیشرفت در اعلان‌ها.",
     "background_download_pause": "توقف موقت",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/ث",
-    "smooth_section_transitions": "جابه‌جایی روان بین بخش‌ها"
+    "smooth_section_transitions": "جابه‌جایی روان بین بخش‌ها",
+    "hide_zalgo": "فیلتر متن به‌هم‌ریخته",
+    "hide_zalgo_info": "نشانه‌های اضافی روی حروف را پنهان می‌کند. متن اصلی و کپی کردن تغییر نمی‌کند."
   },
   "he": {
     "login_phone_prompt": "בחרו את המדינה שלכם והזינו את מספר הטלפון",
@@ -2523,7 +2547,9 @@
     "background_download_info": "המשך הורדות ידניות ברקע. ההתקדמות מופיעה בהתראות.",
     "background_download_pause": "השהיה",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/ש׳",
-    "smooth_section_transitions": "מעברים חלקים בין חלקים"
+    "smooth_section_transitions": "מעברים חלקים בין חלקים",
+    "hide_zalgo": "סינון טקסט מעוות",
+    "hide_zalgo_info": "מסתיר סימנים עודפים שהצטברו על אותיות. הטקסט המקורי וההעתקה אינם משתנים."
   },
   "ja": {
     "login_phone_prompt": "国を選択し、電話番号を入力してください",
@@ -2656,7 +2682,9 @@
     "background_download_info": "手動ダウンロードをバックグラウンドで継続。進行状況は通知に表示され。",
     "background_download_pause": "一時停止",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/秒",
-    "smooth_section_transitions": "セクション間の滑らかな切り替え"
+    "smooth_section_transitions": "セクション間の滑らかな切り替え",
+    "hide_zalgo": "崩れたテキストをフィルター",
+    "hide_zalgo_info": "文字に重なった過剰な記号を非表示にします。元のテキストとコピー内容は変わりません。"
   },
   "zh": {
     "login_phone_prompt": "请选择国家或地区并输入手机号码",
@@ -2789,7 +2817,9 @@
     "background_download_info": "在后台继续手动下载。进度显示在通知中。",
     "background_download_pause": "暂停",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/秒",
-    "smooth_section_transitions": "页面间平滑过渡"
+    "smooth_section_transitions": "页面间平滑过渡",
+    "hide_zalgo": "过滤扭曲文本",
+    "hide_zalgo_info": "隐藏叠加在字母上的多余符号。原文和复制内容不变。"
   },
   "zh_tw": {
     "login_phone_prompt": "請選擇國家或地區並輸入手機號碼",
@@ -2922,7 +2952,9 @@
     "background_download_info": "在背景繼續手動下載。進度顯示於通知。",
     "background_download_pause": "暫停",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/秒",
-    "smooth_section_transitions": "頁面間平滑轉場"
+    "smooth_section_transitions": "頁面間平滑轉場",
+    "hide_zalgo": "過濾扭曲文字",
+    "hide_zalgo_info": "隱藏疊加在字母上的多餘符號。原文和複製內容不變。"
   },
   "pl": {
     "login_phone_prompt": "Wybierz kraj i wpisz numer telefonu",
@@ -3055,7 +3087,9 @@
     "background_download_info": "Kontynuuj ręczne pobieranie w tle. Postęp w powiadomieniach.",
     "background_download_pause": "Wstrzymaj",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Płynne przejścia między sekcjami"
+    "smooth_section_transitions": "Płynne przejścia między sekcjami",
+    "hide_zalgo": "Filtr zniekształconego tekstu",
+    "hide_zalgo_info": "Ukrywa nadmiar znaków nałożonych na litery. Oryginalny tekst i kopiowanie pozostają bez zmian."
   },
   "id": {
     "login_phone_prompt": "Pilih negara Anda dan masukkan nomor telepon",
@@ -3188,7 +3222,9 @@
     "background_download_info": "Lanjutkan unduhan manual di latar belakang. Progres di notifikasi.",
     "background_download_pause": "Jeda",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/dtk",
-    "smooth_section_transitions": "Transisi halus antarbagian"
+    "smooth_section_transitions": "Transisi halus antarbagian",
+    "hide_zalgo": "Filter teks terdistorsi",
+    "hide_zalgo_info": "Menyembunyikan tanda berlebihan yang menumpuk pada huruf. Teks asli dan penyalinan tetap sama."
   },
   "ms": {
     "login_phone_prompt": "Pilih negara anda dan masukkan nombor telefon",
@@ -3321,7 +3357,9 @@
     "background_download_info": "Teruskan muat turun manual di latar belakang. Kemajuan dalam pemberitahuan.",
     "background_download_pause": "Jeda",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Peralihan lancar antara bahagian"
+    "smooth_section_transitions": "Peralihan lancar antara bahagian",
+    "hide_zalgo": "Tapis teks terherot",
+    "hide_zalgo_info": "Menyembunyikan tanda berlebihan yang bertindih pada huruf. Teks asal dan penyalinan tidak berubah."
   },
   "vi": {
     "login_phone_prompt": "Chọn quốc gia và nhập số điện thoại của bạn",
@@ -3454,7 +3492,9 @@
     "background_download_info": "Tiếp tục tải thủ công trong nền. Tiến độ trong thông báo.",
     "background_download_pause": "Tạm dừng",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/giây",
-    "smooth_section_transitions": "Chuyển tiếp mượt giữa các mục"
+    "smooth_section_transitions": "Chuyển tiếp mượt giữa các mục",
+    "hide_zalgo": "Lọc văn bản biến dạng",
+    "hide_zalgo_info": "Ẩn các dấu xếp chồng quá mức trên chữ cái. Văn bản gốc và nội dung sao chép không đổi."
   },
   "fi": {
     "login_phone_prompt": "Valitse maasi ja syötä puhelinnumerosi",
@@ -3587,7 +3627,9 @@
     "background_download_info": "Jatka manuaalisia latauksia taustalla. Edistyminen ilmoituksissa.",
     "background_download_pause": "Keskeytä",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Sulavat siirtymät osioiden välillä"
+    "smooth_section_transitions": "Sulavat siirtymät osioiden välillä",
+    "hide_zalgo": "Suodata vääristynyt teksti",
+    "hide_zalgo_info": "Piilottaa kirjainten päälle kasautuneet ylimääräiset merkit. Alkuperäinen teksti ja kopiointi eivät muutu."
   },
   "sv": {
     "login_phone_prompt": "Välj ditt land och ange ditt telefonnummer",
@@ -3720,7 +3762,9 @@
     "background_download_info": "Fortsätt manuella hämtningar i bakgrunden. Förlopp i aviseringar.",
     "background_download_pause": "Pausa",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Mjuka övergångar mellan avsnitt"
+    "smooth_section_transitions": "Mjuka övergångar mellan avsnitt",
+    "hide_zalgo": "Filtrera förvrängd text",
+    "hide_zalgo_info": "Döljer överflödiga tecken staplade på bokstäver. Originaltext och kopiering förblir oförändrade."
   },
   "cs": {
     "login_phone_prompt": "Vyberte zemi a zadejte telefonní číslo",
@@ -3853,7 +3897,9 @@
     "background_download_info": "Pokračovat v ručním stahování na pozadí. Průběh v oznámeních.",
     "background_download_pause": "Pozastavit",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Plynulé přechody mezi sekcemi"
+    "smooth_section_transitions": "Plynulé přechody mezi sekcemi",
+    "hide_zalgo": "Filtrovat zkreslený text",
+    "hide_zalgo_info": "Skryje nadbytečné znaky nahromaděné na písmenech. Původní text a kopírování se nemění."
   },
   "ro": {
     "login_phone_prompt": "Alegeți țara și introduceți numărul de telefon",
@@ -3986,7 +4032,9 @@
     "background_download_info": "Continuă descărcările manuale în fundal. Progres în notificări.",
     "background_download_pause": "Pauză",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Tranziții fluide între secțiuni"
+    "smooth_section_transitions": "Tranziții fluide între secțiuni",
+    "hide_zalgo": "Filtrează textul distorsionat",
+    "hide_zalgo_info": "Ascunde semnele excesive suprapuse pe litere. Textul original și copierea rămân neschimbate."
   },
   "uz": {
     "login_phone_prompt": "Mamlakatingizni tanlang va telefon raqamingizni kiriting",
@@ -4119,7 +4167,9 @@
     "background_download_info": "Qo‘lda boshlangan yuklashlarni fonda davom ettirish. Jarayon bildirishnomalarda.",
     "background_download_pause": "Pauza",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Bo‘limlar orasida ravon o‘tishlar"
+    "smooth_section_transitions": "Bo‘limlar orasida ravon o‘tishlar",
+    "hide_zalgo": "Buzilgan matnni filtrlash",
+    "hide_zalgo_info": "Harflar ustida to‘plangan ortiqcha belgilarni yashiradi. Asl matn va nusxalash o‘zgarmaydi."
   },
   "kk": {
     "login_phone_prompt": "Еліңізді таңдап, телефон нөміріңізді енгізіңіз",
@@ -4252,7 +4302,9 @@
     "background_download_info": "Қолмен жүктеуді фонда жалғастыру. Барысы хабарландыруларда.",
     "background_download_pause": "Кідірту",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с",
-    "smooth_section_transitions": "Бөлімдер арасындағы бірқалыпты ауысулар"
+    "smooth_section_transitions": "Бөлімдер арасындағы бірқалыпты ауысулар",
+    "hide_zalgo": "Бұрмаланған мәтін сүзгісі",
+    "hide_zalgo_info": "Әріптерге қабаттасқан артық белгілерді жасырады. Бастапқы мәтін мен көшіру өзгермейді."
   },
   "be": {
     "login_phone_prompt": "Выберыце краіну і ўвядзіце нумар тэлефона",
@@ -4385,7 +4437,9 @@
     "background_download_info": "Працягваць ручныя спампоўкі ў фоне. Прагрэс у апавяшчэннях.",
     "background_download_pause": "Прыпыніць",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с",
-    "smooth_section_transitions": "Плаўныя пераходы паміж раздзеламі"
+    "smooth_section_transitions": "Плаўныя пераходы паміж раздзеламі",
+    "hide_zalgo": "Фільтр скажонага тэксту",
+    "hide_zalgo_info": "Хавае празмернае нагрувашчванне знакаў на літарах. Зыходны тэкст і капіраванне не змяняюцца."
   },
   "ca": {
     "login_phone_prompt": "Tria el país i introdueix el número de telèfon",
@@ -4517,7 +4571,9 @@
     "background_download_info": "Continua les baixades manuals en segon pla. Progrés a les notificacions.",
     "background_download_pause": "Posa en pausa",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Transicions suaus entre seccions"
+    "smooth_section_transitions": "Transicions suaus entre seccions",
+    "hide_zalgo": "Filtra el text distorsionat",
+    "hide_zalgo_info": "Amaga els signes excessius apilats sobre les lletres. El text original i la còpia no canvien."
   },
   "hr": {
     "login_phone_prompt": "Odaberite državu i unesite broj telefona",
@@ -4649,7 +4705,9 @@
     "background_download_info": "Nastavi ručna preuzimanja u pozadini. Napredak u obavijestima.",
     "background_download_pause": "Pauziraj",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Glatki prijelazi između odjeljaka"
+    "smooth_section_transitions": "Glatki prijelazi između odjeljaka",
+    "hide_zalgo": "Filtriraj iskrivljeni tekst",
+    "hide_zalgo_info": "Skriva višak znakova naslaganih na slova. Izvorni tekst i kopiranje ostaju nepromijenjeni."
   },
   "fil": {
     "login_phone_prompt": "Piliin ang iyong bansa at ilagay ang numero ng telepono",
@@ -4781,7 +4839,9 @@
     "background_download_info": "Ipagpatuloy ang manu-manong pag-download sa background. Progreso sa mga notification.",
     "background_download_pause": "I-pause",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Makinis na paglipat sa mga seksyon"
+    "smooth_section_transitions": "Makinis na paglipat sa mga seksyon",
+    "hide_zalgo": "Salain ang baluktot na teksto",
+    "hide_zalgo_info": "Itinatago ang sobrang mga tandang nakapatong sa mga titik. Hindi nagbabago ang orihinal na teksto at pagkopya."
   },
   "hu": {
     "login_phone_prompt": "Válaszd ki az országodat, és add meg a telefonszámodat",
@@ -4909,7 +4969,9 @@
     "background_download_info": "Kézi letöltések folytatása a háttérben. Állapot az értesítésekben.",
     "background_download_pause": "Szüneteltetés",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/mp",
-    "smooth_section_transitions": "Sima átmenetek a szakaszok között"
+    "smooth_section_transitions": "Sima átmenetek a szakaszok között",
+    "hide_zalgo": "Torzított szöveg szűrése",
+    "hide_zalgo_info": "Elrejti a betűkre halmozott felesleges jeleket. Az eredeti szöveg és a másolás nem változik."
   },
   "ga": {
     "login_phone_prompt": "Roghnaigh do thír agus cuir isteach d’uimhir theileafóin",
@@ -5037,7 +5099,9 @@
     "background_download_info": "Lean le híoslódálacha láimhe sa chúlra. Dul chun cinn sna fógraí.",
     "background_download_pause": "Cuir ar sos",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Aistrithe réidhe idir rannóga"
+    "smooth_section_transitions": "Aistrithe réidhe idir rannóga",
+    "hide_zalgo": "Scag téacs saobhtha",
+    "hide_zalgo_info": "Folaíonn sé marcanna iomarcacha ar litreacha. Ní athraítear an buntéacs ná an chóipeáil."
   },
   "nb": {
     "login_phone_prompt": "Velg land og skriv inn telefonnummeret ditt",
@@ -5165,7 +5229,9 @@
     "background_download_info": "Fortsett manuelle nedlastinger i bakgrunnen. Fremdrift i varsler.",
     "background_download_pause": "Sett på pause",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Jevne overganger mellom seksjoner"
+    "smooth_section_transitions": "Jevne overganger mellom seksjoner",
+    "hide_zalgo": "Filtrer forvrengt tekst",
+    "hide_zalgo_info": "Skjuler overflødige tegn stablet på bokstaver. Originalteksten og kopiering forblir uendret."
   },
   "sr": {
     "login_phone_prompt": "Изаберите земљу и унесите број телефона",
@@ -5293,7 +5359,9 @@
     "background_download_info": "Nastavi ručna preuzimanja u pozadini. Napredak u obaveštenjima.",
     "background_download_pause": "Паузирај",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с",
-    "smooth_section_transitions": "Glatki prelazi između odeljaka"
+    "smooth_section_transitions": "Glatki prelazi između odeljaka",
+    "hide_zalgo": "Филтрирај изобличени текст",
+    "hide_zalgo_info": "Сакрива сувишне знакове наслагане на слова. Изворни текст и копирање остају непромењени."
   },
   "sk": {
     "login_phone_prompt": "Vyberte krajinu a zadajte telefónne číslo",
@@ -5421,7 +5489,9 @@
     "background_download_info": "Pokračovať v ručnom sťahovaní na pozadí. Priebeh v upozorneniach.",
     "background_download_pause": "Pozastaviť",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Plynulé prechody medzi sekciami"
+    "smooth_section_transitions": "Plynulé prechody medzi sekciami",
+    "hide_zalgo": "Filtrovať skreslený text",
+    "hide_zalgo_info": "Skryje nadbytočné znaky nahromadené na písmenách. Pôvodný text a kopírovanie sa nemenia."
   },
   "ta": {
     "login_phone_prompt": "உங்கள் நாட்டைத் தேர்ந்தெடுத்து தொலைபேசி எண்ணை உள்ளிடவும்",
@@ -5550,6 +5620,8 @@
     "background_download_info": "கைமுறை பதிவிறக்கங்களை பின்னணியில் தொடரவும். முன்னேற்றம் அறிவிப்புகளில் தெரியும்.",
     "background_download_pause": "இடைநிறுத்து",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/வி",
-    "smooth_section_transitions": "பிரிவுகளுக்கு இடையே மென்மையான மாற்றங்கள்"
+    "smooth_section_transitions": "பிரிவுகளுக்கு இடையே மென்மையான மாற்றங்கள்",
+    "hide_zalgo": "சிதைந்த உரையை வடிகட்டு",
+    "hide_zalgo_info": "எழுத்துகளின் மீது அடுக்கப்பட்ட அதிகப்படியான குறிகளை மறைக்கும். அசல் உரையும் நகலெடுப்பும் மாறாது."
   }
 }

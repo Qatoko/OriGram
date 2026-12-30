@@ -77,6 +77,18 @@ public class OriGramTextToolsTest {
         assertEquals(-1, nextRun("x\u0301\u0302\u20e3\u0303\u0304\u0305", 0));
     }
 
+    @Test public void settingsSampleDemonstratesThreeExcessiveRuns() {
+        int start = 0, runs = 0;
+        while ((start = nextRun(ZALGO_SAMPLE, start)) >= 0) {
+            int end = start;
+            while (end < ZALGO_SAMPLE.length() && decorative(ZALGO_SAMPLE.charAt(end))) end++;
+            assertEquals(8, end - start);
+            runs++;
+            start = end;
+        }
+        assertEquals(3, runs);
+    }
+
     @Test public void findsOnlyExcessiveRuns() {
         String run = "\u0300\u0301\u0302\u0303\u0304";
         String s = "x" + run + "Я" + run;

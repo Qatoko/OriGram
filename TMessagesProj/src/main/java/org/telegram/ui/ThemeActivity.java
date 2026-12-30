@@ -7582,6 +7582,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
+    private CharSequence zalgoHint() {
+        android.text.SpannableStringBuilder hint = new android.text.SpannableStringBuilder(ogText("hide_zalgo_info"));
+        hint.append('\n');
+        hint.append(org.telegram.messenger.OriGramDisplayText.filter(
+                org.telegram.messenger.OriGramTextTools.ZALGO_SAMPLE));
+        return hint;
+    }
+
     private CharSequence logicLabel(CharSequence title, CharSequence hint) {
         return OriGramSettingsCapsules.labelWithHint(title, hint, getResourceProvider());
     }
@@ -7631,8 +7639,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     hint = ogText(option.key + "_info");
                 }
                 if (option == MessageOption.ZALGO) {
-                    hint = org.telegram.messenger.OriGramDisplayText.filter(
-                            "O\u0305\u0302\u0301\u0304\u031c\u0330riG\u0302\u0301\u0304\u031c\u0330ram  ·  café  ·  👩‍💻");
+                    hint = zalgoHint();
                 }
                 if (option == MessageOption.CLEAN_LINKS || option == MessageOption.NO_PREVIEWS) icon = R.drawable.msg_link;
                 else if (option == MessageOption.ZALGO) icon = R.drawable.origram_control_text;
@@ -8472,9 +8479,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     } else if (messageOptions.get(position) != null) {
                         MessageOption option = messageOptions.get(position);
                         if (option == MessageOption.ZALGO) {
-                            textCheckCell.setTextAndValueAndCheck(ogText(option.key), "OriGram", option.enabled(), true, false);
-                            textCheckCell.getValueTextView().setText(org.telegram.messenger.OriGramDisplayText.filter(
-                                    "O\u0305\u0302\u0301\u0304\u031c\u0330riG\u0302\u0301\u0304\u031c\u0330ram  ·  café  ·  👩‍💻"));
+                            textCheckCell.setTextAndValueAndCheck(ogText(option.key), ogText("hide_zalgo_info"), option.enabled(), true, false);
+                            textCheckCell.getValueTextView().setText(zalgoHint());
                         } else if (option == MessageOption.VOLUME_KEY_PLAYBACK) {
                             textCheckCell.setTextAndValueAndCheck(ogText(option.key), ogText(option.key + "_info"),
                                     option.enabled(), true, true);
