@@ -98,6 +98,7 @@ public final class OriGramQuickChatPanel extends LinearLayout {
 
     private final Theme.ResourcesProvider provider;
     private final int account;
+    private final boolean previewOnly;
     private final boolean russian = "ru".equals(OriGramSettingsStrings.language());
     private final ArrayList<Entry> entries;
     private final ArrayList<Entry> visible = new ArrayList<>();
@@ -116,10 +117,18 @@ public final class OriGramQuickChatPanel extends LinearLayout {
     public OriGramQuickChatPanel(Context context, Theme.ResourcesProvider provider, int account,
                                 ArrayList<Entry> entries, boolean topics, int listHeight,
                                 Consumer<Long> onSelected) {
+        this(context, provider, account, entries, topics, listHeight, onSelected, false, false);
+    }
+
+    /** Local demonstration: no persisted tab selection or real chat navigation. */
+    public OriGramQuickChatPanel(Context context, Theme.ResourcesProvider provider, int account,
+                                ArrayList<Entry> entries, boolean topics, int listHeight,
+                                Consumer<Long> onSelected, boolean previewOnly, boolean searchOnly) {
         super(context);
         this.provider = provider;
         this.account = account;
-        mode = Math.max(0, Math.min(tabs.length - 1,
+        this.previewOnly = previewOnly;
+        mode = previewOnly ? 0 : Math.max(0, Math.min(tabs.length - 1,
                 MessagesController.getMainSettings(account).getInt(MODE_PREF, 0)));
         this.entries = entries;
         this.onSelected = onSelected;
@@ -149,6 +158,7 @@ public final class OriGramQuickChatPanel extends LinearLayout {
             tabStrip.addView(label, new LayoutParams(0, -1, 1f));
         }
         addView(tabStrip, new LayoutParams(-1, dp(OriGramPreviewEditor.TAB_HEIGHT)));
+        if (previewOnly && searchOnly) tabStrip.setVisibility(GONE);
         updateTabSelection(false);
 
         FrameLayout searchSurface = new FrameLayout(context);
@@ -162,7 +172,8 @@ public final class OriGramQuickChatPanel extends LinearLayout {
         search = new EditText(context);
         search.setTextSize(15);
         search.setSingleLine(true);
-        search.setHint(topics ? tr("Поиск по названию", "Search by name")
+        search.setHint(previewOnly && searchOnly ? LocaleController.getString(R.string.Search)
+                : topics ? tr("Поиск по названию", "Search by name")
                 : OriGramSettingsStrings.ogText("quick_panel_search_username"));
         search.setTextColor(color(Theme.key_dialogTextBlack));
         search.setHintTextColor(color(Theme.key_dialogTextGray2));
@@ -246,7 +257,7 @@ public final class OriGramQuickChatPanel extends LinearLayout {
     private void selectMode(int index) {
         if (index < 0 || index >= tabs.length || mode == index) return;
         mode = index;
-        MessagesController.getMainSettings(account).edit().putInt(MODE_PREF, mode).apply();
+        if (!previewOnly) MessagesController.getMainSettings(account).edit().putInt(MODE_PREF, mode).apply();
         updateTabSelection(true);
         refresh();
     }
@@ -364,7 +375,10 @@ public final class OriGramQuickChatPanel extends LinearLayout {
             avatar.getImageReceiver().setOriGramAvatarShape(null);
             avatar.setRoundRadius(dp(18));
             CharSequence status = "";
-            if (entry.topic != null) {
+            if (previewOnly) {
+                avatar.setImageBitmap(OriGramPreviewAvatars.bitmap(getContext(),
+                        OriGramPreviewAvatars.forSample((int) entry.id)));
+            } else if (entry.topic != null) {
                 ForumUtilities.setTopicIcon(getContext(), avatar.getImageReceiver(), entry.topic, true, true, provider);
                 if (entry.peer instanceof TLRPC.Chat) status = ((TLRPC.Chat) entry.peer).title;
             } else if (entry.peer instanceof TLRPC.User) {
