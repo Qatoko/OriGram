@@ -403,7 +403,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         });
         otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         otherItem.addSubItem(3, R.drawable.outline_header_qr_24, getString(R.string.QrCode));
-        otherItem.addSubItem(4, R.drawable.settings_gift, getString(R.string.SendAGift));
+        if (!getMessagesController().premiumPurchaseBlocked()) {
+            otherItem.addSubItem(4, R.drawable.settings_gift, getString(R.string.SendAGift));
+            if (getMessagesController().config.stargiftsMergedResaleEnabled.get()) {
+                otherItem.addSubItem(29, R.drawable.settings_business, getString(R.string.WalletOnchainGiftTitle));
+            }
+        }
         otherItem.addSubItem(28, 0, OriSettingsMosaic.dividerLabels()[0]);
         otherItem.addSubItem(2, R.drawable.msg_leave, getString(R.string.LogOut))
             .setColorKeys(Theme.key_text_RedBold, Theme.key_text_RedBold);
@@ -1687,8 +1692,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             args.putLong("user_id", getUserConfig().getClientUserId());
             args.putBoolean(QrShareActivity.ARG_IMMEDIATE, true);
             presentFragment(new QrShareActivity(args));
-        } else if (id == 4) {
+        } else if (id == 4 && !getMessagesController().premiumPurchaseBlocked()) {
             GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
+        } else if (id == 29 && !getMessagesController().premiumPurchaseBlocked()
+                && getMessagesController().config.stargiftsMergedResaleEnabled.get()) {
+            presentSettingFragment(ResaleGiftsFragment.createMarket(currentAccount));
         } else if (id == 28 && oriSettingsMosaic != null) {
             oriSettingsMosaic.showDividerChoices();
         }
@@ -2628,15 +2636,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(SettingCell.Factory.of(13, 0xFF1BA4ED, 0xFF1488E1, R.drawable.filled_gram_earnings, getString(R.string.GramEarnings), null, StarsIntroActivity.formatStarsAmount(tonBalance, 0.85f, ' ')));
         }
 
-        if (!getMessagesController().premiumFeaturesBlocked()) {
-            items.add(SettingCell.Factory.of(15, 0xFFF45255, 0xFFDF3955, R.drawable.settings_dollar_circle, getString(R.string.TelegramBusiness)));
-        }
-        if (!getMessagesController().premiumPurchaseBlocked()) {
-            if (getMessagesController().config.stargiftsMergedResaleEnabled.get()) {
-                items.add(SettingCell.Factory.of(29, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_business, TextCell.applyNewSpan(getString(R.string.WalletOnchainGiftTitle))));
-            }
-            items.add(SettingCell.Factory.of(16, 0xFFF38B31, 0xFFE26314, R.drawable.settings_gift, getString(R.string.SendAGift)));
-        }
+        // Business already belongs to the Premium capsule; gifting and resale
+        // are available in the settings overflow. Do not duplicate these as native rows.
         if (items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_SHADOW &&
                 items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_CUSTOM_SHADOW)
             items.add(UItem.asShadow(null));

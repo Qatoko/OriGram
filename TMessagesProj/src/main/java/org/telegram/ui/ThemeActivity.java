@@ -682,8 +682,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int automaticBrightnessInfoRow;
     private int preferedHeaderRow;
     private int newThemeInfoRow;
-    private int messageStyleHeaderRow, messageStyleRow, messageStyleInfoRow; // [STYLE-PICKER]
-    private int messageStyle = SharedConfig.getMessageStyle();
     private int themeHeaderRow;
     private int bubbleRadiusHeaderRow;
     @Keep
@@ -1001,11 +999,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private void onMessageStyleSelected(int style, float originXInWindow) {
-        final int old = messageStyle;
+        final int old = SharedConfig.getMessageStyle();
         if (old == style) {
             return;
         }
-        messageStyle = style;
         View preview = chatAppearanceEditor != null ? chatAppearanceEditor.preview :
                 listView != null && chatAppearancePreviewRow >= 0
                         ? previewContent(listView.findViewHolderForAdapterPosition(chatAppearancePreviewRow)) : null;
@@ -1016,99 +1013,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         Theme.applyChatTheme(false, false);
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewWallpapper);
         refreshChatAppearancePreview();
-        if (listAdapter != null && messageStyleInfoRow >= 0) {
-            final RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(messageStyleInfoRow);
-            if (holder != null && holder.itemView instanceof MessageStyleInfoCell) {
-                ((MessageStyleInfoCell) holder.itemView).setStyleText(messageStyleInfo(), true);
-            } else {
-                listAdapter.notifyItemChanged(messageStyleInfoRow);
-            }
-        }
-    }
-
-    private CharSequence messageStyleInfo() {
-        return getString(messageStyle == SharedConfig.MESSAGE_STYLE_PLAIN ? R.string.MessageStylePlainInfo : R.string.MessageStyleBubblesInfo);
-    }
-
-    // [STYLE-PICKER] the footer under the picker: the old text fades out, the new one in, the height eases between them
-    private static class MessageStyleInfoCell extends TextInfoPrivacyCell {
-        private android.text.Layout oldLayout;
-        private float oldLayoutTop;
-        private int heightFrom = -1;
-        private float progress = 1f;
-        private ValueAnimator animator;
-
-        MessageStyleInfoCell(Context context) {
-            super(context);
-        }
-
-        void setStyleText(CharSequence text, boolean animated) {
-            if (animator != null) {
-                animator.cancel();
-                animator = null;
-            }
-            if (!animated || getHeight() <= 0 || getTextView().getLayout() == null || TextUtils.equals(text, getText())) {
-                oldLayout = null;
-                heightFrom = -1;
-                progress = 1f;
-                getTextView().setAlpha(1f);
-                setText(text);
-                return;
-            }
-            oldLayout = getTextView().getLayout();
-            oldLayoutTop = getTextView().getTop() + getTextView().getTotalPaddingTop();
-            heightFrom = getHeight();
-            progress = 0f;
-            setText(text);
-            getTextView().setAlpha(0f);
-            animator = ValueAnimator.ofFloat(0f, 1f);
-            animator.setDuration(MessageStylePickerView.DURATION);
-            animator.setInterpolator(MessageStylePickerView.CURVE);
-            animator.addUpdateListener(a -> {
-                progress = (float) a.getAnimatedValue();
-                getTextView().setAlpha(progress);
-                requestLayout();
-                invalidate();
-            });
-            animator.addListener(new android.animation.AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(android.animation.Animator animation) {
-                    if (animator == animation) {
-                        animator = null;
-                        oldLayout = null;
-                        heightFrom = -1;
-                        progress = 1f;
-                        getTextView().setAlpha(1f);
-                        requestLayout();
-                        invalidate();
-                    }
-                }
-            });
-            animator.start();
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-            if (heightFrom >= 0) {
-                setMeasuredDimension(getMeasuredWidth(), Math.round(AndroidUtilities.lerp(heightFrom, getMeasuredHeight(), progress)));
-            }
-        }
-
-        @Override
-        protected void dispatchDraw(Canvas canvas) {
-            super.dispatchDraw(canvas);
-            if (oldLayout != null && progress < 1f) {
-                final android.text.TextPaint paint = oldLayout.getPaint();
-                final int wasAlpha = paint.getAlpha();
-                paint.setAlpha((int) (wasAlpha * (1f - progress)));
-                canvas.save();
-                canvas.translate(getTextView().getLeft() + getTextView().getTotalPaddingLeft(), oldLayoutTop);
-                oldLayout.draw(canvas);
-                canvas.restore();
-                paint.setAlpha(wasAlpha);
-            }
-        }
     }
 
     private boolean setBubbleRadius(int size, boolean layout) {
@@ -3149,6 +3053,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         View quickReactionCell;
         final TextSizeCell fontSize;
         final BubbleRadiusCell bubbleRadius;
+        final OriGramToggleButton plainMessageStyle;
         final AppearanceSlider postFontSize, postBubbleRadius;
         final org.telegram.ui.Components.OriGramSecondsControl postSeconds;
         final java.util.LinkedHashMap<MessageOption, OriGramToggleButton> postAppearanceControls = new java.util.LinkedHashMap<>();
@@ -3546,6 +3451,20 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
             LinearLayout content = pages[0];
 
+            plainMessageStyle = new OriGramToggleButton(context, getResourceProvider(), getString(R.string.MessageStylePlain));
+            plainMessageStyle.setText(logicLabel(getString(R.string.MessageStylePlain), getString(R.string.MessageStylePlainInfo)));
+            plainMessageStyle.setMaxLines(5);
+            plainMessageStyle.setLabelIcon(R.drawable.msg_message);
+            plainMessageStyle.setChecked(SharedConfig.getMessageStyle() == SharedConfig.MESSAGE_STYLE_PLAIN);
+            plainMessageStyle.setOnClickListener(v -> {
+                int[] location = new int[2];
+                v.getLocationInWindow(location);
+                onMessageStyleSelected(SharedConfig.getMessageStyle() == SharedConfig.MESSAGE_STYLE_PLAIN
+                        ? SharedConfig.MESSAGE_STYLE_BUBBLES : SharedConfig.MESSAGE_STYLE_PLAIN,
+                        location[0] + v.getWidth() / 2f);
+            });
+            content.addView(plainMessageStyle, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+
             fontSize = new TextSizeCell(context);
             content.addView(fontSize, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             bubbleRadius = new BubbleRadiusCell(context);
@@ -3620,7 +3539,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.MessagesSettings)),
-                    fontSize, bubbleRadius, tails, reverseHistory);
+                    plainMessageStyle, fontSize, bubbleRadius, tails, reverseHistory);
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.OriGramChatTabAppearance)),
                     seconds, editedIcon, forwardDate, largeReactionEffects);
@@ -4279,7 +4198,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     postAppearanceControls.get(MessageOption.REVEAL_MEDIA_SPOILERS),
                     postAppearanceControls.get(MessageOption.SHOW_MEDIA_SIZE),
                     postAppearanceControls.get(MessageOption.LARGE_REACTION_EFFECTS)}
-                    : new View[]{fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects, editedIcon, revealTextSpoilers, revealMediaSpoilers, showMediaSize, stickerSize, stickerRadius, reverseHistory};
+                    : new View[]{fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects, editedIcon, revealTextSpoilers, revealMediaSpoilers, showMediaSize, stickerSize, stickerRadius, reverseHistory, plainMessageStyle};
             int[] xy = new int[2];
             for (int i = 0; i < controls.length; i++) {
                 View control = controls[i];
@@ -4377,6 +4296,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (which == -1 || which == 8) MessageOption.REVEAL_MEDIA_SPOILERS.set(false);
             if (which == -1 || which == 9) MessageOption.SHOW_MEDIA_SIZE.set(false);
             if (which == -1 || which == 12) MessageOption.REVERSE_MESSAGE_HISTORY.set(false);
+            if (which == -1 || which == 13) {
+                int[] location = new int[2];
+                plainMessageStyle.getLocationInWindow(location);
+                onMessageStyleSelected(SharedConfig.MESSAGE_STYLE_BUBBLES, location[0] + plainMessageStyle.getWidth() / 2f);
+            }
             if ((which == -1 || which == 10) && SharedConfig.oriGramStickerSize() != 100) beginStickerSettingTransition(true);
             else if ((which == -1 || which == 11) && SharedConfig.oriGramStickerRadius() != 0) beginStickerSettingTransition(false);
             if (which == -1 || which == 10) SharedConfig.setOriGramStickerSize(100);
@@ -4758,6 +4682,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void refreshSharedAppearanceControls(boolean colors) {
+            plainMessageStyle.setChecked(SharedConfig.getMessageStyle() == SharedConfig.MESSAGE_STYLE_PLAIN);
+            if (colors) plainMessageStyle.updateColors();
             fontSize.reload();
             bubbleRadius.reload();
             postFontSize.reload();
@@ -4997,9 +4923,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         nightThemeRow = -1;
         browserRow = -1;
         newThemeInfoRow = -1;
-        messageStyleHeaderRow = -1;
-        messageStyleRow = -1;
-        messageStyleInfoRow = -1;
         scheduleFromRow = -1;
         scheduleToRow = -1;
         scheduleFromToInfoRow = -1;
@@ -5133,9 +5056,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             themeInfoRow = rowCount++;
 
             chatAppearancePreviewRow = rowCount++;
-            messageStyleHeaderRow = rowCount++; // [STYLE-PICKER]
-            messageStyleRow = rowCount++;
-            messageStyleInfoRow = rowCount++;
             newThemeInfoRow = rowCount++;
             messageMenuEditorRow = rowCount++;
             messageMenuInfoRow = rowCount++;
@@ -7746,8 +7666,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final static int TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL = 30;
         private final static int TYPE_LOGIC_TOGGLE = 31, TYPE_LOGIC_DROPDOWN = 32, TYPE_LOGIC_BROWSER = 33, TYPE_LOGIC_HEADER = 34, TYPE_LOGIC_GAP = 35, TYPE_UTILITY_SPEECH = 36, TYPE_APPEARANCE_ASSETS_PREVIEW = 37;
 
-        private final static int TYPE_MESSAGE_STYLE = 22; // [STYLE-PICKER]
-        private final static int TYPE_MESSAGE_STYLE_INFO = 23;
 
         private Context mContext;
         private boolean first = true;
@@ -7937,19 +7855,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
                 case TYPE_TEXT_SIZE:
                     view = new TextSizeCell(mContext);
-                    break;
-                case TYPE_MESSAGE_STYLE: { // [STYLE-PICKER]
-                    final MessageStylePickerView picker = new MessageStylePickerView(mContext, null);
-                    picker.setDelegate((style, x) -> {
-                        final int[] location = new int[2];
-                        picker.getLocationInWindow(location);
-                        onMessageStyleSelected(style, location[0] + x);
-                    });
-                    view = picker;
-                    break;
-                }
-                case TYPE_MESSAGE_STYLE_INFO:
-                    view = new MessageStyleInfoCell(mContext);
                     break;
                 case TYPE_CHAT_LIST:
                     view = new ChatListCell(mContext) {
@@ -8314,13 +8219,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case TYPE_SHADOW: {
                     break;
                 }
-                case TYPE_MESSAGE_STYLE:
-                    ((MessageStylePickerView) holder.itemView).setSelected(messageStyle, false);
-                    break;
-                case TYPE_MESSAGE_STYLE_INFO: { // [STYLE-PICKER]
-                    ((MessageStyleInfoCell) holder.itemView).setStyleText(messageStyleInfo(), false);
-                    break;
-                }
                 case TYPE_THEME_TYPE: {
                     ThemeTypeCell typeCell = (ThemeTypeCell) holder.itemView;
                     if (position == nightDisabledRow) {
@@ -8374,8 +8272,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
                     } else if (position == mediaSoundHeaderRow) {
                         headerCell.setText(getString("MediaAndSoundSettings", R.string.MediaAndSoundSettings));
-                    } else if (position == messageStyleHeaderRow) { // [STYLE-PICKER]
-                        headerCell.setText(getString(R.string.MessageStyle));
                     }
                     break;
                 }
@@ -8596,7 +8492,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     position == selectThemeHeaderRow || position == appIconHeaderRow || position == mediaSoundHeaderRow ||
                     position == textToolsHeaderRow ||
                     position == displayHeaderRow || position == pollsHeaderRow ||
-                    position == messagesHeaderRow || position == messageStyleHeaderRow || position == otherHeaderRow) {
+                    position == messagesHeaderRow || position == otherHeaderRow) {
                 return TYPE_HEADER;
             } else if (position == automaticBrightnessRow) {
                 return TYPE_BRIGHTNESS;
@@ -8639,10 +8535,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 return TYPE_APP_ICON;
             } else if (position == changeUserColor) {
                 return TYPE_CHOOSE_COLOR;
-            } else if (position == messageStyleRow) {
-                return TYPE_MESSAGE_STYLE;
-            } else if (position == messageStyleInfoRow) {
-                return TYPE_MESSAGE_STYLE_INFO;
             }
             return TYPE_TEXT_SETTING;
         }
