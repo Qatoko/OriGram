@@ -44,6 +44,30 @@ public final class OriGramInlineLabelIcon {
         if (resource == R.drawable.ori_trial_garland) return R.drawable.ori_settings_outline_garland;
         if (resource == R.drawable.ori_native_storm) return R.drawable.ori_settings_outline_storm;
         if (resource == R.drawable.ori_native_frost) return R.drawable.ori_settings_outline_frost;
+        if (resource == R.drawable.settings_privacy) return R.drawable.ori_settings_outline_privacy;
+        if (resource == R.drawable.settings_policy) return R.drawable.ori_settings_outline_privacy;
+        if (resource == R.drawable.settings_data) return R.drawable.ori_settings_data_usage;
+        if (resource == R.drawable.settings_faq) return R.drawable.ori_settings_outline_faq;
+        if (resource == R.drawable.settings_features) return R.drawable.ori_settings_outline_features;
+        if (resource == R.drawable.filled_fab_compose_32) return R.drawable.ori_settings_outline_compose;
+        if (resource == R.drawable.ori_native_weather_haptics) return R.drawable.ori_settings_outline_haptics;
+        if (resource == R.drawable.ori_native_weather_targets) return R.drawable.ori_settings_outline_targets;
+        if (resource == R.drawable.ori_native_duck) return R.drawable.ori_settings_outline_duck;
+        if (resource == R.drawable.ori_native_flame) return R.drawable.ori_settings_outline_flame;
+        if (resource == R.drawable.ori_native_settings_record) return R.drawable.ori_settings_outline_record;
+        if (resource == R.drawable.msg2_folder) return R.drawable.ori_settings_outline_folders;
+        if (resource == R.drawable.msg2_notifications) return R.drawable.msg_notifications;
+        if (resource == R.drawable.msg2_secret) return R.drawable.ori_settings_outline_privacy;
+        if (resource == R.drawable.msg2_data) return R.drawable.ori_settings_data_usage;
+        if (resource == R.drawable.msg2_devices) return R.drawable.ori_settings_outline_devices;
+        if (resource == R.drawable.msg2_language) return R.drawable.ori_settings_outline_language;
+        if (resource == R.drawable.msg2_permissions) return R.drawable.msg_permissions;
+        if (resource == R.drawable.msg2_speech) return R.drawable.speech_row_mic;
+        if (resource == R.drawable.msg2_discussion) return R.drawable.msg_discussion;
+        if (resource == R.drawable.msg2_sticker) return R.drawable.msg_sticker;
+        if (resource == R.drawable.msg2_animations) return R.drawable.ori_settings_outline_animation;
+        if (resource == R.drawable.filled_limit_boost) return R.drawable.ori_settings_outline_boost;
+        if (resource == R.drawable.smiles_tab_smiles) return R.drawable.msg_emoji_smiles;
         return resource;
     }
 
