@@ -69,6 +69,20 @@ public final class OriGramPreviewEditor {
         private final java.util.function.IntSupplier tint;
         private float position, opacity;
         private float desiredPosition, desiredOpacity, stretch, direction;
+        private float opacityFrom, opacityElapsed;
+        private static final float OPACITY_DURATION = 240f;
+
+        private void targetOpacity(float value) {
+            if (desiredOpacity == value) return;
+            opacityFrom = opacity;
+            opacityElapsed = 0f;
+            desiredOpacity = value;
+        }
+
+        private void settleOpacity(float value) {
+            opacity = opacityFrom = desiredOpacity = value;
+            opacityElapsed = OPACITY_DURATION;
+        }
         // Signed compression: negative at the left stop, positive at the right.
         private float desiredCompression, compression;
         private static final float MAX_EDGE_COMPRESSION = .32f;
@@ -122,7 +136,7 @@ public final class OriGramPreviewEditor {
             // Touch events only move the destination. The rendered capsule
             // approaches it on its own frame clock, even after the finger stops.
             desiredPosition = positionAt(x);
-            desiredOpacity = 1f;
+            targetOpacity(1f);
             int last = getChildCount() - 1;
             desiredCompression = 0f;
             if (last > 0) {
@@ -192,13 +206,18 @@ public final class OriGramPreviewEditor {
             if (Math.abs(dx) > .05f) {
                 direction += (Math.signum(dx) - direction) * shapeFollow;
             }
-            opacity += (desiredOpacity - opacity) * (1f - (float) Math.exp(-dt / 48f));
+            // Unlike positional pursuit, visibility needs a gentle start and
+            // finish. A short exponential makes a returning capsule pop in.
+            opacityElapsed = Math.min(OPACITY_DURATION, opacityElapsed + dt);
+            float fade = opacityElapsed / OPACITY_DURATION;
+            fade = fade * fade * (3f - 2f * fade);
+            opacity = opacityFrom + (desiredOpacity - opacityFrom) * fade;
             boolean settled = Math.abs(position - desiredPosition) < .001f
-                    && Math.abs(opacity - desiredOpacity) < .004f && stretch < .004f
+                    && opacityElapsed >= OPACITY_DURATION && stretch < .004f
                     && Math.abs(compression - (selecting ? desiredCompression : 0f)) < .004f;
             if (settled) {
                 position = desiredPosition;
-                opacity = desiredOpacity;
+                settleOpacity(desiredOpacity);
                 stretch = direction = 0f;
                 compression = selecting ? desiredCompression : 0f;
                 stopSelection();
@@ -221,12 +240,12 @@ public final class OriGramPreviewEditor {
             float next = Math.max(0f, Math.min(getChildCount() - 1, pagePosition));
             target = Math.round(next);
             desiredPosition = next;
-            desiredOpacity = 1f;
+            targetOpacity(1f);
             desiredCompression = 0f;
             if (!animate || !isLaidOut()) {
                 stopSelection();
                 position = next;
-                opacity = 1f;
+                settleOpacity(1f);
                 stretch = direction = compression = 0f;
                 onSelectionProgressChanged(position);
                 invalidate();
@@ -315,12 +334,19 @@ public final class OriGramPreviewEditor {
             target = index;
             if (selecting && animate) return;
             desiredCompression = 0f;
+            // When returning from a page with no selected tab, position the
+            // invisible capsule before fading in. Do not fly across old tabs.
+            if (index >= 0 && opacity <= .004f && desiredOpacity == 0f) {
+                position = end;
+                stretch = direction = compression = 0f;
+                onSelectionProgressChanged(position);
+            }
             desiredPosition = end;
-            desiredOpacity = alpha;
+            targetOpacity(alpha);
             if (!animate || !isLaidOut()) {
                 stopSelection();
                 position = end;
-                opacity = alpha;
+                settleOpacity(alpha);
                 stretch = direction = compression = 0f;
                 onSelectionProgressChanged(position);
                 invalidate();
@@ -357,6 +383,15 @@ public final class OriGramPreviewEditor {
                 float inset = naturalWidth * Math.abs(compression);
                 if (compression < 0f) right -= inset;
                 else if (compression > 0f) left += inset;
+                // The returning surface gently expands from its own center.
+                // Keep the normal stretch/rubber-stop geometry at full opacity.
+                float visibilityScale = .88f + .12f * opacity;
+                float insetX = (right - left) * (1f - visibilityScale) / 2f;
+                float insetY = (bottom - top) * (1f - visibilityScale) / 2f;
+                left += insetX;
+                right -= insetX;
+                top += insetY;
+                bottom -= insetY;
                 float radius = Math.min(dp(18), Math.min(right - left, bottom - top) / 2f);
                 canvas.drawRoundRect(left, top, right, bottom, radius, radius, paint);
             }
@@ -366,9 +401,8 @@ public final class OriGramPreviewEditor {
             stopSelection();
             selecting = vertical = false;
             if (target >= 0) position = target;
-            opacity = target >= 0 ? 1f : 0f;
+            settleOpacity(target >= 0 ? 1f : 0f);
             desiredPosition = position;
-            desiredOpacity = opacity;
             stretch = direction = compression = desiredCompression = 0f;
             super.onDetachedFromWindow();
         }
