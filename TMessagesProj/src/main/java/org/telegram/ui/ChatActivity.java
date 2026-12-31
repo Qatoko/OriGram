@@ -2222,6 +2222,7 @@ public class ChatActivity extends BaseFragment implements
     private final static int chat_menu_topic_create = 73;
     private final static int chat_menu_topics_panel = 75;
     private final static int origram_select_range = 1090;
+    private final static int origram_selection_more = 1091;
 
     private final static int id_chat_compose_panel = 1000;
 
@@ -12431,9 +12432,6 @@ public class ChatActivity extends BaseFragment implements
 
         if (currentEncryptedChat == null) {
             final boolean isSavedMessages = getDialogId() == getUserConfig().getClientUserId() && (chatMode == 0 || chatMode == MODE_SAVED);
-            actionModeViews.add(actionMode.addItemWithWidth(origram_select_range, R.drawable.arrows_select, dp(40),
-                    org.telegram.messenger.OriGramSettingsStrings.ogText("select_message_range_action")));
-            actionMode.setItemVisibility(origram_select_range, View.GONE);
             actionModeViews.add(actionMode.addItemWithWidth(save_to, R.drawable.msg_download, dp(48), LocaleController.getString(R.string.SaveToMusic)));
             actionModeViews.add(actionMode.addItemWithWidth(edit, R.drawable.msg_edit, dp(48), LocaleController.getString(R.string.Edit)));
             if (isSavedMessages) {
@@ -12446,6 +12444,12 @@ public class ChatActivity extends BaseFragment implements
             }
             actionModeViews.add(actionMode.addItemWithWidth(share, R.drawable.msg_shareout, dp(48), LocaleController.getString(R.string.ShareFile)));
             actionModeViews.add(actionMode.addItemWithWidth(delete, R.drawable.msg_delete, dp(48), LocaleController.getString(R.string.Delete)));
+            ActionBarMenuItem more = actionMode.addItemWithWidth(origram_selection_more, R.drawable.ic_ab_other, dp(40),
+                    org.telegram.messenger.OriGramSettingsStrings.ogText("selection_more_actions"));
+            more.addSubItem(origram_select_range, R.drawable.origram_select_message_range,
+                    org.telegram.messenger.OriGramSettingsStrings.ogText("select_message_range_action"), getResourceProvider());
+            actionModeViews.add(more);
+            more.setVisibility(canOriGramSelectRange() ? View.VISIBLE : View.GONE);
         } else {
             actionModeViews.add(actionMode.addItemWithWidth(edit, R.drawable.msg_edit, dp(48), LocaleController.getString(R.string.Edit)));
             actionModeViews.add(actionMode.addItemWithWidth(star, R.drawable.msg_fave, dp(48), LocaleController.getString(R.string.AddToFavorites)));
@@ -22736,7 +22740,7 @@ public class ChatActivity extends BaseFragment implements
 
     private void updateOriGramRangeAction() {
         if (actionBar == null || selectedMessagesCountTextView == null || !actionBar.isActionModeShowed()) return;
-        ActionBarMenuItem item = actionBar.createActionMode().getItem(origram_select_range);
+        ActionBarMenuItem item = actionBar.createActionMode().getItem(origram_selection_more);
         if (item != null) {
             // No list traversal in the selection/scroll hot path.
             item.setVisibility(canOriGramSelectRange() ? View.VISIBLE : View.GONE);
