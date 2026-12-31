@@ -14,6 +14,7 @@
     <string name="OriGramInlineCurrencySource">Курс ЦБ РФ · %1$s</string>
     <string name="OriGramInlineActionsSettings">Интерактивный текст</string>
     <string name="OriGramInlineCurrencySetting">Валюты</string>
-    <string name="OriGramInlineCurrencySample">Нашёл за 100 USD, весит 2 кг 😎</string>
+    <string name="OriGramInlineCurrencySample">Нашёл за 100 USD, весит 2 кг. За два — 100 × 2 😎</string>
     <string name="OriGramInlineUnitsSetting">Единицы измерения</string>
+    <string name="OriGramInlineMathSetting">Математические выражения</string>
 </resources>

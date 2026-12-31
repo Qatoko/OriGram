@@ -414,6 +414,7 @@ public class SharedConfig {
         ZALGO("hide_zalgo"),
         INLINE_CURRENCY("inline_currency"),
         INLINE_UNITS("inline_units"),
+        INLINE_MATH("inline_math"),
         REVEAL_TEXT_SPOILERS("reveal_text_spoilers"),
         REVEAL_MEDIA_SPOILERS("reveal_media_spoilers"),
         SHOW_MEDIA_SIZE("show_media_size"),
@@ -473,7 +474,7 @@ public class SharedConfig {
                     || this == COMPOSER_UNDO || this == COMPOSER_CALCULATOR || this == COMPOSER_EDIT_DRAFTS
                     || this == COMPOSER_QUICK_MEDIA || this == SELECT_MESSAGE_RANGE
                     || this == HEADER_SWIPE_HORIZONTAL || this == HEADER_SWIPE_DOWN
-                    || this == INLINE_CURRENCY || this == INLINE_UNITS;
+                    || this == INLINE_CURRENCY || this == INLINE_UNITS || this == INLINE_MATH;
         }
 
         // Draft continuity is an automatic composer behavior, not an appearance setting.
@@ -496,7 +497,8 @@ public class SharedConfig {
 
     public static int inlineActionMask() {
         return (MessageOption.INLINE_CURRENCY.enabled() ? 1 : 0)
-                | (MessageOption.INLINE_UNITS.enabled() ? 2 : 0);
+                | (MessageOption.INLINE_UNITS.enabled() ? 2 : 0)
+                | (MessageOption.INLINE_MATH.enabled() ? 4 : 0);
     }
 
     private static final int[] VIDEO_SEEK_INTERVALS = {3, 5, 10, 15, 20, 30, 60};
