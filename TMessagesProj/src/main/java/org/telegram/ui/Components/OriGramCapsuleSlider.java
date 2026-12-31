@@ -290,8 +290,8 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
     private void step(int direction) {
         if (!isEnabled()) return;
         track.cancelGesture();
-        if (direction < 0 && index > min) preview(index - 1);
-        else if (direction > 0 && index < max) preview(index + 1);
+        if (!OriGramSliderStyle.canStep(min, max, index, direction)) return;
+        preview(index + direction);
         commit();
         track.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SELECTED);
     }
@@ -463,7 +463,8 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             super.onDetachedFromWindow();
         }
         @Override protected void onDraw(Canvas canvas) {
-            paint.setColor(indicatorColor());
+            paint.setColor(isEnabled() && OriGramSliderStyle.canStep(min, max, index, direction)
+                    ? indicatorColor() : neutralIndicator());
             float x = getWidth() / 2f + direction * dp(2) * pressProgress;
             float y = getHeight() / 2f;
             float scale = 1f - .14f * pressProgress;
@@ -500,12 +501,12 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             int railColor = OriGramSettingsCapsules.sectionSurfaceColor(provider);
             paint.setColor(railColor != surface() ? railColor : neutralIndicator());
             drawRail(canvas, left, right, top, bottom);
-            // Keep a short accent segment at the minimum without changing the value.
+            // Draw the exact animated fraction, with no minimum accent segment.
             float progress = Math.max(0f, Math.min(1f, visualProgress()));
-            float railWidth = right - left;
-            float fillWidth = Math.min(railWidth, Math.max(dp(6), railWidth * progress));
-            paint.setColor(indicatorColor());
-            drawRail(canvas, left, left + fillWidth, top, bottom);
+            if (progress > 0f) {
+                paint.setColor(indicatorColor());
+                drawRail(canvas, left, left + (right - left) * progress, top, bottom);
+            }
             // Keep the existing independent reference value visible without
             // covering the main progress (ambient brightness / font default).
             if (marker > 0f) {

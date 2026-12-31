@@ -15,6 +15,11 @@ public final class OriGramSliderStyle {
         return (float) (((double) clamped - min) / ((double) max - min));
     }
 
+    /** Whether the corresponding step arrow can move the actual setting. */
+    public static boolean canStep(int min, int max, int value, int direction) {
+        return max > min && (direction < 0 ? value > min : direction > 0 && value < max);
+    }
+
     /** Map the visible rail back to the same discrete values, including both endpoints. */
     public static int valueAt(int min, int max, float fraction) {
         if (max <= min || Float.isNaN(fraction)) return min;

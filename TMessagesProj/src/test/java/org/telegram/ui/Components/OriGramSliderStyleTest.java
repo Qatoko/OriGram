@@ -2,6 +2,8 @@ package org.telegram.ui.Components;
 
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 public class OriGramSliderStyleTest {
     @Test public void endpointsAndFixedRange() {
@@ -11,6 +13,19 @@ public class OriGramSliderStyleTest {
         assertEquals(5, OriGramSliderStyle.valueAt(5, 5, 1f));
         assertEquals(12, OriGramSliderStyle.valueAt(12, 32, -1f));
         assertEquals(32, OriGramSliderStyle.valueAt(12, 32, 2f));
+    }
+
+    @Test public void stepArrowsAtRangeEdges() {
+        assertFalse(OriGramSliderStyle.canStep(0, 100, 0, -1));
+        assertTrue(OriGramSliderStyle.canStep(0, 100, 0, 1));
+        assertTrue(OriGramSliderStyle.canStep(0, 100, 50, -1));
+        assertTrue(OriGramSliderStyle.canStep(0, 100, 50, 1));
+        assertTrue(OriGramSliderStyle.canStep(0, 100, 100, -1));
+        assertFalse(OriGramSliderStyle.canStep(0, 100, 100, 1));
+        assertFalse(OriGramSliderStyle.canStep(12, 32, 12, -1));
+        assertFalse(OriGramSliderStyle.canStep(12, 32, 32, 1));
+        assertFalse(OriGramSliderStyle.canStep(5, 5, 5, -1));
+        assertFalse(OriGramSliderStyle.canStep(5, 5, 5, 1));
     }
 
     @Test public void roundTripForTypicalSettings() {
