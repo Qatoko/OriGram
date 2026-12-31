@@ -356,15 +356,17 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         if (oriGramGrid) {
             final int width = MeasureSpec.getSize(widthMeasureSpec);
-            final int inset = dp(8);
-            gridPreviewSize = Math.max(dp(32), width - 2 * inset);
+            final int inset = Math.min(dp(8), Math.max(dp(2), width / 8));
+            gridPreviewSize = Math.max(1, width - 2 * inset);
             int titleHeight = Math.max(dp(34), textView.getLineHeight() * 2 + dp(4));
             int valueHeight = Math.max(dp(19), valueTextView.getLineHeight() + dp(3));
             int top = inset + gridPreviewSize + dp(5);
             gridPosition(imageView, gridPreviewSize, gridPreviewSize, inset, inset, Gravity.TOP | Gravity.LEFT);
             gridPosition(optionsButton, dp(32), dp(32), inset + dp(1), inset + dp(1), Gravity.TOP | Gravity.LEFT);
-            gridPosition(reorderButton, dp(32), dp(32), inset + dp(1), inset + dp(1), Gravity.TOP | Gravity.LEFT);
-            gridPosition(checkBox, dp(24), dp(24), Math.max(inset, width - inset - dp(27)), inset + dp(3), Gravity.TOP | Gravity.LEFT);
+            int overlay = Math.min(dp(32), gridPreviewSize);
+            int checkSize = Math.min(dp(24), gridPreviewSize);
+            gridPosition(reorderButton, overlay, overlay, inset, inset, Gravity.TOP | Gravity.LEFT);
+            gridPosition(checkBox, checkSize, checkSize, Math.max(inset, width - inset - checkSize), inset, Gravity.TOP | Gravity.LEFT);
             gridPosition(textView, gridPreviewSize, titleHeight, inset, top, Gravity.TOP | Gravity.LEFT);
             gridPosition(valueTextView, gridPreviewSize, valueHeight, inset, top + titleHeight, Gravity.TOP | Gravity.LEFT);
             int height = top + titleHeight + valueHeight + dp(6);

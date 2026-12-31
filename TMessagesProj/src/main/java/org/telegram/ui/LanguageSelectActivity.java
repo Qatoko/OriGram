@@ -226,7 +226,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
             @Override public int getSpanSize(int position) {
                 RecyclerView.Adapter adapter = listView.getAdapter();
                 return adapter != null && position < adapter.getItemCount()
-                        && adapter.getItemViewType(position) == VIEW_TYPE_LANGUAGE ? 1 : 3;
+                        && adapter.getItemViewType(position) == VIEW_TYPE_LANGUAGE ? 1 : grid.getSpanCount();
             }
         });
         listView.setLayoutManager(grid);
@@ -234,6 +234,8 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
         listView.setClipToPadding(false);
         listView.setVerticalScrollBarEnabled(false);
         listView.setAdapter(listAdapter);
+        org.telegram.ui.Components.OriGramSettingsGridZoom.install(listView, "languages", position ->
+                listAdapter.getItemViewType(position) == VIEW_TYPE_LANGUAGE);
         OriGramSettingsCapsules.installGridSection(listView, getResourceProvider(), position -> {
             RecyclerView.Adapter adapter = listView.getAdapter();
             if (adapter == null || position < 0 || position >= adapter.getItemCount()) return false;

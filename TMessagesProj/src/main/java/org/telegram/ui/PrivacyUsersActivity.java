@@ -255,7 +255,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             GridLayoutManager grid = new GridLayoutManager(context, 3);
             grid.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
                 @Override public int getSpanSize(int position) {
-                    return position >= usersStartRow && position < usersEndRow ? 1 : 3;
+                    return position >= usersStartRow && position < usersEndRow ? 1 : grid.getSpanCount();
                 }
             });
             layoutManager = grid;
@@ -280,6 +280,10 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         listView.setLayoutManager(layoutManager);
         listView.setVerticalScrollBarEnabled(false);
         listView.setAdapter(listViewAdapter = new ListAdapter(context));
+        if (currentType == TYPE_BLOCKED) {
+            org.telegram.ui.Components.OriGramSettingsGridZoom.install(listView, "blocked",
+                    position -> position >= usersStartRow && position < usersEndRow);
+        }
         listView.setVerticalScrollbarPosition(LocaleController.isRTL ? RecyclerListView.SCROLLBAR_POSITION_LEFT : RecyclerListView.SCROLLBAR_POSITION_RIGHT);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         frameLayout.addView(emptyView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -944,6 +948,14 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             cp.topMargin = dp(7);
             cp.rightMargin = dp(7);
             addView(checkBox, cp);
+        }
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int width = View.MeasureSpec.getSize(widthSpec);
+            int size = Math.max(dp(16), Math.min(dp(58), width - dp(18)));
+            ViewGroup.LayoutParams avatarParams = avatar.getLayoutParams();
+            avatarParams.width = avatarParams.height = size;
+            avatar.setRoundRadius(size / 2);
+            super.onMeasure(widthSpec, heightSpec);
         }
         private void setPeerType(int icon, CharSequence label) {
             OriGramInlineLabelIcon.setImage(status, icon);
