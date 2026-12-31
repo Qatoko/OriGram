@@ -865,15 +865,15 @@ public final class OriGramPreviewEditor {
                         cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
                         super.dispatchTouchEvent(cancel);
                         cancel.recycle();
-                        y = lastY;
+                        // Preserve the displacement that acquired the drag.
                     }
                 }
                 lastY = rawY;
                 if (dragging) {
                     rawDragOffset = resizeHost != null
                             ? resizeHost.resizePreview(rawY - y)
-                            : Math.max(0f, offset + rawY - y);
-                    dragFollow.setTarget(rawDragOffset);
+                            : OriGramSheetMotion.dragOffset(offset,y,rawY);
+                    dragFollow.snap(rawDragOffset);
                     if (getChildCount() > 0) getChildAt(0).invalidate();
                     return true;
                 }
@@ -889,7 +889,8 @@ public final class OriGramPreviewEditor {
                 final boolean released = type == android.view.MotionEvent.ACTION_UP;
                 final float releaseOffset = resized
                         ? (released ? resizeHost.resizePreview(rawY - y) : 0f)
-                        : Math.max(0f, offset + rawY - y);
+                        : OriGramSheetMotion.dragOffset(offset,y,rawY);
+                if(moved&&released&&!resized)dragFollow.snap(releaseOffset);
                 if (resized) {
                     resizeHost.finishPreviewResize(!released);
                     resizeHost = null;

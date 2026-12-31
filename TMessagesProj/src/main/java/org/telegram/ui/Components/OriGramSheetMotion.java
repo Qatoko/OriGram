@@ -189,10 +189,7 @@ public final class OriGramSheetMotion {
             float next = clamp(value, 0f, 1f);
             if (consumeOnly) { progress = next; return; }
             // Android decides whether Back commits. Only this panel's visual travel follows.
-            if (settle == null) {
-                if (OriGramPressMotion.canAnimate(panel)) backFollow.setTarget(next);
-                else backFollow.snap(next);
-            }
+            if (settle == null) backFollow.snap(next);
         }
 
         private void forget() {
@@ -732,6 +729,14 @@ public final class OriGramSheetMotion {
     }
 
     public static final int BODY_WAIT = 0, BODY_CONTENT = 1, BODY_REBASE = 2, BODY_SHEET = 3;
+
+    /** The rendered rim, not just its narrow decorative grip, accepts a vertical drag. */
+    public static boolean isTopDragBand(float localY,float top){
+        return top>=0f&&localY>=top-AndroidUtilities.dp(16)&&localY<=top+AndroidUtilities.dp(28);
+    }
+    public static float dragOffset(float startOffset,float startRawY,float rawY){
+        return Math.max(0f,startOffset+rawY-startRawY);
+    }
 
     /** Scroll to the top first, then hand the downward drag to the sheet. */
     public static int bodyDragDecision(View scroll, float dx, float dy, int slop) {

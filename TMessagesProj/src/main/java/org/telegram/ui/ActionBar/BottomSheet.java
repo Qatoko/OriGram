@@ -402,7 +402,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         private boolean keyboardChanged;
         private float oriGramNestedVelocity;
         private boolean oriGramHandleGesture;
-        private boolean oriGramHandleDrag;
+        private boolean oriGramHandleDrag, oriGramEdgeCandidate, oriGramEdgeOutside;
+        private float oriGramEdgeStartX, oriGramEdgeStartY;
+        private final int[] oriGramPanelTouchOrigin=new int[2];
         private int oriGramHandlePointer;
         private float oriGramHandleStartY, oriGramHandleStartOffset;
         private VelocityTracker oriGramHandleVelocity;
@@ -429,7 +431,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             oriGramHandlePointer = event.getPointerId(0);
             if (oriGramHandleVelocity != null) oriGramHandleVelocity.recycle();
             oriGramHandleVelocity = VelocityTracker.obtain();
-            oriGramHandleVelocity.addMovement(event);
+            trackOriGramHandle(event);
             updateOriGramDismissHint();
         }
 
@@ -450,6 +452,20 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     || customView instanceof androidx.recyclerview.widget.RecyclerView);
         }
 
+        private void trackOriGramHandle(MotionEvent event) {
+            MotionEvent raw=MotionEvent.obtain(event);
+            raw.offsetLocation(event.getRawX()-event.getX(),event.getRawY()-event.getY());
+            oriGramHandleVelocity.addMovement(raw);
+            raw.recycle();
+        }
+
+        private void moveOriGramHandle(MotionEvent event){
+            containerView.setTranslationY(OriGramSheetMotion.dragOffset(oriGramHandleStartOffset,oriGramHandleStartY,event.getRawY()));
+            updateOriGramDismissHint();
+            onContainerViewTranslation();
+            invalidate();
+        }
+
         // Ordinary sheets have exactly one resting height. A handle gesture
         // translates the whole sheet; only content measurement changes height.
         private boolean dispatchOriGramHandleDrag(MotionEvent event) {
@@ -461,23 +477,21 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 return true;
             }
             if (!oriGramHandleDrag) return false;
-            oriGramHandleVelocity.addMovement(event);
+            trackOriGramHandle(event);
             if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1
                     && event.getPointerId(0) == oriGramHandlePointer) {
-                containerView.setTranslationY(Math.max(0f, oriGramHandleStartOffset + event.getRawY() - oriGramHandleStartY));
-                updateOriGramDismissHint();
-                onContainerViewTranslation();
-                invalidate();
+                moveOriGramHandle(event);
             } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
                     || action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
                 final boolean released = action == MotionEvent.ACTION_UP && event.getPointerId(0) == oriGramHandlePointer;
+                if(released)moveOriGramHandle(event);
                 oriGramHandleVelocity.computeCurrentVelocity(1000);
                 final float vx = oriGramHandleVelocity.getXVelocity(oriGramHandlePointer);
                 final float vy = oriGramHandleVelocity.getYVelocity(oriGramHandlePointer);
                 oriGramHandleVelocity.recycle();
                 oriGramHandleVelocity = null;
                 oriGramHandleDrag = oriGramHandleGesture = false;
-                checkDismiss(released ? vx : 0f, released ? vy : -dp(1000));
+                checkDismiss(released ? vx : 0f, released ? vy : 0f, !released);
             }
             return true;
         }
@@ -510,36 +524,72 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             if (action == MotionEvent.ACTION_DOWN) {
                 oriGramBodyCandidate = oriGramBodyConsumed = oriGramOutsideGesture = false;
                 oriGramBodyScrollTarget = null;
-                oriGramHandleGesture = false;
-                if (oriGramInteractiveAttached && (dismissed || containerView == null || containerView.getVisibility() != View.VISIBLE
+                oriGramHandleGesture = oriGramEdgeCandidate = oriGramEdgeOutside = false;
+                if (oriGramDragHandle && !dismissed && containerView != null
+                        && containerView.getVisibility()==View.VISIBLE && currentSheetAnimationType==0) {
+                    containerView.getLocationOnScreen(oriGramPanelTouchOrigin);
+                    float x=event.getRawX()-oriGramPanelTouchOrigin[0];
+                    float y=event.getRawY()-oriGramPanelTouchOrigin[1];
+                    float top=getOriGramHandleTop();
+                    boolean insideWidth=x>=backgroundPaddingLeft&&x<containerView.getWidth()-backgroundPaddingLeft;
+                    // The grip itself owns touch immediately. The full visible
+                    // rim is also draggable, but taps on compact header buttons
+                    // still go to the actual button.
+                    oriGramHandleGesture=insideWidth&&top>=0
+                            &&Math.abs(x-containerView.getWidth()*.5f)<=dp(36)
+                            &&y>=top-dp(8)&&y<=top+dp(oriGramCompactHandlePadding?14:28);
+                    oriGramEdgeCandidate=!oriGramHandleGesture&&insideWidth
+                            &&OriGramSheetMotion.isTopDragBand(y,top);
+                    oriGramEdgeOutside=oriGramEdgeCandidate&&y<top-dp(2);
+                    oriGramEdgeStartX=event.getRawX();oriGramEdgeStartY=event.getRawY();
+                }
+                if (oriGramInteractiveAttached && !oriGramHandleGesture && !oriGramEdgeCandidate
+                        && (dismissed || containerView == null || containerView.getVisibility() != View.VISIBLE
                         || event.getY() < containerView.getY() + backgroundPaddingTop
                         || event.getY() >= containerView.getY() + containerView.getHeight()
                         || event.getX() < containerView.getX() + backgroundPaddingLeft
                         || event.getX() >= containerView.getX() + containerView.getWidth() - backgroundPaddingLeft)) {
                     return false;
                 }
-                if (oriGramDragHandle && containerView != null) {
-                    float y = event.getY() - containerView.getY();
-                    final float x = event.getX() - containerView.getX();
-                    // Compact sheets place actual header buttons inside the old 28dp
-                    // full-width handle band. Only reserve the central grip there.
-                    boolean handleX = oriGramCompactHandlePadding
-                            ? Math.abs(x - containerView.getWidth() / 2f) <= dp(36)
-                            : x >= backgroundPaddingLeft && x < containerView.getWidth() - backgroundPaddingLeft;
-                    final float handleTop = getOriGramHandleTop();
-                    oriGramHandleGesture = handleX
-                            && y >= handleTop - dp(2) && y <= handleTop + dp(oriGramCompactHandlePadding ? 12 : 28);
+            }
+            if(oriGramEdgeCandidate){
+                if(action==MotionEvent.ACTION_MOVE&&event.getPointerCount()==1){
+                    float dx=event.getRawX()-oriGramEdgeStartX,dy=event.getRawY()-oriGramEdgeStartY;
+                    int decision=OriGramSheetMotion.bodyDragDecision(null,dx,dy,Math.min(touchSlop,dp(4)));
+                    if(decision==OriGramSheetMotion.BODY_SHEET){
+                        if(!oriGramEdgeOutside){
+                            MotionEvent cancel=MotionEvent.obtain(event);cancel.setAction(MotionEvent.ACTION_CANCEL);
+                            super.dispatchTouchEvent(cancel);cancel.recycle();
+                        }
+                        oriGramEdgeCandidate=oriGramEdgeOutside=false;
+                        oriGramBodyCandidate=false;oriGramBodyConsumed=true;
+                        beginOriGramHandleDrag(event,oriGramEdgeStartY);
+                        return dispatchOriGramHandleDrag(event);
+                    }else if(decision==OriGramSheetMotion.BODY_CONTENT){
+                        oriGramEdgeCandidate=false;
+                        if(oriGramEdgeOutside){oriGramEdgeOutside=false;oriGramBodyConsumed=true;return true;}
+                    }
+                }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){
+                    boolean outside=oriGramEdgeOutside;
+                    oriGramEdgeCandidate=oriGramEdgeOutside=false;
+                    if(outside){
+                        if(action==MotionEvent.ACTION_UP&&usesOriGramModalGestures()&&canDismissWithTouchOutside()
+                                &&Math.abs(event.getRawY()-oriGramEdgeStartY)<=touchSlop
+                                &&Math.abs(event.getRawX()-oriGramEdgeStartX)<=touchSlop)onDismissWithTouchOutside();
+                        return true;
+                    }
                 }
+                if(oriGramEdgeOutside)return true;
             }
             if (usesOriGramModalGestures() && !dismissed && containerView != null
                     && containerView.getVisibility() == View.VISIBLE) {
                 if (action == MotionEvent.ACTION_DOWN) {
                     oriGramBodyStartX = event.getRawX();
                     oriGramBodyStartY = event.getRawY();
-                    oriGramOutsideGesture = !oriGramHandleGesture && isTouchOutside(event.getX(), event.getY())
+                    oriGramOutsideGesture = !oriGramHandleGesture && !oriGramEdgeCandidate && isTouchOutside(event.getX(), event.getY())
                             && canDismissWithTouchOutside();
                     if (oriGramOutsideGesture) return true;
-                    oriGramBodyCandidate = !oriGramHandleGesture && !disableScroll
+                    oriGramBodyCandidate = !oriGramHandleGesture && !oriGramEdgeCandidate && !disableScroll
                             && currentSheetAnimationType == 0 && !isTouchOutside(event.getX(), event.getY());
                     if (oriGramBodyCandidate) {
                         oriGramBodyScrollTarget = oriGramScrollTargetAt(containerView, event.getRawX(), event.getRawY());
@@ -598,7 +648,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
         @Override
         public boolean onStartNestedScroll(@NonNull View child, @NonNull View target, int nestedScrollAxes) {
-            return !usesOriGramModalGestures() && !hasOriGramScrollableBody() && !(nestedScrollChild != null && child != nestedScrollChild) &&
+            return !oriGramEdgeCandidate && !oriGramHandleDrag && !usesOriGramModalGestures() && !hasOriGramScrollableBody() && !(nestedScrollChild != null && child != nestedScrollChild) &&
                     !dismissed && allowNestedScroll && nestedScrollAxes == ViewCompat.SCROLL_AXIS_VERTICAL && !canDismissWithSwipe();
         }
 
@@ -682,11 +732,12 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             return nestedScrollingParentHelper.getNestedScrollAxes();
         }
 
-        private void checkDismiss(float velX, float velY) {
+        private void checkDismiss(float velX, float velY) {checkDismiss(velX,velY,false);}
+        private void checkDismiss(float velX, float velY,boolean forceReturn) {
             float translationY = containerView.getTranslationY();
             boolean backAnimation = translationY < AndroidUtilities.getPixelsInCM(0.8f, false) && (velY < 3500 || Math.abs(velY) < Math.abs(velX)) || velY < 0 && Math.abs(velY) >= 3500;
             if (oriGramDragHandle) {
-                backAnimation = !oriGramShouldDismiss(translationY, velX, velY);
+                backAnimation = forceReturn || !oriGramShouldDismiss(translationY, velX, velY);
                 setOriGramDismissHint(!backAnimation);
             }
             if (!backAnimation) {
@@ -2951,7 +3002,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             final float x = ev.getRawX() - oriGramWindowTouchOrigin[0];
             final float y = ev.getRawY() - oriGramWindowTouchOrigin[1];
             if (x >= backgroundPaddingLeft && x < containerView.getWidth() - backgroundPaddingLeft
-                    && y >= backgroundPaddingTop && y < containerView.getHeight()) return false;
+                    && (y >= backgroundPaddingTop && y < containerView.getHeight()
+                    || oriGramDragHandle && OriGramSheetMotion.isTopDragBand(y,getOriGramHandleTop()))) return false;
             if (oriGramWindowParent != null && oriGramWindowParent.isShowing()) {
                 oriGramWindowGestureParent = oriGramWindowParent;
             } else if (oriGramWindowHost.isLastFragment()) {
