@@ -43,11 +43,15 @@ final class OriGramFloatingButtons {
 
     static int size(int id) {
         int value = prefs().getInt(sizeKey(id), DEFAULT_SIZE);
+        return clampSize(value);
+    }
+
+    private static int clampSize(int value) {
         return Math.max(MIN_SIZE, Math.min(MAX_SIZE, value));
     }
 
     static void setSize(int id, int value) {
-        int clamped = Math.max(MIN_SIZE, Math.min(MAX_SIZE, value));
+        int clamped = clampSize(value);
         if (size(id) != clamped) prefs().edit().putInt(sizeKey(id), clamped).apply();
     }
 

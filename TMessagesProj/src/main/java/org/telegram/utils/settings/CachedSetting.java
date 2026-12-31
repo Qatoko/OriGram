@@ -53,7 +53,8 @@ abstract class CachedSetting<T> {
     final synchronized void setValue(T value) {
         SharedPreferences.Editor editor = preferences().edit();
         writeValue(editor, value);
-        state = new State<>(value, value != null);
+        // A null string removes the preference; a cold read then returns the default.
+        state = new State<>(value == null ? defaultValue : value, value != null);
         editor.apply();
     }
 
