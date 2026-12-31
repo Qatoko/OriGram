@@ -305,7 +305,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             return false;
         }
         final float top = tileTop + gridView.getY() + getY();
-        final float bottom = top + itemSize * 2 + dp(GAP);
+        final float bottom = top + itemSize * 2 + gridSpacing.getGap();
         float visibleTop = Math.max(metrics.headerRowTop + metrics.headerRowHeight,
                 metrics.topFadeAlpha > 0 ? metrics.topFadeBottom : metrics.sheetTop);
         float visibleBottom = metrics.bottomFadeAlpha > 0 ? metrics.bottomFadeTop : metrics.containerHeight;
@@ -1303,7 +1303,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     adapter.bindCellOutline((PhotoAttachPhotoCell) view, (Integer) view.getTag());
                 }
                 // a cell let go at a zoom's end keeps that zoom's scale (the scales are set to the children only)
-                updateCellScale(view, currentMarkScale());
+                updateCellScale(view);
             }
 
             @Override
@@ -1315,7 +1315,15 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         gridView.getRecycledViewPool().setMaxRecycledViews(0, 120);
         // first: under everything the grid draws
         gridView.addItemDecoration(new GridBackgroundDecoration());
-        gridView.addItemDecoration(new GridSpacingDecoration(gridSpacing));
+        gridView.addItemDecoration(new GridSpacingDecoration(gridSpacing) {
+            @Override
+            protected boolean isCell(@NonNull View view, @NonNull RecyclerView parent) {
+                // In a one-column grid both full-width rows and ordinary cells span one column.
+                final int type = parent.getChildViewHolder(view).getItemViewType();
+                return type != 2 && type != PhotoAttachAdapter.VIEW_TYPE_EMPTY
+                        && type != PhotoAttachAdapter.VIEW_TYPE_CAMERA_PERMISSION_BUTTON;
+            }
+        });
         gridView.addItemDecoration(cameraViewItemDecoration = new CameraViewItemDecoration(gridView));
         adapter.createCache();
         gridView.setClipToPadding(false);
@@ -5769,39 +5777,22 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         }
     }
 
-    /**
-     * The grid's cells as they are drawn: at the zoom's cell size while zooming, their marks at their own size (see
-     * GridZoomCell), the check mark smaller at many columns.
-     */
+    /** Cells derive their overlay sizes from the actual displayed width, including intermediate pinch frames. */
     private void updateCellScales() {
-        final float markScale = currentMarkScale();
         for (int i = 0, count = gridView.getChildCount(); i < count; i++) {
-            updateCellScale(gridView.getChildAt(i), markScale);
+            updateCellScale(gridView.getChildAt(i));
         }
     }
 
-    private float currentMarkScale() {
-        if (!isZooming()) {
-            return markScaleAt(itemsPerRow);
-        }
-        final GridZoomModel model = gridZoom.getModel();
-        return lerp(markScaleAt(model.getSmallColumns()), markScaleAt(model.getLargeColumns()), model.getProgress());
-    }
-
-    private void updateCellScale(View child, float markScale) {
+    private void updateCellScale(View child) {
         if (!(child instanceof GridZoomCell)) {
             return;
         }
         if (!isZooming()) {
-            ((GridZoomCell) child).setZoomScale(1f, markScale);
+            ((GridZoomCell) child).setZoomScale(1f, 1f);
         } else if (child.getWidth() > 0) {
-            ((GridZoomCell) child).setZoomScale(gridZoom.getModel().getCell() / child.getWidth(), markScale);
+            ((GridZoomCell) child).setZoomScale(gridZoom.getModel().getCell() / child.getWidth(), 1f);
         }
-    }
-
-    /** The check mark's size at a column count: smaller where the cells are small. */
-    private static float markScaleAt(int columns) {
-        return columns >= 5 ? 0.85f : 1f;
     }
 
     /** The zoom model's key of a grid child: a photo's index, the camera tile, the avatar cell, the camera access row. */
@@ -6365,7 +6356,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             @Override
             public void getOutline(View view, Outline outline) {
                 final int rad = dp(RADIUS);
-                if (isFirstGridCell(view)) {
+                if (itemsPerRow == 1) {
+                    outline.setRoundRect(0, 0, view.getMeasuredWidth(), view.getMeasuredHeight() + rad, rad);
+                } else if (isFirstGridCell(view)) {
                     outline.setRoundRect(0, 0, view.getMeasuredWidth() + rad, view.getMeasuredHeight() + rad, rad);
                 } else {
                     outline.setRoundRect(-rad, 0, view.getMeasuredWidth(), view.getMeasuredHeight() + rad, rad);
@@ -6775,7 +6768,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 final View first = listView.getChildAt(0);
                 final int position = listView.getChildAdapterPosition(first);
                 if (position < 0) return 0f;
-                final int stride = Math.max(1, itemSize + dp(GAP));
+                final int stride = Math.max(1, itemSize + gridSpacing.getGap());
                 final int rows = (int) Math.ceil(Math.max(0, itemsCount - 1) / (float) itemsPerRow);
                 final float range = Math.max(1, rows * stride - getGalleryFastScrollContentViewport(listView));
                 final float offset = (position / itemsPerRow) * stride + getGalleryFastScrollFirstRowTop(listView) - first.getTop();
@@ -6842,7 +6835,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         @Override
         public void getPositionForScrollProgress(RecyclerListView listView, float progress, int[] position) {
             if (parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)) {
-                final int stride = Math.max(1, itemSize + dp(GAP));
+                final int stride = Math.max(1, itemSize + gridSpacing.getGap());
                 final int count = Math.max(0, getTotalItemsCount() - 1);
                 final int rows = (int) Math.ceil(count / (float) itemsPerRow);
                 final int firstRowTop = getGalleryFastScrollFirstRowTop(listView);

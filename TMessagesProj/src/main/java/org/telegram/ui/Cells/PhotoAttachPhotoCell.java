@@ -69,6 +69,7 @@ import org.telegram.ui.Components.spoilers.SpoilerEffect;
 import org.telegram.ui.Components.spoilers.SpoilerEffect2;
 import org.telegram.ui.PhotoViewer;
 import org.telegram.utils.grid.GridZoomCell;
+import org.telegram.utils.grid.GridOverlayScale;
 
 public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
 
@@ -250,11 +251,12 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
                         }
                         icon = livePhotoIcon;
                     }
+                    final float badge = gridSized ? gridOverlayScale() / zoomScale : 1f;
                     icon.setBounds(
-                            (int) (imageReceiver.getImageX() + dp(8)),
-                            (int) (imageReceiver.getImageY() + dp(8)),
-                            (int) (imageReceiver.getImageX() + dp(8 + 22)),
-                            (int) (imageReceiver.getImageY() + dp(8 + 18))
+                            Math.round(imageReceiver.getImageX() + dp(8) * badge),
+                            Math.round(imageReceiver.getImageY() + dp(8) * badge),
+                            Math.round(imageReceiver.getImageX() + dp(8 + 22) * badge),
+                            Math.round(imageReceiver.getImageY() + dp(8 + 18) * badge)
                     );
                     icon.draw(canvas);
                 }
@@ -272,6 +274,12 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
         videoInfoContainer = new FrameLayout(context) {
 
             private RectF rect = new RectF();
+
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                // Measure the full label before scaling it into narrow grid cells.
+                super.onMeasure(gridSized ? MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED) : widthMeasureSpec, heightMeasureSpec);
+            }
 
             @Override
             protected void onDraw(Canvas canvas) {
@@ -542,8 +550,8 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
     }
 
     /**
-     * The check box at the cell's top right (at {@code markScale}) and the video's label at the picture's bottom left
-     * are scaled back from the cell's scale, each about its corner, and moved so that their margins stay as they are.
+     * Grid overlays follow the actual displayed cell size, independently of the temporary layout used during pinch.
+     * Non-grid strips retain their existing mark sizing.
      */
     @Override
     public void setZoomScale(float scale, float markScale) {
@@ -553,7 +561,7 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
         zoomScale = scale;
         this.markScale = markScale;
         applyZoomScale();
-        if (!imageView.getImageReceiver().hasImageLoaded()) {
+        if (allowLivePhotos || !imageView.getImageReceiver().hasImageLoaded()) {
             imageView.invalidate();
         }
     }
@@ -573,24 +581,43 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
         applyZoomScale();
     }
 
+    private float gridOverlayScale() {
+        return GridOverlayScale.forCell(getWidth() * zoomScale, dp(112));
+    }
+
     private void applyZoomScale() {
-        final float scale = zoomScale;
-        final float back = 1f / scale;
+        final float back = 1f / zoomScale;
+        final float displayedWidth = getWidth() * zoomScale;
+        final float overlay = gridSized ? gridOverlayScale() : 1f;
         final float right = getWidth() - checkBox.getRight(), top = checkBox.getTop();
+        final float check = gridSized ? GridOverlayScale.fit(overlay, displayedWidth,
+                checkBox.getWidth() + Math.max(right, top) * 2f) : markScale;
+        final float checkMarginScale = gridSized ? check * back : back;
         checkBox.setPivotX(checkBox.getWidth());
         checkBox.setPivotY(0);
-        checkBox.setScaleX(markScale * markPulse * back);
-        checkBox.setScaleY(markScale * markPulse * back);
-        checkBox.setTranslationX(right - right * back);
-        checkBox.setTranslationY(top * back - top);
+        checkBox.setScaleX(check * markPulse * back);
+        checkBox.setScaleY(check * markPulse * back);
+        checkBox.setTranslationX(right - right * checkMarginScale);
+        checkBox.setTranslationY(top * checkMarginScale - top);
+
+        // Keep the tap target comfortable, but never let it spill into a neighbouring small cell.
+        final float hit = gridSized ? GridOverlayScale.fit(Math.max(1f, check), getWidth(),
+                Math.max(checkFrame.getWidth(), checkFrame.getHeight())) : 1f;
+        checkFrame.setPivotX(checkFrame.getWidth());
+        checkFrame.setPivotY(0);
+        checkFrame.setScaleX(hit);
+        checkFrame.setScaleY(hit);
 
         final float left = videoInfoContainer.getLeft(), bottom = container.getHeight() - videoInfoContainer.getBottom();
+        final float label = gridSized ? GridOverlayScale.fit(overlay, displayedWidth,
+                videoInfoContainer.getWidth() + Math.max(0f, left) * 2f) : 1f;
+        final float labelScale = label * back;
         videoInfoContainer.setPivotX(0);
         videoInfoContainer.setPivotY(videoInfoContainer.getHeight());
-        videoInfoContainer.setScaleX(back);
-        videoInfoContainer.setScaleY(back);
-        videoInfoContainer.setTranslationX(left * back - left);
-        videoInfoContainer.setTranslationY(bottom - bottom * back);
+        videoInfoContainer.setScaleX(labelScale);
+        videoInfoContainer.setScaleY(labelScale);
+        videoInfoContainer.setTranslationX(left * labelScale - left);
+        videoInfoContainer.setTranslationY(bottom - bottom * labelScale);
     }
 
     /** The picture shown until the photo is loaded, sized for this cell (see {@link PlaceholderDrawable}). */

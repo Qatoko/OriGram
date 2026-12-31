@@ -237,6 +237,7 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
         @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
             super.onLayout(changed, l, t, r, b);
             if (zoom != null) zoom.onListLayout();
+            updateOverlayScales();
         }
         @Override public boolean drawChild(Canvas canvas, View child, long time) {
             if (renderer != null && renderer.skipsChild(child)) return true;
@@ -285,8 +286,18 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
         }
         @Override public void cancelClicks() {}
         @Override public void onZoomStart() {}
-        @Override public void onZoomFrame() { invalidate(); }
-        @Override public void onZoomEnd(int columns, boolean changed) { invalidate(); }
+        private void updateOverlayScales() {
+            final boolean active = zoom != null && zoom.isActive();
+            for (int i = 0; i < getChildCount(); i++) {
+                final View child = getChildAt(i);
+                if (child instanceof PhotoAttachPhotoCell && child.getWidth() > 0) {
+                    final float scale = active ? zoom.getModel().getCell() / child.getWidth() : 1f;
+                    ((PhotoAttachPhotoCell) child).setZoomScale(scale, 1f);
+                }
+            }
+        }
+        @Override public void onZoomFrame() { updateOverlayScales(); invalidate(); }
+        @Override public void onZoomEnd(int columns, boolean changed) { updateOverlayScales(); invalidate(); }
         @Override public void onListReleased() {}
         void cancelZoom() { if (zoom != null) zoom.cancel(); }
         private boolean granted(String permission) {

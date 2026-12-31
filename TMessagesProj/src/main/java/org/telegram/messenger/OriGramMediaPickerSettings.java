@@ -7,7 +7,7 @@ import android.view.View;
 /** Gallery-only policy shared by the real picker and its demonstration grid. */
 public final class OriGramMediaPickerSettings {
     private OriGramMediaPickerSettings() {}
-    public static final int MIN_COLUMNS = 2, MAX_COLUMNS = 6;
+    public static final int MIN_COLUMNS = 1, MAX_COLUMNS = 6;
     private static SharedPreferences prefs() { return MessagesController.getGlobalMainSettings(); }
     public static final int SOFT = 0, TELEGRAM = 1, CLASSIC = 2;
     public static boolean pinchEnabled() { return true; }
