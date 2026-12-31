@@ -57,7 +57,6 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
-import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -139,6 +138,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         backgroundPaddingLeft = 0;
         setOriGramDragHandle(true);
         setOriGramCompactHandlePadding(true);
+        setOriGramPredictiveBackRequested(true);
 
         fixNavigationBar();
 
@@ -337,28 +337,49 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         return languages ? (ru ? "Язык перевода" : "Target language") : (ru ? "Переводчик" : "Translator");
     }
 
-    /** Standalone callers also use our standard sheet, never a clipped PopupWindow. */
-    public static void openHeaderChoices(View anchor, Theme.ResourcesProvider resources, String[] choices,
-                                         java.util.function.IntPredicate selected, java.util.function.IntConsumer choose) {
-        if (choices.length == 0 || !anchor.isAttachedToWindow()) return;
+    /** Both language and provider selection use the same full-width modal panel. */
+    private static BottomSheet createTranslationChoices(View anchor, Theme.ResourcesProvider resources,
+            boolean languages, String[] choices, java.util.function.IntPredicate selected,
+            java.util.function.IntConsumer choose, boolean secure) {
         Context context = anchor.getContext();
-        BottomSheet sheet = new BottomSheet(context, false, resources);
+        BottomSheet sheet = new BottomSheet(context, false, resources) {
+            @Override public void onBackPressed() {
+                if (!isDismissed()) dismiss();
+            }
+        };
         sheet.setOriGramDragHandle(true);
-        android.widget.ScrollView scroll = new android.widget.ScrollView(context);
+        sheet.setOriGramPredictiveBackRequested(true);
+        if (secure) sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+
+        LinearLayout panel = new LinearLayout(context);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(12), dp(4), dp(12), 0);
+        TextView heading = OriGramSettingsCapsules.heading(context, resources, choiceTitle(languages));
+        heading.setTextSize(18);
+        heading.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resources));
+        heading.setPadding(0, dp(8), 0, dp(12));
+        panel.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int limit = Math.max(dp(80), (int) (getResources().getDisplayMetrics().heightPixels * .55f));
+                if (MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED)
+                    limit = Math.min(limit, MeasureSpec.getSize(heightSpec));
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST));
+            }
+        };
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(12), dp(4), dp(12), dp(8));
+        content.setPadding(0, 0, 0, dp(8));
         scroll.addView(content, new android.widget.ScrollView.LayoutParams(-1, -2));
-        TextView heading = OriGramSettingsCapsules.heading(context, resources, choiceTitle(false));
-        heading.setPadding(0, dp(4), 0, dp(8));
-        content.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
         final int[] pending = {-1};
         for (int i = 0; i < choices.length; i++) {
             final int index = i;
             TextView row = translationChoice(context, resources, choices[i], selected.test(i));
             row.setOnClickListener(v -> {
-                if (pending[0] >= 0) return;
+                if (pending[0] >= 0 || sheet.isDismissed()) return;
                 pending[0] = index;
                 sheet.dismiss();
             });
@@ -367,48 +388,32 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             content.addView(row, lp);
         }
         sheet.setOriGramNavigationScroll(scroll);
-        sheet.setCustomView(scroll);
+        sheet.setCustomView(panel);
         sheet.setOnDismissListener(dialog -> {
             if (pending[0] >= 0 && anchor.isAttachedToWindow()) choose.accept(pending[0]);
         });
-        sheet.show();
+        return sheet;
     }
 
-    /** In the translation window, use the same anchored menu morph as settings.
-     * Staying inside this window also preserves protected-content restrictions. */
+    public static void openHeaderChoices(View anchor, Theme.ResourcesProvider resources, String[] choices,
+                                         java.util.function.IntPredicate selected, java.util.function.IntConsumer choose) {
+        if (choices.length == 0 || !anchor.isAttachedToWindow()) return;
+        createTranslationChoices(anchor, resources, false, choices, selected, choose, false).show();
+    }
+
+    private BottomSheet translationChoicesSheet;
+
+    /** Keep the parent translation alive; the child owns Back and never replaces
+     * the fragment's visible-dialog slot. Protected content keeps FLAG_SECURE. */
     private void openTranslationChoices(View anchor, boolean languages, String[] choices,
                                         java.util.function.IntPredicate selected, java.util.function.IntConsumer choose) {
         if (choices.length == 0 || !anchor.isAttachedToWindow() || isDismissed()) return;
-        org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay overlay = getSimpleMenuOverlay();
-        if (overlay.isOpened()) return;
-        org.telegram.ui.ActionBar.SimpleButtonMenuHost host = new org.telegram.ui.ActionBar.SimpleButtonMenuHost(
-                overlay, getSimpleMenuGlass(), resourcesProvider) {
-            @Override public int getMenuMaxHeight() { return dp(languages ? 360 : 320); }
-            @Override public boolean isMenuCentered() { return true; }
-            @Override public boolean isMenuContentFadeByShape() { return true; }
-            @Override public float getMenuAnchorCornerRadius() { return dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP); }
-        };
-        host.setButton(anchor);
-        host.setMenuDown(true);
-        ActionBarPopupWindow.ActionBarPopupWindowLayout popup =
-                new ActionBarPopupWindow.ActionBarPopupWindowLayout(anchor.getContext(), resourcesProvider);
-        TextView heading = OriGramSettingsCapsules.heading(anchor.getContext(), resourcesProvider, choiceTitle(languages));
-        heading.setPadding(dp(12), dp(8), dp(12), dp(6));
-        popup.addView(heading, new LinearLayout.LayoutParams(-1, -2));
-        for (int i = 0; i < choices.length; i++) {
-            final int index = i;
-            TextView row = translationChoice(anchor.getContext(), resourcesProvider, choices[i], selected.test(i));
-            row.setMinimumWidth(dp(210));
-            row.setOnClickListener(v -> {
-                if (!overlay.isOpenMenu(host, popup) || isDismissed()) return;
-                overlay.close(true);
-                choose.accept(index);
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.bottomMargin = dp(4);
-            popup.addView(row, lp);
-        }
-        overlay.open(host, popup);
+        if (translationChoicesSheet != null && translationChoicesSheet.isShowing()) return;
+        boolean secure = oriGramProtectedText
+                || (getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0;
+        translationChoicesSheet = createTranslationChoices(anchor, resourcesProvider, languages, choices, selected,
+                index -> { if (!isDismissed()) choose.accept(index); }, secure);
+        translationChoicesSheet.show();
     }
 
     private boolean nativeOnly() {
@@ -1521,7 +1526,20 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
     }
 
     @Override
+    public void onBackPressed() {
+        if (translationChoicesSheet != null && translationChoicesSheet.isShowing()) {
+            translationChoicesSheet.onBackPressed();
+            return;
+        }
+        if (!isDismissed()) dismiss();
+    }
+
+    @Override
     public void dismiss() {
+        if (isDismissed()) return;
+        BottomSheet choices = translationChoicesSheet;
+        translationChoicesSheet = null;
+        if (choices != null && !choices.isDismissed()) choices.dismiss();
         cancelOriGramTranslation();
         super.dismiss();
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);
