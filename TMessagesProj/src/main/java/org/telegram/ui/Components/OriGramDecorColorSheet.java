@@ -53,7 +53,28 @@ public final class OriGramDecorColorSheet {
         for(int i=0;i<chips.length;i++){final int index=i;TextView chip=chips[i]=new TextView(context);chip.setGravity(Gravity.CENTER);chip.setTextSize(18);chip.setFocusable(true);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(30),dp(30));lp.leftMargin=dp(2);lp.rightMargin=dp(2);row.addView(chip,lp);
             chip.setOnClickListener(v->{int c=OriGramDecorColors.slot(index);if(c==0){OriGramDecorColors.saveSlot(index,Color.HSVToColor(hsv));refresh.run();}else{Color.colorToHSV(c,hsv);brightness.setProgress(Math.round(hsv[2]*100));wheel.invalidate();updateSample.run();}});
-            chip.setOnLongClickListener(v->{if(OriGramDecorColors.slot(index)==0)return false;OriGramDecorColors.deleteSlot(index);refresh.run();return true;});
+            chip.setOnLongClickListener(v->{
+                final int saved=OriGramDecorColors.slot(index);
+                if(saved==0)return false;
+                org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay menu=sheet.getSimpleMenuOverlay();
+                if(menu.getVisibility()==View.VISIBLE)return true;
+                org.telegram.ui.ActionBar.SimpleButtonMenuHost host=new org.telegram.ui.ActionBar.SimpleButtonMenuHost(menu,null,provider){
+                    @Override public org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable createMenuGlass(View owner){return null;}
+                    @Override public void setMenuGlassFrostedProgress(float progress){}
+                    @Override public int getMenuAnchorTint(){return saved;}
+                    @Override public float getMenuAnchorCornerRadius(){return dp(15);}
+                };
+                host.setButton(chip);
+                org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout popup=new org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout(context,provider);
+                TextView remove=new TextView(context);
+                remove.setText(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.Delete));
+                remove.setTextSize(15);remove.setGravity(Gravity.CENTER_VERTICAL);remove.setMinHeight(dp(48));remove.setMinWidth(dp(156));remove.setPadding(dp(16),dp(8),dp(16),dp(8));
+                remove.setTextColor(Theme.getColor(Theme.key_text_RedBold,provider));
+                OriGramInlineLabelIcon.apply(remove,org.telegram.messenger.R.drawable.msg_delete);
+                remove.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector,provider),Theme.RIPPLE_MASK_ALL));
+                remove.setOnClickListener(item->{menu.close(true);if(OriGramDecorColors.slot(index)==saved){OriGramDecorColors.deleteSlot(index);refresh.run();}});
+                popup.addView(remove,new LinearLayout.LayoutParams(-1,-2));menu.open(host,popup);return true;
+            });
         }refresh.run();
         OriGramActionButton done=new OriGramActionButton(context,provider,OriGramActionButton.Kind.ACTION,text("decor_apply_color"));done.setOnClickListener(v->{apply.accept(Color.HSVToColor(hsv));sheet.dismiss();});
         LinearLayout.LayoutParams doneParams=new LinearLayout.LayoutParams(-1,-2);doneParams.topMargin=dp(8);content.addView(done,doneParams);
