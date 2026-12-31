@@ -3707,11 +3707,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             content.addView(forwardDate, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             largeReactionEffects = appearanceSwitch(context, MessageOption.LARGE_REACTION_EFFECTS, R.drawable.msg_reactions);
             content.addView(largeReactionEffects, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
-            revealTextSpoilers = appearanceSwitch(context, MessageOption.REVEAL_TEXT_SPOILERS, R.drawable.msg_message);
-            revealMediaSpoilers = appearanceSwitch(context, MessageOption.REVEAL_MEDIA_SPOILERS, R.drawable.msg_message);
+            revealTextSpoilers = appearanceSwitch(context, MessageOption.REVEAL_TEXT_SPOILERS, R.drawable.ori_settings_outline_spoiler_text);
+            revealMediaSpoilers = appearanceSwitch(context, MessageOption.REVEAL_MEDIA_SPOILERS, R.drawable.ori_settings_outline_spoiler_media);
             content.addView(revealTextSpoilers, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             content.addView(revealMediaSpoilers, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
-            showMediaSize = appearanceSwitch(context, MessageOption.SHOW_MEDIA_SIZE, R.drawable.msg_message);
+            showMediaSize = appearanceSwitch(context, MessageOption.SHOW_MEDIA_SIZE, R.drawable.msg_sendfile);
             content.addView(showMediaSize, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             reverseHistory = appearanceSwitch(context, MessageOption.REVERSE_MESSAGE_HISTORY, R.drawable.origram_control_list);
             content.addView(reverseHistory, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
@@ -3734,7 +3734,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             postForwards = postSwitch(context, R.string.OriGramPostForwardCount, MessageOption.POST_FORWARD_COUNT, R.drawable.msg_forward);
             postReactions = postSwitch(context, R.string.OriGramPostReactionTotal, MessageOption.POST_REACTION_TOTAL, R.drawable.msg_reactions);
             postMultipleTypes = postSwitch(context, R.string.OriGramPostReactionMultipleTypes, MessageOption.POST_REACTION_MULTIPLE_TYPES, R.drawable.msg_reactions);
-            postPaid = postSwitch(context, R.string.OriGramPostReactionPaid, MessageOption.POST_REACTION_PAID, R.drawable.msg_emoji_gem);
+            postPaid = postSwitch(context, R.string.OriGramPostReactionPaid, MessageOption.POST_REACTION_PAID, R.drawable.settings_stars);
             for (View control : new View[]{postForwards, postReactions, postMultipleTypes, postPaid}) {
                 content.addView(control, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             }
@@ -4298,12 +4298,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     SharedConfig.oriGramComposerTextSize());
             content.addView(composerTextSize, LayoutHelper.createLinear(-1, -2));
             OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, composerTextSize);
-            OriGramToggleButton inertia = chatUiSwitch(context, MessageOption.COMPOSER_INERTIA, R.drawable.ori_native_resize);
-            OriGramToggleButton caret = chatUiSwitch(context, MessageOption.COMPOSER_KEEP_CARET, R.drawable.origram_control_text);
-            OriGramToggleButton arrow = chatUiSwitch(context, MessageOption.COMPOSER_CURSOR_ARROW, R.drawable.origram_control_text);
+            OriGramToggleButton inertia = chatUiSwitch(context, MessageOption.COMPOSER_INERTIA, R.drawable.msg_speed);
+            OriGramToggleButton caret = chatUiSwitch(context, MessageOption.COMPOSER_KEEP_CARET, R.drawable.ori_settings_outline_caret);
+            OriGramToggleButton arrow = chatUiSwitch(context, MessageOption.COMPOSER_CURSOR_ARROW, R.drawable.msg_go_down);
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("composer_settings_title")), inertia, caret, arrow);
-            OriGramToggleButton undo = chatUiSwitch(context, MessageOption.COMPOSER_UNDO, R.drawable.origram_control_text);
+            OriGramToggleButton undo = chatUiSwitch(context, MessageOption.COMPOSER_UNDO, R.drawable.iv_undo);
             OriGramToggleButton calc = chatUiSwitch(context, MessageOption.COMPOSER_CALCULATOR, R.drawable.iv_math);
             OriGramToggleButton quick = chatUiSwitch(context, MessageOption.COMPOSER_QUICK_MEDIA, R.drawable.msg_input_attach2);
             OriGramToggleButton floatingDrafts = chatUiSwitch(context, MessageOption.COMPOSER_FLOATING_DRAFTS,
@@ -5211,6 +5211,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             dropdown = new org.telegram.ui.Components.OriGramDropdown(context, getResourceProvider(),
                     ogText("video_seek_interval"), labels, i -> values[i] == SharedConfig.videoSeekSeconds(),
                     i -> SharedConfig.setVideoSeekSeconds(values[i]), false, null);
+            dropdown.setLabelIcon(R.drawable.msg_speed);
             addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
             OriGramSettingsCapsules.wrap(this, getResourceProvider(), null, dropdown);
         }
@@ -7887,6 +7888,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 else if (option == MessageOption.DISMISS_KEYBOARD) icon = R.drawable.ori_native_resize;
                 else if (option == MessageOption.MANUAL_WIDGET_LAUNCH) icon = R.drawable.ori_logic_play;
                 else if (option == MessageOption.VOLUME_KEY_PLAYBACK) icon = R.drawable.ori_logic_volume;
+                else if (option == MessageOption.HIDE_TRENDING) icon = R.drawable.msg_sticker;
+                else if (option == MessageOption.HIDE_GREETING_STICKER) icon = R.drawable.msg_emoji_smiles;
+                else if (option == MessageOption.HIDE_AI_EDITOR) icon = R.drawable.msg_edit;
+                else if (option == MessageOption.HIDE_MESSAGE_SUMMARY) icon = R.drawable.msg_text_outlined;
+                else if (option == MessageOption.HIDE_IV_SUMMARY) icon = R.drawable.msg_link;
             } else if (pos == sendByEnterRow) {
                 title = getString(R.string.SendByEnter);
                 icon = R.drawable.msg_send;
