@@ -141,10 +141,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
     private float visualProgress() {
         return Float.isNaN(displayed) ? OriGramSliderStyle.fraction(min, max, index) : displayed;
     }
-    private int indicatorColor() {
-        return androidx.core.graphics.ColorUtils.blendARGB(neutralIndicator(), accent(),
-                OriGramSliderStyle.indicatorProgress(min, max, visualProgress()));
-    }
+    private int indicatorColor() { return accent(); }
     private void invalidateIndicators() {
         track.invalidate();
         previous.invalidate();
@@ -503,11 +500,12 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             int railColor = OriGramSettingsCapsules.sectionSurfaceColor(provider);
             paint.setColor(railColor != surface() ? railColor : neutralIndicator());
             drawRail(canvas, left, right, top, bottom);
-            float progress = visualProgress();
-            if (progress > 0f && max > min) {
-                paint.setColor(indicatorColor());
-                drawRail(canvas, left, left + (right - left) * Math.min(1f, progress), top, bottom);
-            }
+            // Keep a short accent segment at the minimum without changing the value.
+            float progress = Math.max(0f, Math.min(1f, visualProgress()));
+            float railWidth = right - left;
+            float fillWidth = Math.min(railWidth, Math.max(dp(6), railWidth * progress));
+            paint.setColor(indicatorColor());
+            drawRail(canvas, left, left + fillWidth, top, bottom);
             // Keep the existing independent reference value visible without
             // covering the main progress (ambient brightness / font default).
             if (marker > 0f) {
