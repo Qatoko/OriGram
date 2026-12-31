@@ -323,15 +323,9 @@ public class SharedConfig {
     private static volatile boolean oriGramQuickArchive, oriGramPreventSwipeUnarchive;
     private static volatile boolean oriGramArchiveInFolderMenu;
 
-    public static final int BACK_TELEGRAM = 0, BACK_MATERIAL = 1, BACK_CLASSIC = 2;
+    // Value 3 belonged to the removed no-preview mode; never reuse it.
+    public static final int BACK_TELEGRAM = 0, BACK_MATERIAL = 1, BACK_CLASSIC = 2, BACK_BOOK = 4;
     private static volatile int oriGramBackStyle = BACK_TELEGRAM;
-    private static volatile boolean oriGramBackPreview = true;
-
-    public static boolean isOriGramBackPreviewEnabled() { return oriGramBackPreview; }
-    public static void setOriGramBackPreviewEnabled(boolean enabled) {
-        oriGramBackPreview = enabled;
-        MessagesController.getGlobalMainSettings().edit().putBoolean("oriGramBackPreview", enabled).apply();
-    }
 
     public static int getOriGramBackStyle() { return oriGramBackStyle; }
     public static void setOriGramBackStyle(int style) {
@@ -339,7 +333,8 @@ public class SharedConfig {
         MessagesController.getGlobalMainSettings().edit().putInt("oriGramBackStyle", oriGramBackStyle).apply();
     }
     private static int normalizeOriGramBackStyle(int style) {
-        return style >= BACK_TELEGRAM && style <= BACK_CLASSIC ? style : BACK_TELEGRAM;
+        return (style >= BACK_TELEGRAM && style <= BACK_CLASSIC || style == BACK_BOOK)
+                ? style : BACK_TELEGRAM;
     }
 
     public static boolean isOriGramArchiveInFolderMenu() { return oriGramArchiveInFolderMenu; }
@@ -925,12 +920,10 @@ public class SharedConfig {
             oriGramQuickArchive = preferences.getBoolean("oriGramQuickArchive", false);
             oriGramArchiveInFolderMenu = preferences.getBoolean("oriGramArchiveInFolderMenu", false);
             int storedBackStyle = preferences.getInt("oriGramBackStyle", BACK_TELEGRAM);
-            // Migrate the former fourth style into the independent preview preference.
             oriGramBackStyle = normalizeOriGramBackStyle(storedBackStyle);
-            oriGramBackPreview = preferences.getBoolean("oriGramBackPreview", storedBackStyle != 3);
-            if (storedBackStyle == 3) {
-                preferences.edit().putInt("oriGramBackStyle", oriGramBackStyle)
-                        .putBoolean("oriGramBackPreview", oriGramBackPreview).apply();
+            if (preferences.contains("oriGramBackPreview") || storedBackStyle != oriGramBackStyle) {
+                preferences.edit().remove("oriGramBackPreview")
+                        .putInt("oriGramBackStyle", oriGramBackStyle).apply();
             }
             oriGramPreventSwipeUnarchive = preferences.getBoolean("oriGramPreventSwipeUnarchive", false);
             oriGramAvatarTapAction = Math.max(AVATAR_TAP_DEFAULT, Math.min(AVATAR_TAP_PREVIEW, preferences.getInt("oriGramAvatarTapAction", AVATAR_TAP_DEFAULT)));

@@ -645,7 +645,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int nextMediaTapRow, videoSeekIntervalRow;
     private final android.util.SparseArray<MessageOption> messageOptions = new android.util.SparseArray<>();
     private int textToolsHeaderRow, textToolsSectionRow;
-    private int predictiveBackStyleRow = -1, predictiveBackPreviewRow = -1;
+    private int predictiveBackStyleRow = -1;
     private int hidingHeaderRow, hidingSectionRow;
 
     private int displayHeaderRow, displaySectionRow, pollsHeaderRow, pollsSectionRow;
@@ -5304,7 +5304,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         rowCount = 0;
         messageOptions.clear();
         textToolsHeaderRow = textToolsSectionRow = -1;
-        predictiveBackStyleRow = predictiveBackPreviewRow = -1;
+        predictiveBackStyleRow = -1;
         hidingHeaderRow = hidingSectionRow = -1;
         displayHeaderRow = displaySectionRow = pollsHeaderRow = pollsSectionRow = -1;
         contactsReimportRow = -1;
@@ -5490,10 +5490,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             otherHeaderRow = rowCount++;
             directShareRow = rowCount++;
             distanceRow = rowCount++;
-            if (Build.VERSION.SDK_INT >= 34) {
-                predictiveBackStyleRow = rowCount++;
-                predictiveBackPreviewRow = rowCount++;
-            }
+            if (Build.VERSION.SDK_INT >= 34) predictiveBackStyleRow = rowCount++;
             messageOptions.put(rowCount++, MessageOption.MANUAL_WIDGET_LAUNCH);
             otherSectionRow = rowCount++;
 
@@ -7951,11 +7948,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 else if (option == MessageOption.DISMISS_KEYBOARD) icon = R.drawable.ori_native_resize;
                 else if (option == MessageOption.MANUAL_WIDGET_LAUNCH) icon = R.drawable.ori_logic_play;
                 else if (option == MessageOption.VOLUME_KEY_PLAYBACK) icon = R.drawable.ori_logic_volume;
-            } else if (pos == predictiveBackPreviewRow) {
-                title = ogText("predictive_back_preview");
-                hint = ogText("predictive_back_preview_info");
-                checked = SharedConfig.isOriGramBackPreviewEnabled();
-                icon = R.drawable.msg_arrow_back;
             } else if (pos == sendByEnterRow) {
                 title = getString(R.string.SendByEnter);
                 icon = R.drawable.msg_send;
@@ -8006,7 +7998,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 preferences.edit().putBoolean("send_by_enter", !preferences.getBoolean("send_by_enter", false)).commit();
             } else if (pos == commentAfterForwardRow) SharedConfig.setCommentAfterForward(!SharedConfig.commentAfterForward());
             else if (pos == directShareRow) SharedConfig.toggleDirectShare();
-            else if (pos == predictiveBackPreviewRow) SharedConfig.setOriGramBackPreviewEnabled(!SharedConfig.isOriGramBackPreviewEnabled());
             else if (pos == nextMediaTapRow) SharedConfig.toggleNextMediaTap();
             else if (pos == raiseToSpeakRow) SharedConfig.toggleRaiseToSpeak();
             else if (pos == raiseToListenRow) {
@@ -8062,9 +8053,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     dropdown = new OriGramDropdown(getContext(), getResourceProvider(), ogText("video_seek_interval"), labels,
                             i -> values[i] == SharedConfig.videoSeekSeconds(), i -> SharedConfig.setVideoSeekSeconds(values[i]), false, null);
                 } else if (kind == 3) {
+                    final int[] styles = {SharedConfig.BACK_TELEGRAM, SharedConfig.BACK_MATERIAL,
+                            SharedConfig.BACK_CLASSIC, SharedConfig.BACK_BOOK};
                     dropdown = new OriGramDropdown(getContext(), getResourceProvider(), ogText("predictive_back_style"),
-                            new String[]{"Telegram", "Material 3", ogText("predictive_back_classic")},
-                            i -> SharedConfig.getOriGramBackStyle() == i, SharedConfig::setOriGramBackStyle, false, null);
+                            new String[]{"Telegram", "Material 3", ogText("predictive_back_classic"), ogText("predictive_back_book")},
+                            i -> SharedConfig.getOriGramBackStyle() == styles[i],
+                            i -> SharedConfig.setOriGramBackStyle(styles[i]), false, null);
                 } else {
                     dropdown = new OriGramDropdown(getContext(), getResourceProvider(), getString(R.string.MicrophoneForVoiceMessages),
                             new String[]{getString(R.string.MicrophoneForVoiceMessagesBuiltIn), getString(R.string.MicrophoneForVoiceMessagesScoIfConnected)},

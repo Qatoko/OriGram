@@ -813,9 +813,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         panelBack = null;
                         panelBack = org.telegram.ui.Components.OriGramSheetMotion.beginWindowBack(LaunchActivity.this);
                         panelOwnsBack = panelBack != null;
-                        if (!panelOwnsBack && !SharedConfig.isOriGramBackPreviewEnabled()) {
-                            // Even a quick committed gesture uses the selected screen
-                            // animation; no transforms are drawn during tracking.
+                        if (!panelOwnsBack && SharedConfig.getOriGramBackStyle() == SharedConfig.BACK_BOOK) {
+                            // Prepare the leaf even for a very short committed gesture.
                             predictiveBackStarted = true;
                             onBackStartedInternal(backEvent);
                         }

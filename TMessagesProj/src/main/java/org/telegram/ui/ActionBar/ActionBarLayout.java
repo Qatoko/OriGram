@@ -1120,7 +1120,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 progress = value / containerView.getMeasuredWidth();
             }
             final BaseFragment prevFragment = fragmentsStack.get(fragmentsStack.size() - 2);
-            prevFragment.onSlideProgress(false, progress);
+            prevFragment.onSlideProgress(false,
+                    predictiveBackInProgress && predictiveBackStyle == SharedConfig.BACK_BOOK ? 1f : progress);
             final BaseFragment currFragment = fragmentsStack.get(fragmentsStack.size() - 1);
             if (startedTracking && currFragment instanceof ChatActivity) {
                 ((ChatActivity) currFragment).setOriGramAttachmentSlideX(containerView.getTranslationX());
@@ -1303,6 +1304,111 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     private final AnimatedFloat hasSheetsAnimator = new AnimatedFloat(this, 280, CubicBezierInterpolator.EASE_OUT_QUINT);
 
+    // Book-style return: render the real pages, with a curved paper fold over
+    // the outgoing face. Keep all geometry in Canvas; no page snapshots or bitmaps.
+    private final Path bookFront = new Path(), bookFold = new Path(), bookShadow = new Path();
+    private final Paint bookPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Matrix bookGeometry = new Matrix(), bookShaderMatrix = new Matrix();
+    private final LinearGradient bookShadowShader = new LinearGradient(0f, 0f, 1f, 0f,
+            new int[]{0x00000000, 0x16000000, 0x55000000}, new float[]{0f, .55f, 1f}, Shader.TileMode.CLAMP);
+    private LinearGradient bookFoldShader;
+    private int bookPaperColor;
+    private boolean drawBookBackChild(Canvas canvas, View child, long drawingTime, int width) {
+        final float progress = Utilities.clamp01(innerTranslationX / Math.max(1f, containerView.getMeasuredWidth()));
+        final float left = getPaddingLeft();
+        final float height = getHeight();
+        if (child == containerViewBack) {
+            // The destination is already in its final position underneath the paper.
+            canvas.translate(-child.getTranslationX(), 0f);
+            return super.drawChild(canvas, child, drawingTime);
+        }
+        if (progress <= .0001f) return super.drawChild(canvas, child, drawingTime);
+        if (progress >= .9999f || height <= 0f) return false;
+
+        // Work in edge-relative coordinates; mirror geometry, never the text.
+        float fold = width * progress;
+        float room = Math.min(fold, width - fold);
+        float touch = Utilities.clamp01((predictiveBackY - getLocationYForBook()) / Math.max(1f, height));
+        float tilt = Math.min(dp(42), room * .24f) * (1f - 2f * touch);
+        float bow = Math.min(dp(28), room * .22f);
+        float top = fold + tilt, bottom = fold - tilt, control = fold - bow;
+        float band = Math.min(dp(110), Math.min(fold * .82f, (width - Math.max(top, bottom)) * .90f));
+        float shadow = Math.min(dp(42), room * .6f);
+        bookFront.rewind();
+        bookFront.moveTo(top, 0);
+        bookFront.quadTo(control, height * .5f, bottom, height);
+        bookFront.lineTo(width, height);
+        bookFront.lineTo(width, 0);
+        bookFront.close();
+
+        bookShadow.rewind();
+        bookShadow.moveTo(top, 0);
+        bookShadow.quadTo(control, height * .5f, bottom, height);
+        bookShadow.lineTo(bottom - shadow, height);
+        bookShadow.quadTo(control - shadow, height * .5f, top - shadow, 0);
+        bookShadow.close();
+
+        bookFold.rewind();
+        bookFold.moveTo(top, 0);
+        bookFold.quadTo(control, height * .5f, bottom, height);
+        bookFold.lineTo(bottom + band, height);
+        bookFold.quadTo(control + band + bow * .45f, height * .5f, top + band, 0);
+        bookFold.close();
+
+        // Shadow falls onto the newly revealed page, behind the turned leaf.
+        int save = canvas.save();
+        canvas.translate(predictiveBackLeft ? left : left + width, 0);
+        if (!predictiveBackLeft) canvas.scale(-1f, 1f);
+        bookShaderMatrix.setScale(Math.max(1f, Math.abs(tilt) * 2f + bow + shadow), 1f);
+        bookShaderMatrix.postTranslate(fold - Math.abs(tilt) - bow - shadow, 0f);
+        bookShadowShader.setLocalMatrix(bookShaderMatrix);
+        bookPaint.setShader(bookShadowShader);
+        canvas.drawPath(bookShadow, bookPaint);
+        canvas.restoreToCount(save);
+
+        // Only the still-front-facing part of the current live screen is drawn.
+        bookGeometry.setScale(predictiveBackLeft ? 1f : -1f, 1f);
+        bookGeometry.postTranslate(predictiveBackLeft ? left : left + width, 0f);
+        bookFront.transform(bookGeometry);
+        save = canvas.save();
+        canvas.clipPath(bookFront);
+        canvas.translate(-child.getTranslationX(), 0f);
+        boolean drawn = super.drawChild(canvas, child, drawingTime);
+        canvas.restoreToCount(save);
+
+        // The reverse of the curling leaf is a theme-colored surface.
+        // A shaded ridge and soft curved boundary communicate its bending.
+        if (band > .5f) {
+            int paper = Theme.getColor(Theme.key_windowBackgroundWhite);
+            if (bookFoldShader == null || bookPaperColor != paper) {
+                bookPaperColor = paper;
+                bookFoldShader = new LinearGradient(0f, 0f, 1f, 0f,
+                        new int[]{ColorUtils.blendARGB(paper, Color.BLACK, .23f),
+                                ColorUtils.blendARGB(paper, Color.WHITE, .16f),
+                                ColorUtils.blendARGB(paper, Color.WHITE, .035f),
+                                ColorUtils.blendARGB(paper, Color.BLACK, .20f)},
+                        new float[]{0f, .24f, .70f, 1f}, Shader.TileMode.CLAMP);
+            }
+            save = canvas.save();
+            canvas.translate(predictiveBackLeft ? left : left + width, 0);
+            if (!predictiveBackLeft) canvas.scale(-1f, 1f);
+            bookShaderMatrix.setScale(Math.max(1f, band + Math.abs(tilt) * 2f + bow), 1f);
+            bookShaderMatrix.postTranslate(fold - Math.abs(tilt) - bow, 0f);
+            bookFoldShader.setLocalMatrix(bookShaderMatrix);
+            bookPaint.setShader(bookFoldShader);
+            canvas.drawPath(bookFold, bookPaint);
+            canvas.restoreToCount(save);
+        }
+        bookPaint.setShader(null);
+        return drawn;
+    }
+
+    private final int[] bookWindowLocation = new int[2];
+    private float getLocationYForBook() {
+        getLocationOnScreen(bookWindowLocation);
+        return bookWindowLocation[1];
+    }
+
 
     @Override
     protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
@@ -1332,10 +1438,15 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             bottomSheetTabsClip.clip(canvas, withShadow, isKeyboardVisible, getWidth(), (int) getY() + getHeight(), 1.0f);
             withShadow = false;
         }
+        if (predictiveBackInProgress && predictiveBackStyle == SharedConfig.BACK_BOOK
+                && !isSheet && (child == containerView || child == containerViewBack) && width > 0) {
+            boolean drawn = drawBookBackChild(canvas, child, drawingTime, width);
+            canvas.restoreToCount(restoreCount2);
+            return drawn;
+        }
         // Material 3: both live pages share the same scale during the gesture.
         // On commit the destination expands, the outgoing page fades and slides away.
         if (predictiveBackInProgress && predictiveBackStyle == SharedConfig.BACK_MATERIAL
-                && (predictiveBackPreviewEnabled || predictiveBackHasProgress)
                 && !isSheet && (child == containerView || child == containerViewBack) && width > 0) {
             float progress = Utilities.clamp01(innerTranslationX / Math.max(1f, containerView.getMeasuredWidth()));
             float gesture = materialBackCommitProgress >= 0f
@@ -1819,7 +1930,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private boolean predictiveBackLeft;
     // Snapshot the style at gesture start; changing preferences never changes an in-flight transition.
     private int predictiveBackStyle = SharedConfig.BACK_TELEGRAM;
-    private boolean predictiveBackPreviewEnabled = true;
     private float materialBackCommitStart;
     private float materialBackCommitProgress = -1f;
     public boolean onBackStarted(float touchX, float touchY) {
@@ -1866,7 +1976,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         predictiveBackHasProgress = false;
         materialBackCommitProgress = -1f;
         predictiveBackStyle = SharedConfig.getOriGramBackStyle();
-        predictiveBackPreviewEnabled = SharedConfig.isOriGramBackPreviewEnabled();
         predictiveBackInProgress = true;
         predictiveInput = true;
         predictiveBackLeft = touchX < AndroidUtilities.displaySize.x / 2f;
@@ -1884,9 +1993,15 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             oriGramBackMotion.progress(t);
             return;
         }
-        if (!predictiveInput || !predictiveBackPreviewEnabled) return;
+        if (!predictiveInput) return;
         final float progress = Utilities.clamp01(t);
         final float dx;
+        if (predictiveBackStyle == SharedConfig.BACK_BOOK) {
+            // A slight, linear curl during tracking; finish the turn on commit.
+            predictiveBackHasProgress = progress > 0f;
+            setInnerTranslationX(containerView.getMeasuredWidth() * .42f * progress);
+            return;
+        }
         if (predictiveBackStyle == SharedConfig.BACK_CLASSIC) {
             // System progress is already normalized over a short edge gesture.
             // Keep the preview modest and linear; only the commit travels the
@@ -1911,12 +2026,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         }
         if (!predictiveInput) return;
         predictiveInput = false;
-        if (!predictiveBackPreviewEnabled) {
-            // Nothing moved, so cancellation needs no visible animation.
-            predictiveBackInProgress = false;
-            onSlideAnimationEnd(true);
-            return;
-        }
         animateBackEndAnimation(true);
     }
 
@@ -1932,8 +2041,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             return;
         }
         predictiveInput = false;
-        // The independent preview switch never changes the chosen commit style.
-        if (!predictiveBackPreviewEnabled) predictiveBackHasProgress = true;
         animateBackEndAnimation(false);
     }
 
@@ -1952,7 +2059,17 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         float distToMove;
         boolean overrideTransition = currentFragment.shouldOverrideSlideTransition(false, backAnimation);
 
-        if (!backAnimation) {
+        if (predictiveBackInProgress && predictiveBackStyle == SharedConfig.BACK_BOOK) {
+            float width = Math.max(1f, containerView.getMeasuredWidth());
+            float target = backAnimation ? 0f : width;
+            distToMove = Math.abs(target - innerTranslationX);
+            if (!overrideTransition) {
+                ObjectAnimator turn = ObjectAnimator.ofFloat(this, "innerTranslationX", target);
+                turn.setDuration(backAnimation ? 210 : 330);
+                turn.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                animatorSet.playTogether(turn);
+            }
+        } else if (!backAnimation) {
             distToMove = Math.abs(containerView.getMeasuredWidth() - x);
             int duration = Math.max((int) (200.0f / containerView.getMeasuredWidth() * distToMove), newBackTransitions() ? 380 : 50);
             if (!overrideTransition) {
