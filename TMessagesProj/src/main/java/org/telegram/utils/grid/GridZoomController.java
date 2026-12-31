@@ -297,7 +297,8 @@ public final class GridZoomController implements GridZoomGesture.Callback {
 
     @Override public void onPinchDistance(float distance) {
         if (!classic || state != PINCHING) return;
-        float threshold = org.telegram.messenger.AndroidUtilities.dp(32);
+        // SlopGram 4.325 MediaPickerPinch.kt uses 95 dp of finger-span change per column.
+        float threshold = org.telegram.messenger.AndroidUtilities.dp(95);
         if (Math.abs(distance - classicAnchor) < threshold) return;
         int next = classicTarget;
         while (Math.abs(distance - classicAnchor) >= threshold) {
