@@ -640,7 +640,23 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         boolean columns = choiceColumnSplit > 0 && choiceColumnSplit < choices.length;
         LinearLayout leftColumn = null, rightColumn = null;
         if (columns) {
-            LinearLayout body = new LinearLayout(getContext());
+            LinearLayout body = new LinearLayout(getContext()) {
+                private final Paint dividerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                @Override protected void dispatchDraw(Canvas canvas) {
+                    super.dispatchDraw(canvas);
+                    if (getChildCount() != 2) return;
+                    View column = getChildAt(0);
+                    View heading = ((LinearLayout) column).getChildAt(0);
+                    float x = getWidth() / 2f;
+                    float top = column.getTop() + heading.getBottom() + dp(5);
+                    float bottom = Math.min(getHeight() - dp(12), top + dp(64));
+                    if (bottom <= top) return;
+                    dividerPaint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider), .24f));
+                    dividerPaint.setStrokeWidth(dp(1));
+                    dividerPaint.setStrokeCap(Paint.Cap.ROUND);
+                    canvas.drawLine(x, top, x, bottom, dividerPaint);
+                }
+            };
             body.setOrientation(LinearLayout.HORIZONTAL);
             body.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             body.setGravity(Gravity.TOP);

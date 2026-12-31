@@ -420,6 +420,19 @@ public class ActionBarPopupWindow extends PopupWindow {
             linearLayout.addView(child, layoutParams);
         }
 
+        /** Insert before a real menu row, including a row grouped horizontally. */
+        public boolean addOriGramViewBefore(View child, View before, LinearLayout.LayoutParams params) {
+            View direct = before;
+            while (direct != null && direct.getParent() != linearLayout) {
+                if (!(direct.getParent() instanceof View)) return false;
+                direct = (View) direct.getParent();
+            }
+            int index = direct == null ? -1 : linearLayout.indexOfChild(direct);
+            if (index < 0) return false;
+            linearLayout.addView(child, index, params);
+            return true;
+        }
+
         private static final class OriGramHorizontalRow extends LinearLayout {
             final ArrayList<LinearLayout.LayoutParams> originalParams = new ArrayList<>();
             OriGramHorizontalRow(Context context) {

@@ -16,7 +16,7 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
 
     private final Theme.ResourcesProvider provider;
     private boolean checked;
-    private boolean dependentStyle;
+    private boolean dependentStyle, flatMenuStyle;
     private boolean morphLabelHidden;
     private android.animation.ValueAnimator colorAnimator;
     private int animatedTargetText;
@@ -140,12 +140,19 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
         updateColors();
     }
 
+    /** Dropdown rows share the popup surface instead of nested dark capsules. */
+    public void setFlatMenuStyle(boolean flat) {
+        if (flatMenuStyle == flat) return;
+        flatMenuStyle = flat;
+        updateColors();
+    }
+
     private int textColor(boolean state) {
         return OriGramSettingsCapsules.selectionLabelColor(provider, state);
     }
 
     @Override public void updateColors() {
-        int normal = OriGramSettingsCapsules.controlSurfaceColor(provider);
+        int normal = flatMenuStyle ? 0 : OriGramSettingsCapsules.controlSurfaceColor(provider);
         int pressed = Theme.getColor(Theme.key_listSelector, provider);
         int target = textColor(checked);
         // Retain the stateful selector during ordinary rebinding and color morphs.

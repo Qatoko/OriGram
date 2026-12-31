@@ -57,6 +57,37 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private static final String REACTION_HIDDEN = "reaction_hidden", REACTION_BOTTOM = "reaction_bottom";
     public static boolean reactionsVisible(boolean posts) { return !prefs(posts).getBoolean(REACTION_HIDDEN, false); }
     public static boolean reactionsBelow(boolean posts) { return prefs(posts).getBoolean(REACTION_BOTTOM, false); }
+
+    // The marker is part of the same saved order, but is not a native message action.
+    private static final String REACTION_ROW = "reaction_row";
+    private static final Entry REACTION_ENTRY = new Entry(REACTION_ROW, R.string.Reactions, R.drawable.msg_reactions);
+
+    private static int reactionSlot(SharedPreferences config, java.util.List<Entry> actions) {
+        String[] order = config.getString(ORDER, "").split(",");
+        int marker = java.util.Arrays.asList(order).indexOf(REACTION_ROW);
+        if (marker < 0) return config.getBoolean(REACTION_BOTTOM, false) ? actions.size() : 0;
+        for (int j = marker + 1; j < order.length; j++)
+            for (int i = 0; i < actions.size(); i++)
+                if (actions.get(i).key.equals(order[j])) return i;
+        return actions.size();
+    }
+
+    /** Return the actual available action immediately following the reaction row. */
+    public static View reactionInsertBefore(boolean posts, ArrayList<Integer> options,
+            org.telegram.ui.ActionBar.ActionBarMenuSubItem[] cells) {
+        if (cells == null) return null;
+        ArrayList<Entry> actual = new ArrayList<>();
+        ArrayList<View> views = new ArrayList<>();
+        for (int i = 0; i < Math.min(cells.length, options.size()); i++) {
+            Entry action = entry(options.get(i), posts);
+            if (action != null && cells[i] != null && cells[i].getVisibility() == View.VISIBLE) {
+                actual.add(action);
+                views.add(cells[i]);
+            }
+        }
+        int slot = reactionSlot(prefs(posts), actual);
+        return slot > 0 && slot < views.size() ? views.get(slot) : null;
+    }
     private static final String POST_PREFS = "origram_post_menu";
     public static final int GESTURE_DOUBLE_TAP = 0, GESTURE_LEFT = 1, GESTURE_RIGHT = 2;
     public static final String GESTURE_NATIVE = "native", GESTURE_NONE = "none", GESTURE_REACTION = "reaction";
@@ -664,32 +695,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
             body.setPadding(gap, 0, gap, gap);
             body.setClipChildren(true);
             body.setClipToPadding(true);
-            if (!overflow) {
-                OriGramToggleButton reactions = new OriGramToggleButton(context, provider, localized("Реакции", "Reactions"));
-                reactions.setLabelIcon(R.drawable.msg_reactions);
-                reactions.setChecked(reactionsVisible(false));
-                OriGramToggleButton below = new OriGramToggleButton(context, provider, localized("Реакции снизу", "Reactions below"));
-                below.setLabelIcon(R.drawable.origram_menu_arrow_down);
-                below.setChecked(reactionsBelow(false));
-                below.setEnabled(reactions.isChecked());
-                reactions.setOnClickListener(v -> {
-                    boolean show = !reactions.isChecked();
-                    config.edit().putBoolean(REACTION_HIDDEN, !show).apply();
-                    reactions.setChecked(show);
-                    below.setEnabled(show);
-                });
-                below.setOnClickListener(v -> {
-                    boolean bottom = !below.isChecked();
-                    config.edit().putBoolean(REACTION_BOTTOM, bottom).apply();
-                    below.setChecked(bottom);
-                });
-                LinearLayout.LayoutParams reactionParams = new LinearLayout.LayoutParams(-1, dp(OriGramSettingsCapsules.CONTROL_MIN_HEIGHT_DP));
-                reactionParams.bottomMargin = gap;
-                body.addView(reactions, reactionParams);
-                LinearLayout.LayoutParams belowParams = new LinearLayout.LayoutParams(-1, dp(OriGramSettingsCapsules.CONTROL_MIN_HEIGHT_DP));
-                belowParams.bottomMargin = gap;
-                body.addView(below, belowParams);
-            }
             RecyclerView list = new RecyclerView(context);
             list.setLayoutManager(new LinearLayoutManager(context));
             list.setNestedScrollingEnabled(false);
@@ -702,9 +707,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
             CompactMenuAdapter adapter = new CompactMenuAdapter(config, entries, provider, overflow, control::refresh);
             list.setAdapter(adapter);
             adapter.attach(list);
-            body.addView(list, new LinearLayout.LayoutParams(-1, dp(270)));
+            body.addView(list, new LinearLayout.LayoutParams(-1, dp(350)));
             popup.addView(body, new LinearLayout.LayoutParams(Math.max(dp(180), control.getWidth() - dp(10)), -2));
-        }, () -> visible(config, entries).size() + " / " + entries.length);
+        }, () -> (visible(config, entries).size() + (!overflow && reactionsVisible(false) ? 1 : 0))
+                + " / " + (entries.length + (overflow ? 0 : 1)));
         return control;
     }
 
@@ -729,7 +735,12 @@ public final class OriGramMessageMenuEditor extends Dialog {
             rows.addAll(visible(config, entries));
             activeCount = rows.size();
             groups = readHorizontal(config);
+            if (!overflow && reactionsVisible(false)) {
+                rows.add(reactionSlot(config, rows), REACTION_ENTRY);
+                activeCount++;
+            }
             for (Entry e : entries) if (!rows.contains(e)) rows.add(e);
+            if (!overflow && !reactionsVisible(false)) rows.add(REACTION_ENTRY);
             setHasStableIds(true);
         }
 
@@ -802,8 +813,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
             }
             groups.clear();
             groups.putAll(normalized);
-            config.edit().putString(ORDER, android.text.TextUtils.join(",", order))
-                    .putStringSet(HIDDEN, hidden).putString(HORIZONTAL, android.text.TextUtils.join(",", horizontal)).apply();
+            SharedPreferences.Editor editor = config.edit().putString(ORDER, android.text.TextUtils.join(",", order))
+                    .putStringSet(HIDDEN, hidden).putString(HORIZONTAL, android.text.TextUtils.join(",", horizontal));
+            if (!overflow) {
+                int slot = order.indexOf(REACTION_ROW);
+                editor.putBoolean(REACTION_HIDDEN, slot < 0)
+                        .putBoolean(REACTION_BOTTOM, slot > 0);
+            }
+            editor.apply();
             changed.run();
         }
 
@@ -859,6 +876,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             rowParams.bottomMargin = dp(OriGramSettingsCapsules.ROW_SIDE_DP);
             row.setLayoutParams(rowParams);
             OriGramToggleButton action = new OriGramToggleButton(context, provider, "");
+            action.setFlatMenuStyle(true);
             action.setPadding(dp(40), action.getPaddingTop(), dp(40), action.getPaddingBottom());
             row.addView(action, new FrameLayout.LayoutParams(-1, -1));
             ImageView grip = new ImageView(context);
@@ -887,7 +905,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         @Override public void onBindViewHolder(CompactMenuHolder holder, int position) {
             Entry e = rows.get(position);
             boolean enabled = position < activeCount;
-            holder.action.setText(displayLabel(e, overflow));
+            holder.action.setText(e == REACTION_ENTRY ? localized("Реакции", "Reactions") : displayLabel(e, overflow));
             holder.action.setLabelIcon(e.icon);
             holder.action.setChecked(enabled);
             holder.grip.setVisibility(enabled ? View.VISIBLE : View.INVISIBLE);
@@ -968,10 +986,12 @@ public final class OriGramMessageMenuEditor extends Dialog {
         content.setAnimationEnabled(false);
         org.telegram.ui.ActionBar.ActionBarPopupWindow[] holder = new org.telegram.ui.ActionBar.ActionBarPopupWindow[1];
         Runnable dismiss = () -> { if (holder[0] != null) holder[0].dismiss(); };
-        if (reactions && !below) content.addView(compactSampleReactions(context, provider, dismiss), new LinearLayout.LayoutParams(-1, dp(44)));
+        int reactionSlot = reactions ? reactionSlot(config, rows) : -1;
+        int rowIndex = 0;
         java.util.HashMap<String, String> groups = readHorizontal(config);
         java.util.HashMap<View, String> members = new java.util.HashMap<>();
         for (Entry entry : rows) {
+            if (rowIndex++ == reactionSlot) content.addView(compactSampleReactions(context, provider, dismiss), new LinearLayout.LayoutParams(-1, dp(44)));
             org.telegram.ui.ActionBar.ActionBarMenuSubItem item =
                     new org.telegram.ui.ActionBar.ActionBarMenuSubItem(context, false, false, provider);
             item.setTextAndIcon(displayLabel(entry, overflow), entry.icon);
@@ -982,7 +1002,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             content.addView(item, new LinearLayout.LayoutParams(-1, -2));
             if (groups.containsKey(entry.key)) members.put(item, groups.get(entry.key));
         }
-        if (reactions && below) content.addView(compactSampleReactions(context, provider, dismiss), new LinearLayout.LayoutParams(-1, dp(44)));
+        if (reactionSlot == rows.size()) content.addView(compactSampleReactions(context, provider, dismiss), new LinearLayout.LayoutParams(-1, dp(44)));
         content.applyOriGramHorizontalRows(members);
         if (rows.isEmpty() && !reactions) return null;
         android.graphics.Rect visible = new android.graphics.Rect();
@@ -3396,6 +3416,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
         ArrayList<String> order = new ArrayList<>();
         Set<String> hidden = new HashSet<>();
         for (Entry e : active) order.add(e.key);
+        if (!chatOverflow() && currentPrefs().getString(ORDER, "").contains(REACTION_ROW) && reactionsVisible(posts))
+            order.add(reactionSlot(currentPrefs(), active), REACTION_ROW);
         for (Entry e : currentEntries()) if (indexOfAction(e.key) < 0) hidden.add(e.key);
         normalizeHorizontal();
         ArrayList<String> groups = new ArrayList<>();

@@ -36667,6 +36667,7 @@ public class ChatActivity extends BaseFragment implements
             });
 
             ReactionsContainerLayout reactionsLayout = null;
+            boolean oriGramInlineReactions = false;
             if (optionsView != null) {
                 scrimPopupContainerLayout.addView(optionsView);
             } else {
@@ -36720,8 +36721,20 @@ public class ChatActivity extends BaseFragment implements
                         params.topMargin = dp(6);
                         params.bottomMargin = 0;
                     }
-                    scrimPopupContainerLayout.addView(reactionsLayout, params);
-                    scrimPopupContainerLayout.setReactionsLayout(reactionsLayout);
+                    View reactionBefore = org.telegram.ui.Components.OriGramMessageMenuEditor.reactionInsertBefore(
+                            oriGramPostMenu, options, scrimPopupWindowItems);
+                    if (reactionBefore != null) {
+                        LinearLayout.LayoutParams inlineParams = new LinearLayout.LayoutParams(
+                                LayoutHelper.MATCH_PARENT, params.height);
+                        oriGramInlineReactions = popupLayout.addOriGramViewBefore(reactionsLayout, reactionBefore, inlineParams);
+                    }
+                    if (oriGramInlineReactions) {
+                        reactionsLayout.setPadding(dp(4), dp(4), dp(4), dp(pad));
+                        reactionsLayout.setChatScrimView(scrimPopupContainerLayout);
+                    } else {
+                        scrimPopupContainerLayout.addView(reactionsLayout, params);
+                        scrimPopupContainerLayout.setReactionsLayout(reactionsLayout);
+                    }
                     scrimPopupContainerLayout.setClipChildren(false);
                     MessageObject messageWithReactions = message;
                     MessageObject.GroupedMessages group = getValidGroupedMessage(message);
@@ -36753,7 +36766,7 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 boolean showNoForwards = (isPeerNoForwards() || message.messageOwner.noforwards && currentUser != null && currentUser.bot) && message.messageOwner.action == null && message.isSent() && !message.isEditing() && chatMode != MODE_SCHEDULED && chatMode != MODE_SAVED && getDialogId() != UserObject.VERIFY;
-                scrimPopupContainerLayout.addView(popupLayout, LayoutHelper.createLinearRelatively(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT, isReactionsAvailable ? 16 : 0, 0, isReactionsAvailable ? 36 : 0, 0));
+                scrimPopupContainerLayout.addView(popupLayout, LayoutHelper.createLinearRelatively(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT, isReactionsAvailable && !oriGramInlineReactions ? 16 : 0, 0, isReactionsAvailable && !oriGramInlineReactions ? 36 : 0, 0));
                 scrimPopupContainerLayout.setPopupWindowLayout(popupLayout);
                 if (oriGramReactionsBelow && reactionsLayout.getParent() == scrimPopupContainerLayout) {
                     // Keep the native reaction selector and its callbacks, only change its order.
@@ -36971,13 +36984,14 @@ public class ChatActivity extends BaseFragment implements
             final int finalPopupY = scrimPopupY = popupY;
             scrimPopupContainerLayout.setMaxHeight(maxY + height - popupY);
             ReactionsContainerLayout finalReactionsLayout = reactionsLayout;
+            final boolean inlineReactions = oriGramInlineReactions;
             Runnable showMenu = () -> {
                 if (scrimPopupWindow == null || fragmentView == null || scrimPopupWindow.isShowing() || !AndroidUtilities.isActivityRunning(getParentActivity())) {
                     return;
                 }
                 showMessageScrimPopup(finalPopupX, finalPopupY);
                 if (isReactionsAvailableFinal && finalReactionsLayout != null) {
-                    finalReactionsLayout.startEnterAnimation(true);
+                    finalReactionsLayout.startEnterAnimation(!inlineReactions);
                 }
                 AndroidUtilities.runOnUIThread(() -> {
                     if (scrimPopupWindowItems != null && scrimPopupWindowItems.length > 0 && scrimPopupWindowItems[0] != null) {
