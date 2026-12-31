@@ -859,10 +859,27 @@ public final class OriGramSnowEngine {
     public static int decorationAccent() {
         return org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton) | 0xff000000;
     }
+    private static final int[] accentPineColors = new int[3];
+    private static int cachedPineAccent;
     private static int[] pineColors(int palette,int accent) {
         if(palette!=6)return PINE_COLORS[palette];
-        return new int[]{androidx.core.graphics.ColorUtils.blendARGB(accent,0xff000000,.55f),
-                accent,androidx.core.graphics.ColorUtils.blendARGB(accent,0xffffffff,.36f)};
+        if(cachedPineAccent!=accent){
+            cachedPineAccent=accent;
+            accentPineColors[0]=androidx.core.graphics.ColorUtils.blendARGB(accent,0xff000000,.55f);
+            accentPineColors[1]=accent;
+            accentPineColors[2]=androidx.core.graphics.ColorUtils.blendARGB(accent,0xffffffff,.36f);
+        }
+        return accentPineColors;
+    }
+    private static int cachedGlowAccent;
+    private static android.graphics.PorterDuffColorFilter cachedGlowFilter;
+    static android.graphics.PorterDuffColorFilter accentGlowFilter(){
+        int accent=decorationAccent();
+        if(cachedGlowFilter==null||cachedGlowAccent!=accent){
+            cachedGlowAccent=accent;
+            cachedGlowFilter=new android.graphics.PorterDuffColorFilter(accent,android.graphics.PorterDuff.Mode.SRC_IN);
+        }
+        return cachedGlowFilter;
     }
     public static boolean getAccentSnow(){load();return accentSnow;}
     public static void setAccentSnow(boolean v){load();accentSnow=v;prefs().edit().putBoolean("accent_snow",v).apply();invalidateWeatherHosts();}
@@ -2733,7 +2750,7 @@ public final class OriGramSnowEngine {
             canvas.translate(px, py);
             canvas.scale(size, size);
             paint.setShader(FIREFLY_GLOW);
-            if(accentSnow)paint.setColorFilter(new android.graphics.PorterDuffColorFilter(decorationAccent(),android.graphics.PorterDuff.Mode.SRC_IN));
+            if(accentSnow)paint.setColorFilter(accentGlowFilter());
             paint.setAlpha(Math.min(255, Math.round((155f + 70f * lit) * pulse * visibility)));
             canvas.drawCircle(0f, 0f, 1f, paint);
             paint.setShader(null);

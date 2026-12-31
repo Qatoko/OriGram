@@ -86,7 +86,7 @@ public final class OriGramStaticWeatherPreview {
             int type=OriGramSnowEngine.getParticleType(), count=Math.min(100,Math.max(8,OriGramSnowEngine.getIntensity()/3));
             for(int i=0;i<count;i++){
                 float x=rand(i,1)*w,y=rand(i,2)*h,r=dp(1f+rand(i,3)*1.3f);
-                if(type==2){int s=c.save();c.translate(x,y);c.scale(r*4,r*4);color(0xffffffff);p.setShader(glow);if(OriGramSnowEngine.getAccentSnow())p.setColorFilter(new android.graphics.PorterDuffColorFilter(OriGramSnowEngine.decorationAccent(),android.graphics.PorterDuff.Mode.SRC_IN));c.drawCircle(0,0,1,p);p.setShader(null);p.setColorFilter(null);c.restoreToCount(s);}
+                if(type==2){int s=c.save();c.translate(x,y);c.scale(r*4,r*4);color(0xffffffff);p.setShader(glow);if(OriGramSnowEngine.getAccentSnow())p.setColorFilter(OriGramSnowEngine.accentGlowFilter());c.drawCircle(0,0,1,p);p.setShader(null);p.setColorFilter(null);c.restoreToCount(s);}
                 else if(type==1){for(int k=0;k<6;k++){double a=k*Math.PI/3;float dx=(float)Math.cos(a)*r*2.7f,dy=(float)Math.sin(a)*r*2.7f;line(c,x,y,x+dx,y+dy,.65f,OriGramSnowEngine.snowTint(0xddebfaff));line(c,x+dx*.6f,y+dy*.6f,x+dx*.85f-dy*.27f,y+dy*.85f+dx*.27f,.55f,OriGramSnowEngine.snowTint(0xddebfaff));line(c,x+dx*.6f,y+dy*.6f,x+dx*.85f+dy*.27f,y+dy*.85f-dx*.27f,.55f,OriGramSnowEngine.snowTint(0xddebfaff));}}
                 else{color(OriGramSnowEngine.snowTint(0xcceaf6ff));c.drawCircle(x,y,r,p);}
             }c.restoreToCount(save);
