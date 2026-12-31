@@ -9237,48 +9237,48 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (mediaCount[MediaDataController.MEDIA_PHOTOVIDEO] <= 0) {
                     setMediaCounterText(LocaleController.getString(R.string.SharedMedia));
                 } else {
-                    setMediaCounterText(LocaleController.formatPluralString("Media", mediaCount[MediaDataController.MEDIA_PHOTOVIDEO]));
+                    setMediaCounterText(LocaleController.formatPluralStringComma("Media", mediaCount[MediaDataController.MEDIA_PHOTOVIDEO]));
                 }
             } else if (sharedMediaLayout.getPhotosVideosTypeFilter() == SharedMediaLayout.FILTER_PHOTOS_ONLY || mediaCount[MediaDataController.MEDIA_VIDEOS_ONLY] <= 0) {
-                setMediaCounterText(LocaleController.formatPluralString("Photos", mediaCount[MediaDataController.MEDIA_PHOTOS_ONLY]));
+                setMediaCounterText(LocaleController.formatPluralStringComma("Photos", mediaCount[MediaDataController.MEDIA_PHOTOS_ONLY]));
             } else if (sharedMediaLayout.getPhotosVideosTypeFilter() == SharedMediaLayout.FILTER_VIDEOS_ONLY || mediaCount[MediaDataController.MEDIA_PHOTOS_ONLY] <= 0) {
-                setMediaCounterText(LocaleController.formatPluralString("Videos", mediaCount[MediaDataController.MEDIA_VIDEOS_ONLY]));
+                setMediaCounterText(LocaleController.formatPluralStringComma("Videos", mediaCount[MediaDataController.MEDIA_VIDEOS_ONLY]));
             } else {
-                String str = String.format("%s, %s", LocaleController.formatPluralString("Photos", mediaCount[MediaDataController.MEDIA_PHOTOS_ONLY]), LocaleController.formatPluralString("Videos", mediaCount[MediaDataController.MEDIA_VIDEOS_ONLY]));
+                String str = String.format("%s, %s", LocaleController.formatPluralStringComma("Photos", mediaCount[MediaDataController.MEDIA_PHOTOS_ONLY]), LocaleController.formatPluralStringComma("Videos", mediaCount[MediaDataController.MEDIA_VIDEOS_ONLY]));
                 setMediaCounterText(str);
             }
         } else if (id == SharedMediaLayout.TAB_FILES) {
             if (mediaCount[MediaDataController.MEDIA_FILE] <= 0) {
                 setMediaCounterText(LocaleController.getString(R.string.Files));
             } else {
-                setMediaCounterText(LocaleController.formatPluralString("Files", mediaCount[MediaDataController.MEDIA_FILE]));
+                setMediaCounterText(LocaleController.formatPluralStringComma("Files", mediaCount[MediaDataController.MEDIA_FILE]));
             }
         } else if (id == SharedMediaLayout.TAB_VOICE) {
             if (mediaCount[MediaDataController.MEDIA_AUDIO] <= 0) {
                 setMediaCounterText(LocaleController.getString(R.string.Voice));
             } else {
-                setMediaCounterText(LocaleController.formatPluralString("Voice", mediaCount[MediaDataController.MEDIA_AUDIO]));
+                setMediaCounterText(LocaleController.formatPluralStringComma("Voice", mediaCount[MediaDataController.MEDIA_AUDIO]));
             }
         } else if (id == SharedMediaLayout.TAB_LINKS) {
             if (mediaCount[MediaDataController.MEDIA_URL] <= 0) {
                 setMediaCounterText(LocaleController.getString(R.string.SharedLinks));
             } else {
-                setMediaCounterText(LocaleController.formatPluralString("Links", mediaCount[MediaDataController.MEDIA_URL]));
+                setMediaCounterText(LocaleController.formatPluralStringComma("Links", mediaCount[MediaDataController.MEDIA_URL]));
             }
         } else if (id == SharedMediaLayout.TAB_AUDIO) {
             if (mediaCount[MediaDataController.MEDIA_MUSIC] <= 0) {
                 setMediaCounterText(LocaleController.getString(R.string.Music));
             } else {
-                setMediaCounterText(LocaleController.formatPluralString("MusicFiles", mediaCount[MediaDataController.MEDIA_MUSIC]));
+                setMediaCounterText(LocaleController.formatPluralStringComma("MusicFiles", mediaCount[MediaDataController.MEDIA_MUSIC]));
             }
         } else if (id == SharedMediaLayout.TAB_GIF) {
             if (mediaCount[MediaDataController.MEDIA_GIF] <= 0) {
                 setMediaCounterText(LocaleController.getString(R.string.AccDescrGIFs));
             } else {
-                setMediaCounterText(LocaleController.formatPluralString("GIFs", mediaCount[MediaDataController.MEDIA_GIF]));
+                setMediaCounterText(LocaleController.formatPluralStringComma("GIFs", mediaCount[MediaDataController.MEDIA_GIF]));
             }
         } else if (id == SharedMediaLayout.TAB_COMMON_GROUPS) {
-            setMediaCounterText(LocaleController.formatPluralString("CommonGroups", userInfo.common_chats_count));
+            setMediaCounterText(LocaleController.formatPluralStringComma("CommonGroups", userInfo.common_chats_count));
         } else if (id == SharedMediaLayout.TAB_GROUPUSERS) {
             setMediaCounterText(onlineTextView.getText());
         } else if (id == SharedMediaLayout.TAB_STORIES || SharedMediaLayout.isStoryAlbumPageType(id)) {
@@ -9287,7 +9287,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else {
                 int count = sharedMediaLayout.getStoriesCount(id);
                 if (count > 0) {
-                    setMediaCounterText(LocaleController.formatPluralString("ProfileStoriesCount", sharedMediaLayout.getStoriesCount(id)));
+                    setMediaCounterText(LocaleController.formatPluralStringComma("ProfileStoriesCount", sharedMediaLayout.getStoriesCount(id)));
                 } else {
                     setMediaCounterText(getString(R.string.ProfileStoriesCountZero));
                 }
@@ -9295,13 +9295,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         } else if (id == SharedMediaLayout.TAB_BOT_PREVIEWS) {
             setMediaCounterText(sharedMediaLayout.getBotPreviewsSubtitle(true));
         } else if (id == SharedMediaLayout.TAB_ARCHIVED_STORIES) {
-            setMediaCounterText(LocaleController.formatPluralString("ProfileStoriesArchiveCount", sharedMediaLayout.getStoriesCount(id)));
+            setMediaCounterText(LocaleController.formatPluralStringComma("ProfileStoriesArchiveCount", sharedMediaLayout.getStoriesCount(id)));
         } else if (id == SharedMediaLayout.TAB_RECOMMENDED_CHANNELS) {
             final MessagesController.ChannelRecommendations rec = MessagesController.getInstance(currentAccount).getChannelRecommendations(getDialogId());
             setMediaCounterText(LocaleController.formatPluralString(isBot ? "Bots" : "Channels", rec == null ? 0 : rec.chats.size() + rec.more));
         } else if (id == SharedMediaLayout.TAB_SAVED_MESSAGES) {
             int messagesCount = getMessagesController().getSavedMessagesController().getMessagesCount(getDialogId());
-            setMediaCounterText(LocaleController.formatPluralString("SavedMessagesCount", Math.max(1, messagesCount)));
+            setMediaCounterText(LocaleController.formatPluralStringComma("SavedMessagesCount", Math.max(1, messagesCount)));
         } else if (id == SharedMediaLayout.TAB_GIFTS) {
             setMediaCounterText(LocaleController.formatPluralStringComma("ProfileGiftsCount", sharedMediaLayout.giftsContainer == null ? 0 : sharedMediaLayout.giftsContainer.getGiftsCount()));
         } else if (id == SharedMediaLayout.TAB_POLL) {
@@ -13042,7 +13042,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         profileStatusIsButton = true;
                     } else if (currentChat.megagroup) {
                         if (onlineCount > 1 && chatInfo.participants_count != 0) {
-                            statusString = String.format("%s, %s", LocaleController.formatPluralString("Members", chatInfo.participants_count), LocaleController.formatPluralString("OnlineCount", Math.min(onlineCount, chatInfo.participants_count)));
+                            statusString = String.format("%s, %s", LocaleController.formatPluralStringComma("Members", chatInfo.participants_count), LocaleController.formatPluralStringComma("OnlineCount", Math.min(onlineCount, chatInfo.participants_count)));
                             profileStatusString = String.format("%s, %s", LocaleController.formatPluralStringComma("Members", chatInfo.participants_count), LocaleController.formatPluralStringComma("OnlineCount", Math.min(onlineCount, chatInfo.participants_count)));
                         } else {
                             if (chatInfo.participants_count == 0) {
@@ -13054,7 +13054,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                                     statusString = profileStatusString = LocaleController.getString(R.string.MegaPrivate).toLowerCase();
                                 }
                             } else {
-                                statusString = LocaleController.formatPluralString("Members", chatInfo.participants_count);
+                                statusString = LocaleController.formatPluralStringComma("Members", chatInfo.participants_count);
                                 profileStatusString = LocaleController.formatPluralStringComma("Members", chatInfo.participants_count);
                             }
                         }
@@ -13062,10 +13062,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         int[] result = new int[1];
                         String shortNumber = LocaleController.formatShortNumber(chatInfo.participants_count, result);
                         if (currentChat.megagroup) {
-                            statusString = LocaleController.formatPluralString("Members", chatInfo.participants_count);
+                            statusString = LocaleController.formatPluralStringComma("Members", chatInfo.participants_count);
                             profileStatusString = LocaleController.formatPluralStringComma("Members", chatInfo.participants_count);
                         } else {
-                            statusString = LocaleController.formatPluralString("Subscribers", chatInfo.participants_count);
+                            statusString = LocaleController.formatPluralStringComma("Subscribers", chatInfo.participants_count);
                             profileStatusString = LocaleController.formatPluralStringComma("Subscribers", chatInfo.participants_count);
                         }
                     }
@@ -13081,9 +13081,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         count = chatInfo.participants.participants.size();
                     }
                     if (count != 0 && onlineCount > 1) {
-                        statusString = profileStatusString = String.format("%s, %s", LocaleController.formatPluralString("Members", count), LocaleController.formatPluralString("OnlineCount", onlineCount));
+                        statusString = profileStatusString = String.format("%s, %s", LocaleController.formatPluralStringComma("Members", count), LocaleController.formatPluralStringComma("OnlineCount", onlineCount));
                     } else {
-                        statusString = profileStatusString = LocaleController.formatPluralString("Members", count);
+                        statusString = profileStatusString = LocaleController.formatPluralStringComma("Members", count);
                     }
                 }
             }

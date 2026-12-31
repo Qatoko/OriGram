@@ -7484,7 +7484,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         comment = getString("ViewInChat", R.string.ViewInChat);
                     } else {
                         if (LocaleController.isRTL) {
-                            comment = commentCount == 0 ? getString("LeaveAComment", R.string.LeaveAComment) : formatPluralString("CommentsCount", commentCount);
+                            comment = commentCount == 0 ? getString("LeaveAComment", R.string.LeaveAComment) : formatPluralStringComma("CommentsCount", commentCount);
                         } else {
                             comment = commentCount == 0 ? getString("LeaveAComment", R.string.LeaveAComment) : LocaleController.getPluralString("CommentsNoNumber", commentCount);
                         }
@@ -16689,7 +16689,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     private static String formatOriGramPostCount(long count) {
         return SharedConfig.MessageOption.EXACT_COUNTS.enabled() || count > Integer.MAX_VALUE
-                ? Long.toString(count) : LocaleController.formatShortNumber((int) count, null);
+                ? LocaleController.formatNumber(count, ',') : LocaleController.formatShortNumber((int) count, null);
     }
 
     private static void appendOriGramPostCounter(SpannableStringBuilder text, int resource, long count) {
@@ -21962,7 +21962,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
         updateCompactHeaderPaints();
         final int count = getRepliesCount();
-        final String text = isRepliesChat ? getString(R.string.ViewInChat) : count == 0 ? getString(R.string.LeaveAComment) : formatPluralString("CommentsCount", count);
+        final String text = isRepliesChat ? getString(R.string.ViewInChat) : count == 0 ? getString(R.string.LeaveAComment) : formatPluralStringComma("CommentsCount", count);
         if (compactCommentLayout == null || !text.equals(compactCommentText)) {
             compactCommentText = text;
             compactCommentLayout = makeCompactHeaderLine(text, compactForwardTextPaint, getCompactContentWidth());

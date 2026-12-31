@@ -1401,17 +1401,16 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             if (info != null && info.participants_count != 0) {
                 if (chat.megagroup) {
                     if (onlineCount > 1) {
-                        newSubtitle = String.format("%s, %s", LocaleController.formatPluralString("Members", info.participants_count), LocaleController.formatPluralString("OnlineCount", Math.min(onlineCount, info.participants_count)));
+                        newSubtitle = String.format("%s, %s", LocaleController.formatPluralStringComma("Members", info.participants_count), LocaleController.formatPluralStringComma("OnlineCount", Math.min(onlineCount, info.participants_count)));
                     } else {
-                        newSubtitle = LocaleController.formatPluralString("Members", info.participants_count);
+                        newSubtitle = LocaleController.formatPluralStringComma("Members", info.participants_count);
                     }
                 } else {
-                    int[] result = new int[1];
-                    boolean ignoreShort = AndroidUtilities.isAccessibilityScreenReaderEnabled();
-                    String shortNumber = ignoreShort ? String.valueOf(result[0] = info.participants_count) : LocaleController.formatShortNumber(info.participants_count, result);
-                    if (chat.megagroup) {
-                        newSubtitle = LocaleController.formatPluralString("Members", result[0]).replace(String.format("%d", result[0]), shortNumber);
+                    if (SharedConfig.MessageOption.EXACT_COUNTS.enabled() || AndroidUtilities.isAccessibilityScreenReaderEnabled()) {
+                        newSubtitle = LocaleController.formatPluralStringComma("Subscribers", info.participants_count);
                     } else {
+                        int[] result = new int[1];
+                        String shortNumber = LocaleController.formatShortNumber(info.participants_count, result);
                         newSubtitle = LocaleController.formatPluralString("Subscribers", result[0]).replace(String.format("%d", result[0]), shortNumber);
                     }
                 }
@@ -1447,9 +1446,9 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
                     count = info.participants.participants.size();
                 }
                 if (onlineCount > 1 && count != 0) {
-                    newSubtitle = String.format("%s, %s", LocaleController.formatPluralString("Members", count), LocaleController.formatPluralString("OnlineCount", onlineCount));
+                    newSubtitle = String.format("%s, %s", LocaleController.formatPluralStringComma("Members", count), LocaleController.formatPluralStringComma("OnlineCount", onlineCount));
                 } else {
-                    newSubtitle = LocaleController.formatPluralString("Members", count);
+                    newSubtitle = LocaleController.formatPluralStringComma("Members", count);
                 }
             }
         }

@@ -1692,10 +1692,7 @@ public class LocaleController {
             }
             String param = getInstance().stringForQuantity(getInstance().currentPluralRules.quantityForNumber(plural));
             param = key + "_" + param;
-            StringBuilder stringBuilder = new StringBuilder(String.format("%d", plural));
-            for (int a = stringBuilder.length() - 3; a > 0; a -= 3) {
-                stringBuilder.insert(a, symbol);
-            }
+            String stringBuilder = formatNumber(plural, symbol);
 
             String value = BuildVars.USE_CLOUD_STRINGS ? getInstance().localizationExternal.getByResName(param) : null;
             if (value == null) {
@@ -1728,12 +1725,9 @@ public class LocaleController {
     }
 
     public static String formatNumber(long count, char symbol) {
-        if (count < 0) {
-            return "-" + formatNumber(-count, symbol);
-        }
-
-        StringBuilder stringBuilder = new StringBuilder(String.format("%d", count));
-        for (int a = stringBuilder.length() - 3; a > 0; a -= 3) {
+        StringBuilder stringBuilder = new StringBuilder(Long.toString(count));
+        int start = count < 0 ? 1 : 0;
+        for (int a = stringBuilder.length() - 3; a > start; a -= 3) {
             stringBuilder.insert(a, symbol);
         }
         return stringBuilder.toString();
@@ -3011,7 +3005,7 @@ public class LocaleController {
     public static String formatShortNumber(int number, int[] rounded) {
         if (SharedConfig.MessageOption.EXACT_COUNTS.enabled()) {
             if (rounded != null) rounded[0] = number;
-            return String.valueOf(number);
+            return formatNumber(number, ',');
         }
         StringBuilder K = new StringBuilder();
         int lastDec = 0;

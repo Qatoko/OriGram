@@ -2785,11 +2785,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         if (unreadCount > mentionCount) {
                             drawCount = true;
                             drawMention = false;
-                            countString = String.format("%d", unreadCount + mentionCount);
+                            countString = LocaleController.formatNumber(unreadCount + mentionCount, ',');
                         } else {
                             drawCount = false;
                             drawMention = true;
-                            mentionString = String.format("%d", unreadCount + mentionCount);
+                            mentionString = LocaleController.formatNumber(unreadCount + mentionCount, ',');
                         }
                     } else {
                         drawCount = false;
@@ -2803,7 +2803,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         showChecks = false;
                     } else if (unreadCount != 0) {
                         drawCount = true;
-                        countString = String.format("%d", unreadCount);
+                        countString = LocaleController.formatNumber(unreadCount, ',');
                     } else if (markUnread) {
                         drawCount = true;
                         countString = "";
@@ -4448,7 +4448,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
                 if (drawCount && drawCount2 && countLayout != null) {
                     String oldStr = String.format("%d", oldUnreadCount);
-                    String newStr = String.format("%d", unreadCount);
+                    String newStr = LocaleController.formatNumber(unreadCount, ',');
 
                     if (oldStr.length() == newStr.length()) {
                         SpannableStringBuilder oldSpannableStr = new SpannableStringBuilder(oldStr);
