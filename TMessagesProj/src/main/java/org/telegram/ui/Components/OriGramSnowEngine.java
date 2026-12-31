@@ -2463,7 +2463,7 @@ public final class OriGramSnowEngine {
 
     private static void drawFogLayer(Canvas canvas, View host, float top, float bottom,
                                      View panel, int horizontalPadding, int topPadding) {
-        if (!OriGramFogEngine.visible() && !OriGramFireworksEngine.enabled()) return;
+        if (!OriGramFogEngine.visible()) return;
         int save = canvas.save();
         if (!clipWeatherPanel(canvas, host, panel, horizontalPadding, topPadding)) {
             canvas.restoreToCount(save);

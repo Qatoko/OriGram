@@ -78,7 +78,7 @@ public final class OriGramFireworksEngine {
             origin=Math.max(.04f,Math.min(.96f,x+(random.nextFloat()-.5f)*.24f));
             int[] palette=PALETTES[values[5]];color=palette[random.nextInt(palette.length)];
             for(int i=0;i<PARTICLES;i++){
-                double angle=i*2*Math.PI/PARTICLES+random.nextFloat()*.13;
+                double angle=i*2.399963229728653+random.nextFloat()*.13;
                 float speed=.38f+.62f*(float)Math.sqrt(random.nextFloat());
                 dx[i]=(float)Math.cos(angle)*speed;dy[i]=(float)Math.sin(angle)*speed;
                 radius[i]=.75f+random.nextFloat()*.75f;
@@ -153,7 +153,7 @@ public final class OriGramFireworksEngine {
         for(int n=0;n<2;n++){
             paint.setColor(PALETTES[values[5]][n]);paint.setAlpha(Math.round(values[3]*1.7f));
             for(int i=0;i<Math.min(values[1],40);i++){
-                double angle=i*2*Math.PI/40;
+                double angle=i*2.399963229728653;
                 float radius=size*(.35f+.65f*((i*17)%19)/18f);
                 canvas.drawCircle(width*(n==0?.28f:.73f)+(float)Math.cos(angle)*radius,
                         height*(n==0?.25f:.60f)+(float)Math.sin(angle)*radius,AndroidUtilities.dpf2(1.2f),paint);

@@ -1414,7 +1414,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
     private void buildFireworksPanel(Context context, LinearLayout panel) {
         section(context,panel,"fireworks_enabled");
-        addFireworksToggle(context,panel,"fireworks_enabled",OriGramFireworksEngine::enabled,
+        OriGramToggleButton enabled=addFireworksToggle(context,panel,"fireworks_enabled",OriGramFireworksEngine::enabled,
                 v -> OriGramFireworksEngine.setOption(0,v));
         addFireworksToggle(context,panel,"fireworks_auto",() -> OriGramFireworksEngine.getOption(1),
                 v -> OriGramFireworksEngine.setOption(1,v));
@@ -1439,28 +1439,24 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 () -> OriGramFireworksEngine.getValue(5),v -> OriGramFireworksEngine.setValue(5,v));
         org.telegram.ui.Components.OriGramActionButton test=new org.telegram.ui.Components.OriGramActionButton(
                 context,getResourceProvider(),org.telegram.ui.Components.OriGramActionButton.Kind.ACTION,text("fireworks_test"));
-        test.setOnClickListener(v -> {
-            if(!OriGramFireworksEngine.enabled()){
-                OriGramFireworksEngine.setOption(0,true);
-                for(int i=0;i<panel.getChildCount();i++) {
-                    View child=panel.getChildAt(i);
-                    if(child instanceof OriGramToggleButton && "fireworks_enabled".equals(child.getTag()))
-                        ((OriGramToggleButton)child).setChecked(true);
-                }
-                // Groups wrap the original controls after construction.
-                if (effectsPanel != null) effectsPanel.rebuildCurrent(() -> {});
-            }
-            OriGramFireworksEngine.volley();
+        test.setEnabled(OriGramFireworksEngine.enabled());
+        enabled.setOnClickListener(v -> {
+            boolean next=!OriGramFireworksEngine.enabled();
+            OriGramFireworksEngine.setOption(0,next);
+            enabled.setChecked(next);
+            test.setEnabled(next);
         });
+        test.setOnClickListener(v -> OriGramFireworksEngine.volley());
         panel.addView(test,new LinearLayout.LayoutParams(-1,-2));
     }
 
-    private void addFireworksToggle(Context context,LinearLayout panel,String key,
+    private OriGramToggleButton addFireworksToggle(Context context,LinearLayout panel,String key,
                                     java.util.function.BooleanSupplier get,java.util.function.Consumer<Boolean> set) {
         OriGramToggleButton button=new OriGramToggleButton(context,getResourceProvider(),text(key));
         button.setTag(key);button.setChecked(get.getAsBoolean());
         button.setOnClickListener(v -> {set.accept(!get.getAsBoolean());button.setChecked(get.getAsBoolean());});
         placeToggle(panel,button);
+        return button;
     }
 
     private static final String[] DECOR_TARGET_LABELS = {"decor_avatars", "pine_round", "pine_capsules", "decor_content"};
