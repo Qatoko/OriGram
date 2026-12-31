@@ -1478,6 +1478,7 @@ public final class OriGramPreviewEditor {
         }
 
         private void ensureOverlay(android.widget.FrameLayout parent, View button) {
+            if (overlay != null && overlay.getParent() != parent) dispose();
             if (overlay == null) {
                 overlay = new org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay(button.getContext());
                 parent.addView(overlay, new android.widget.FrameLayout.LayoutParams(-1, -1));
@@ -1486,8 +1487,9 @@ public final class OriGramPreviewEditor {
         public void show(android.widget.FrameLayout parent, View button,
                          org.telegram.ui.ActionBar.Theme.ResourcesProvider provider, String[] keys,
                          java.util.function.IntConsumer onSelect) {
-            if (isOpen() || parent == null) return;
+            if (parent == null || !button.isAttachedToWindow()) return;
             ensureOverlay(parent, button);
+            if (isOpen()) return;
             showOnOverlay(overlay, button, provider, keys, onSelect);
         }
 
@@ -1525,7 +1527,7 @@ public final class OriGramPreviewEditor {
                                 org.telegram.ui.ActionBar.Theme.ResourcesProvider provider, Runnable reset, Runnable section) {
             if (control == null || reset == null) return;
             control.setOnLongClickListener(anchor -> {
-                if (!anchor.isAttachedToWindow() || isOpen()) return false;
+                if (!anchor.isAttachedToWindow() || (isOpen() && overlay.getParent() == parent)) return false;
                 showControl(parent, new ResetTarget(anchor, reset), provider, section, null);
                 return true;
             });
@@ -1534,8 +1536,9 @@ public final class OriGramPreviewEditor {
         /** A tap resets only the anchor. Holding Reset reveals the wider scopes in the same popup. */
         public void showControl(android.widget.FrameLayout parent, ResetTarget target,
                                 org.telegram.ui.ActionBar.Theme.ResourcesProvider provider, Runnable section, Runnable all) {
-            if (parent == null || isOpen()) return;
+            if (parent == null || !target.view.isAttachedToWindow()) return;
             ensureOverlay(parent, target.view);
+            if (isOpen()) return;
             showControlOnOverlay(overlay, target, provider, section, all);
         }
 

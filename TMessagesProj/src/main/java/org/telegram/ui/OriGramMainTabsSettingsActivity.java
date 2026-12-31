@@ -56,10 +56,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
     private final OriGramPreviewEditor.ResetMenu standaloneResetMenu = new OriGramPreviewEditor.ResetMenu();
 
     @Override public boolean onBackPressed(boolean invoked) {
-        if (dropdownOverlay != null && dropdownOverlay.isOpened()) {
-            if (invoked) dropdownOverlay.close(true);
-            return false;
-        }
+        if (handleDropdownBack(invoked)) return false;
         if (standaloneResetMenu.handleBack(invoked)) return false;
         return super.onBackPressed(invoked);
     }
@@ -103,10 +100,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
                 });
             }
             @Override public boolean handleBack(boolean invoked) {
-                if (dropdownOverlay != null && dropdownOverlay.isOpened()) {
-                    if (invoked) dropdownOverlay.close(true);
-                    return true;
-                }
+                if (handleDropdownBack(invoked)) return true;
                 return super.handleBack(invoked);
             }
             @Override protected void onDetachedFromWindow() {
@@ -150,6 +144,12 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         });
         register.accept(composeSize, () -> { OriGramFloatingButtons.resetSize(OriGramFloatingButtons.COMPOSE); refresh(true); });
         register.accept(storySize, () -> { OriGramFloatingButtons.resetSize(OriGramFloatingButtons.STORY); refresh(true); });
+    }
+
+    private boolean handleDropdownBack(boolean invoked) {
+        if (dropdownOverlay == null || !dropdownOverlay.isOpened()) return false;
+        if (invoked) dropdownOverlay.close(true);
+        return true;
     }
 
     private void attachDropdownOverlay(FrameLayout host) {
@@ -409,10 +409,8 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         buttonsDropdown.refresh();
         selectorDropdown.refresh();
         floatingButtonsDropdown.refresh();
-        composeSize.setEnabled(OriGramFloatingButtons.visible(OriGramFloatingButtons.COMPOSE));
-        storySize.setEnabled(OriGramFloatingButtons.visible(OriGramFloatingButtons.STORY));
-        composeSize.setState(OriGramFloatingButtons.MIN_SIZE, OriGramFloatingButtons.MAX_SIZE, OriGramFloatingButtons.size(OriGramFloatingButtons.COMPOSE));
-        storySize.setState(OriGramFloatingButtons.MIN_SIZE, OriGramFloatingButtons.MAX_SIZE, OriGramFloatingButtons.size(OriGramFloatingButtons.STORY));
+        refreshSizeSlider(composeSize, OriGramFloatingButtons.COMPOSE);
+        refreshSizeSlider(storySize, OriGramFloatingButtons.STORY);
         if (floatingPreview != null) floatingPreview.refreshGeometry();
         preview.setVisibility(capsuleHidden ? View.GONE : View.VISIBLE);
         float targetAlpha = 1f;
@@ -426,6 +424,11 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         }
         reset.setEnabled(OriGramFloatingButtons.customized() || capsuleHidden || !labels || overrides != 0 || MainTabsLayout.oriGramSelectorStyle() != 0
                 || !java.util.Arrays.equals(order, OriGramMainTabOrder.parse("")));
+    }
+
+    private static void refreshSizeSlider(OriGramCapsuleSlider slider, int id) {
+        slider.setEnabled(OriGramFloatingButtons.visible(id));
+        slider.setState(OriGramFloatingButtons.MIN_SIZE, OriGramFloatingButtons.MAX_SIZE, OriGramFloatingButtons.size(id));
     }
 
     private void cancelPreviewDrag() {
