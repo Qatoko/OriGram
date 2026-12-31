@@ -48,6 +48,7 @@ public class QrShareActivity extends BaseFragment {
     private QrShareView view;
     private QrShareServer server;
     private FrameLayout frame;
+    private android.widget.ImageView settingsTransitionBackdrop;
     private QrEmojiPanel emojiView;
     private float panelLeft, panelRight, panelBottom, shapeL, shapeT, shapeRr, shapeB, shapeR;
     private EmojiPickOverlay pickOverlay;
@@ -102,6 +103,7 @@ public class QrShareActivity extends BaseFragment {
         lockPortrait();
         final QrShareServer.Link link = QrShareServer.resolveLink(currentAccount, userId, chatId);
         frame = new FrameLayout(context);
+        installSettingsTransitionBackdrop(context);
         view = new QrShareView(context, currentAccount, link.url, link.caption, link.captionIsUsername, new QrShareView.Delegate() {
             @Override
             public void onClose() {finishFragment();}
@@ -199,6 +201,62 @@ public class QrShareActivity extends BaseFragment {
         server = new QrShareServer(currentAccount, view, link);
         server.start();
         return frame;
+    }
+
+    /**
+     * The settings pager can be detached or expose its previously rendered
+     * chat during a translucent stack transition. Preserve the actual visible
+     * settings frame before pushing the QR; never capture a protected window
+     * or a conversation. This view only participates in the transition.
+     */
+    private void installSettingsTransitionBackdrop(Context context) {
+        settingsTransitionBackdrop = null;
+        if (opened || AndroidUtilities.isTablet() || getParentLayout() == null
+                || getParentActivity() == null
+                || (getParentActivity().getWindow().getAttributes().flags
+                    & android.view.WindowManager.LayoutParams.FLAG_SECURE) != 0) return;
+        BaseFragment previous = getParentLayout().getLastFragment();
+        if (previous instanceof org.telegram.ui.MainTabsActivity) {
+            BaseFragment visible = ((org.telegram.ui.MainTabsActivity) previous).getCurrentVisibleFragment();
+            if (!(visible instanceof org.telegram.ui.SettingsActivity)) return;
+        } else if (!(previous instanceof org.telegram.ui.SettingsActivity)) {
+            return;
+        }
+        View source = getParentLayout().getView();
+        if (source.getWidth() <= 0 || source.getHeight() <= 0) return;
+        android.widget.ImageView backdrop = new android.widget.ImageView(context);
+        backdrop.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
+        backdrop.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        backdrop.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray) | 0xff000000);
+        try {
+            // Bound the allocation on high-density screens, but keep the
+            // original aspect ratio and use an opaque base behind glass.
+            float scale = Math.min(1f, (float) Math.sqrt(3_000_000d /
+                    ((double) source.getWidth() * source.getHeight())));
+            android.graphics.Bitmap image = android.graphics.Bitmap.createBitmap(
+                    Math.max(1, Math.round(source.getWidth() * scale)),
+                    Math.max(1, Math.round(source.getHeight() * scale)),
+                    android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(image);
+            canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundGray) | 0xff000000);
+            canvas.scale(scale, scale);
+            source.draw(canvas);
+            backdrop.setImageBitmap(image);
+        } catch (RuntimeException | OutOfMemoryError error) {
+            // Some hardware-only artwork cannot be drawn into a software
+            // bitmap. A themed opaque surface still prevents stale chat flash.
+            FileLog.e(error);
+        }
+        frame.addView(backdrop, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        settingsTransitionBackdrop = backdrop;
+    }
+
+    private void updateSettingsTransitionBackdrop(float reveal, boolean opening) {
+        if (settingsTransitionBackdrop == null) return;
+        settingsTransitionBackdrop.setVisibility(opening && reveal >= 1f ? View.GONE : View.VISIBLE);
+        settingsTransitionBackdrop.setColorFilter(
+                android.graphics.Color.argb(Math.round(64 * Math.max(0f, Math.min(1f, reveal))), 0, 0, 0),
+                android.graphics.PorterDuff.Mode.SRC_ATOP);
     }
 
     /** Shares the QR as an image: the backdrop with its pattern and the card with the code that is shown now. */
@@ -831,6 +889,7 @@ public class QrShareActivity extends BaseFragment {
         if (isOpen && interruptedOpening) return;
         if (isOpen) opened = true;
         if (isOpen && view != null) view.setReveal(1f); // opened without the custom transition: shown as it is
+        if (isOpen) updateSettingsTransitionBackdrop(1f, true);
         if (isOpen && !backward && frame != null) {
             // building the keyboard blocks the main thread ~280 ms (34 skipped frames): only after the open, the QR intro
             // (its clock starts with the open's first frame and may outlast it) and the items' pop-in
@@ -853,17 +912,19 @@ public class QrShareActivity extends BaseFragment {
         // so the first closing frame is identical to the last opening frame.
         view.setRevealOpening(isOpen || reverseOpening);
         transitionReveal = from;
+        updateSettingsTransitionBackdrop(from, isOpen);
         view.setReveal(from);
         final android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(from, to);
         va.addUpdateListener(a -> {
             transitionReveal = (float) a.getAnimatedValue();
+            updateSettingsTransitionBackdrop(transitionReveal, isOpen);
             if (view != null) view.setReveal(transitionReveal);
         });
         final android.animation.AnimatorSet set = new android.animation.AnimatorSet();
         qrTransition = set;
         set.playTogether(va);
         set.setDuration(isOpen ? OPEN_MS : reverseOpening
-                ? Math.max(1L, Math.min(240L, Math.round(OPEN_MS * from))) : 200L);
+                ? Math.max(1L, Math.min(260L, Math.round(OPEN_MS * from))) : 260L);
         set.setInterpolator(new android.view.animation.LinearInterpolator());
         set.addListener(new android.animation.AnimatorListenerAdapter() {
             @Override
@@ -872,6 +933,7 @@ public class QrShareActivity extends BaseFragment {
                 qrTransition = null;
                 unlockTransition();
                 if (view != null) view.setReveal(to);
+                updateSettingsTransitionBackdrop(to, isOpen);
                 callback.run();
             }
         });
@@ -1204,6 +1266,10 @@ public class QrShareActivity extends BaseFragment {
         if (server != null) {
             server.release();
             server = null;
+        }
+        if (settingsTransitionBackdrop != null) {
+            settingsTransitionBackdrop.setImageDrawable(null);
+            settingsTransitionBackdrop = null;
         }
         if (view != null) view.release();
     }

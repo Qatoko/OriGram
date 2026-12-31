@@ -3653,8 +3653,7 @@ public class QrShareView extends View {
             final float bu = Utilities.clamp01((v - 0.85f) / 0.15f), bk = bu * bu * (3f - 2f * bu);
             x = xs + (1f - xs) * bk;
         } else {
-            final float u = 1f - v;
-            x = 1f - u * u; // ease-in
+            x = v * v * (3f - 2f * v); // smooth start and finish, no last-frame drop
         }
         revealX = x;
         final boolean active = v < 1f;
