@@ -4267,9 +4267,20 @@ public class ChatActivityEnterView extends FrameLayout implements
         this(context, parent, fragment, isChat, null);
     }
 
+    private final boolean oriGramPreviewMode;
+    private boolean oriGramPreviewTouch;
+    private java.util.function.Consumer<Boolean> oriGramPreviewMediaAction;
+
     @SuppressLint("ClickableViewAccessibility")
     public ChatActivityEnterView(Activity context, SizeNotifierFrameLayout parent, ChatActivity fragment, final boolean isChat, Theme.ResourcesProvider resourcesProvider) {
+        this(context, parent, fragment, isChat, resourcesProvider, false);
+    }
+
+    /** Settings owns an independent production composer, without a dialog or send target. */
+    @SuppressLint("ClickableViewAccessibility")
+    ChatActivityEnterView(Activity context, SizeNotifierFrameLayout parent, ChatActivity fragment, final boolean isChat, Theme.ResourcesProvider resourcesProvider, boolean previewMode) {
         super(context);
+        oriGramPreviewMode = previewMode;
         this.resourcesProvider = resourcesProvider;
         this.isChat = isChat;
 
@@ -4281,27 +4292,29 @@ public class ChatActivityEnterView extends FrameLayout implements
         setWillNotDraw(false);
         setClipChildren(false);
 
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.recordStarted);
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.recordPaused);
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.recordResumed);
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.recordStartError);
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.aiChatStyleUpdated); // [AI-ALWAYS]
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.agentSettingsUpdated); // [AGENT-MODEL]
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.recordStopped);
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.recordProgressChanged);
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.closeChats);
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.audioDidSent);
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.audioRouteChanged);
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.featuredStickersDidLoad);
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.messageReceivedByServer2);
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.sendingMessagesChanged);
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.audioRecordTooShort);
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.updateBotMenuButton);
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.didUpdatePremiumGiftFieldIcon);
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.appConfigUpdated); // [DICT-HOLD] speech_to_text
-        NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.emojiLoaded);
+        if (!oriGramPreviewMode) {
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.recordStarted);
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.recordPaused);
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.recordResumed);
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.recordStartError);
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.aiChatStyleUpdated); // [AI-ALWAYS]
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.agentSettingsUpdated); // [AGENT-MODEL]
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.recordStopped);
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.recordProgressChanged);
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.closeChats);
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.audioDidSent);
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.audioRouteChanged);
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.featuredStickersDidLoad);
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.messageReceivedByServer2);
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.sendingMessagesChanged);
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.audioRecordTooShort);
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.updateBotMenuButton);
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.didUpdatePremiumGiftFieldIcon);
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.appConfigUpdated); // [DICT-HOLD] speech_to_text
+            NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.emojiLoaded);
+        }
 
         parentActivity = context;
         parentFragment = fragment;
@@ -4312,7 +4325,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         viewParentForEmojiView = parent;
         sizeNotifierLayout.setDelegate(this);
         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        sendByEnter = preferences.getBoolean("send_by_enter", false);
+        sendByEnter = !oriGramPreviewMode && preferences.getBoolean("send_by_enter", false);
 
         textFieldContainer = new FrameLayout(context) {
             @Override
@@ -5366,6 +5379,53 @@ public class ChatActivityEnterView extends FrameLayout implements
         checkChannelRights();
 
         createMessageEditText();
+        if (oriGramPreviewMode) {
+            isPaused = false;
+            emojiButton.setOnClickListener(v -> showComposerHistoryOptions());
+            if (attachButton != null) {
+                attachButton.setOnClickListener(v -> showComposerHistoryOptions());
+                attachButton.setOnLongClickListener(v -> showComposerHistoryOptions());
+            }
+            sendButton.setOnLongClickListener(null);
+        }
+    }
+
+    void setOriGramPreviewMediaAction(java.util.function.Consumer<Boolean> action) {
+        if (oriGramPreviewMode) oriGramPreviewMediaAction = action;
+    }
+
+    void refreshOriGramPreview() {
+        if (!oriGramPreviewMode || destroyed) return;
+        updateOriGramComposerTextSize();
+        if (messageEditText instanceof ChatActivityEditTextCaption) {
+            ((ChatActivityEditTextCaption) messageEditText).composerScroll.optionsChanged();
+        }
+        requestLayout();
+        invalidate();
+    }
+
+    static boolean hitsOriGramPreviewView(View view, MotionEvent event) {
+        if (view == null || !view.isShown() || view.getAlpha() < .5f) return false;
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+        return event.getRawX() >= location[0] && event.getRawX() < location[0] + view.getWidth()
+                && event.getRawY() >= location[1] && event.getRawY() < location[1] + view.getHeight();
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        if (oriGramPreviewMode) {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                oriGramPreviewTouch = hitsOriGramPreviewView(messageEditText, event)
+                        || hitsOriGramPreviewView(emojiButton, event)
+                        || hitsOriGramPreviewView(attachButton, event)
+                        || hitsOriGramPreviewView(sendButton, event)
+                        || messageEditText instanceof ChatActivityEditTextCaption
+                        && ((ChatActivityEditTextCaption) messageEditText).composerScroll.hitsPreviewArrow(event);
+            }
+            // Never route gestures to the live recording, bot or AI controls.
+            if (!oriGramPreviewTouch) return true;
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     public void setViewParentForEmoji(ViewGroup viewParent) {
@@ -8050,6 +8110,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private boolean onSendLongClick(View view) {
+        if (oriGramPreviewMode) return false;
         if (isInScheduleMode() || parentFragment != null && parentFragment.getChatMode() == ChatActivity.MODE_QUICK_REPLIES || animatorEphemeralMessageVisibility.getValue()) {
             return false;
         }
@@ -8645,13 +8706,15 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         public ChatActivityEditTextCaption(Context context, Theme.ResourcesProvider resourcesProvider) {
             super(context, resourcesProvider);
-            composerScroll = new OriGramComposerScroll(this, ChatActivityEnterView.this, resourcesProvider);
+            composerScroll = new OriGramComposerScroll(this, ChatActivityEnterView.this, resourcesProvider,
+                    () -> messageEditText == this, ChatActivityEnterView.this::getSendButtonInternal, oriGramPreviewMode);
             composerHistory = new OriGramComposerHistory(this, this::historyEnabled, this::restoreHistoryText);
         }
 
         private boolean historyEnabled() {
-            return SharedConfig.MessageOption.COMPOSER_UNDO.enabled() && parentFragment != null
-                    && !parentFragment.isSecretChat() && !isStories && !isLiveComment && !richDraftActive
+            return SharedConfig.MessageOption.COMPOSER_UNDO.enabled()
+                    && (oriGramPreviewMode || parentFragment != null && !parentFragment.isSecretChat())
+                    && !isStories && !isLiveComment && !richDraftActive
                     && !isEditingBusinessLink() && !destroyed && !recordingAudioVideo
                     && moveToSendStateRunnable == null;
         }
@@ -8705,7 +8768,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            if (composerScroll != null && parentFragment != null && !isStories && !isLiveComment) {
+            if (composerScroll != null && (oriGramPreviewMode || parentFragment != null) && !isStories && !isLiveComment) {
                 composerScroll.attach();
                 if (composerHistory != null) composerHistory.attach();
             }
@@ -11761,6 +11824,21 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     public void onDestroy() {
+        if (oriGramPreviewMode) {
+            destroyed = true;
+            if (formatOptions != null) {
+                formatOptions.dismiss();
+                formatOptions = null;
+            }
+            if (messageEditText instanceof ChatActivityEditTextCaption) {
+                ChatActivityEditTextCaption field = (ChatActivityEditTextCaption) messageEditText;
+                field.composerHistory.detach();
+                field.composerScroll.detach();
+            }
+            oriGramPreviewMediaAction = null;
+            if (sizeNotifierLayout != null) sizeNotifierLayout.setDelegate(null);
+            return;
+        }
         rememberOriGramEditDraft();
         if (oriGramEditDraft != null) oriGramEditDraft.close();
         oriGramEditDraft = null;
@@ -11967,7 +12045,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     private void updateOriGramComposerTextSize() {
         if (messageEditText == null) return;
-        int size = isChat && parentFragment != null ? SharedConfig.oriGramComposerTextSize()
+        int size = isChat && (oriGramPreviewMode || parentFragment != null) ? SharedConfig.oriGramComposerTextSize()
                 : SharedConfig.ORIGRAM_COMPOSER_TEXT_DEFAULT;
         float px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, size, getResources().getDisplayMetrics());
         if (Math.abs(messageEditText.getTextSize() - px) > .01f) {
@@ -12167,7 +12245,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private void updateAgentModelBar() {
-        if (messageEditText == null || messageEditTextContainer == null) return;
+        if (oriGramPreviewMode || messageEditText == null || messageEditTextContainer == null) return;
         final AgentController controller = AgentController.getInstance(currentAccount);
         if (dialog_id > 0 && controller.isAgentBot(dialog_id) && !controller.settingsLoaded) {
             controller.loadSettings(); // the kept ones are shown meanwhile
@@ -12844,6 +12922,10 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     public boolean sendMessage() {
+        if (oriGramPreviewMode) {
+            setFieldText(org.telegram.messenger.OriGramSettingsStrings.ogText("composer_preview_text"), true, true);
+            return false;
+        }
         if (dictation != null && dictation.isBusy()) {
             return false; // [DICTATION] Enhance / style in progress: never send the old text
         }
@@ -12876,6 +12958,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     protected boolean sendMessageInternal(boolean notify, int scheduleDate, int scheduleRepeatPeriod, long payStars, boolean allowConfirm) {
+        if (oriGramPreviewMode) return false;
         final boolean allowConfirmFinal = allowConfirm && !animatorEphemeralMessageVisibility.getValue();
 
         final Runnable send = () -> {
@@ -17804,7 +17887,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private boolean handleRichHtmlPaste() {
-        if (messageEditText == null) return false;
+        if (oriGramPreviewMode || messageEditText == null) return false;
         try {
             final ClipboardManager cm = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
             final ClipData clip = cm == null ? null : cm.getPrimaryClip();
@@ -20193,7 +20276,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     private boolean composerCalculatorEnabled(ChatActivityEditTextCaption field) {
         return SharedConfig.MessageOption.COMPOSER_CALCULATOR.enabled() && messageEditText == field
-                && parentFragment != null && !isStories && !isLiveComment && !richDraftActive
+                && (oriGramPreviewMode || parentFragment != null) && !isStories && !isLiveComment && !richDraftActive
                 && !isEditingBusinessLink() && !destroyed && !isPaused && !preventInput
                 && !recordingAudioVideo && field.isEnabled() && field.isShown()
                 && (sendPlainEnabled || isEditingMessage());
@@ -20301,9 +20384,12 @@ public class ChatActivityEnterView extends FrameLayout implements
         boolean redo = history.canStep(true);
         ComposerCalculation calculation = getComposerCalculation(field);
         boolean attach = canComposerAttach(field);
-        boolean recentPhoto = attach && canQuickComposerPhoto();
-        boolean recentStickers = canQuickComposerStickers();
-        if (!undo && !redo && calculation == null && !attach && !recentStickers) return false;
+        boolean sampleMedia = oriGramPreviewMode && oriGramPreviewMediaAction != null
+                && SharedConfig.MessageOption.COMPOSER_QUICK_MEDIA.enabled();
+        boolean recentPhoto = sampleMedia || attach && canQuickComposerPhoto();
+        boolean recentStickers = sampleMedia || canQuickComposerStickers();
+        if (!undo && !redo && calculation == null && !attach && !recentStickers
+                && !(oriGramPreviewMode && SharedConfig.MessageOption.COMPOSER_UNDO.enabled())) return false;
         history.boundary();
         if (formatOptions != null) {
             formatOptions.dismiss();
@@ -20325,9 +20411,27 @@ public class ChatActivityEnterView extends FrameLayout implements
                 if (canComposerAttach(field)) delegate.didPressAttachButton();
             });
         }
+        if (oriGramPreviewMode && SharedConfig.MessageOption.COMPOSER_UNDO.enabled()) {
+            options.add(R.drawable.outline_profile_edit_24,
+                    org.telegram.messenger.OriGramSettingsStrings.ogText("composer_preview_demo_edit"), () -> {
+                if (destroyed || !field.historyEnabled()) return;
+                int a = Math.max(0, field.getSelectionStart()), b = Math.max(0, field.getSelectionEnd());
+                String sample = org.telegram.messenger.OriGramSettingsStrings.ogText("composer_preview_demo_insert");
+                field.composerHistory.boundary();
+                field.getText().replace(Math.min(a, b), Math.max(a, b), sample);
+                field.setSelection(Math.min(field.length(), Math.min(a, b) + sample.length()));
+                field.composerHistory.boundary();
+            });
+        }
         OriGramComposerQuickMediaMenu.add(options, recentPhoto, () -> {
-            if (canComposerAttach(field) && canQuickComposerPhoto()) parentFragment.openOriGramRecentPhoto();
-        }, recentStickers, this::openQuickComposerStickers);
+            if (oriGramPreviewMode) {
+                if (oriGramPreviewMediaAction != null) oriGramPreviewMediaAction.accept(false);
+            } else if (canComposerAttach(field) && canQuickComposerPhoto()) parentFragment.openOriGramRecentPhoto();
+        }, recentStickers, () -> {
+            if (oriGramPreviewMode) {
+                if (oriGramPreviewMediaAction != null) oriGramPreviewMediaAction.accept(true);
+            } else openQuickComposerStickers();
+        });
         options.forceTop(true);
         options.setOnDismiss(() -> {
             if (formatOptions == options) formatOptions = null;

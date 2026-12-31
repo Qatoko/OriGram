@@ -168,6 +168,9 @@ final class OriGramComposerScroll implements TextWatcher {
     private boolean inertia() { return MessageOption.COMPOSER_INERTIA.enabled(); }
     private boolean keepCaret() { return MessageOption.COMPOSER_KEEP_CARET.enabled(); }
     private boolean arrowEnabled() { return MessageOption.COMPOSER_CURSOR_ARROW.enabled(); }
+    boolean hitsPreviewArrow(MotionEvent event) {
+        return preview && ChatActivityEnterView.hitsOriGramPreviewView(arrow, event);
+    }
     private boolean active() { return attached && isCurrentEditor.getAsBoolean(); }
     boolean suppressReveal() { return active() && (browsing && (inertia() || keepCaret()) || restoredBrowsing && MessageOption.COMPOSER_REMEMBER_POSITION.enabled()); }
 

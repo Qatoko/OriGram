@@ -4804,6 +4804,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             this.title = title;
         }
 
+        /** Synthetic metadata for settings only; does not allocate or restore a real draft. */
+        public static OriGramAttachmentDraftInfo preview(long id, boolean documents, int count) {
+            return new OriGramAttachmentDraftInfo(id, documents ? OriGramDraftDiskQueue.DOCUMENTS
+                    : OriGramDraftDiskQueue.GALLERY, count, null);
+        }
+
         private OriGramAttachmentDraftInfo withId(long id) {
             return new OriGramAttachmentDraftInfo(id, kind, count, title);
         }
