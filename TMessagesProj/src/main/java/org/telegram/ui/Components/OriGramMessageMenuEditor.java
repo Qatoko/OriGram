@@ -193,6 +193,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private static final Entry[] ENTRIES = {
         new Entry("reply", R.string.Reply, R.drawable.menu_reply, ChatActivity.OPTION_REPLY),
         new Entry("copy", R.string.Copy, R.drawable.msg_copy, ChatActivity.OPTION_COPY),
+        new Entry("speak", R.string.OriGramSpeakMessage, R.drawable.ori_logic_volume, ChatActivity.OPTION_ORIGRAM_SPEAK),
         new Entry("thread", R.string.ViewThread, R.drawable.msg_viewreplies, ChatActivity.OPTION_VIEW_REPLIES_OR_THREAD),
         new Entry("copy_link", R.string.CopyLink, R.drawable.msg_link, ChatActivity.OPTION_COPY_LINK),
         new Entry("topic", R.string.ViewInTopic, R.drawable.msg_viewintopic, ChatActivity.OPTION_VIEW_IN_TOPIC),
@@ -257,6 +258,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         new Entry("call", R.string.Call, R.drawable.msg_callback, 32),
         new Entry("video_call", R.string.VideoCall, R.drawable.msg_videocall, 33),
         new Entry("search", R.string.Search, R.drawable.msg_search, 40),
+        new Entry("first_message", R.string.OriGramFirstMessage, R.drawable.origram_menu_arrow_up, ChatActivity.ORIGRAM_FIRST_MESSAGE),
         new Entry("boost", R.string.BoostingBoostChannelMenu, R.drawable.filled_limit_boost, 29),
         new Entry("translate", R.string.TranslateMessage, R.drawable.msg_translate, 62),
         new Entry("report", R.string.ReportChat, R.drawable.msg_report, 21),

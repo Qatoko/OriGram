@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="OriGramFirstMessage">First message</string>
+    <string name="OriGramSpeakMessage">Read aloud</string>
+    <string name="OriGramStopSpeech">Stop reading</string>
+    <string name="OriGramSpeechUnavailable">No offline voice available for your device language. Check system text-to-speech settings.</string>
+</resources>

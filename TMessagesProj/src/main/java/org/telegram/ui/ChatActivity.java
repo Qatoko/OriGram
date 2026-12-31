@@ -1634,6 +1634,21 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_ORIGRAM_BLOCK_PEER = 123;
     public final static int OPTION_ORIGRAM_SENDER_PROFILE = 124;
     public final static int OPTION_ORIGRAM_SAVE_TO_SAVED = 125;
+    public final static int OPTION_ORIGRAM_SPEAK = 126;
+
+    private final org.telegram.ui.Components.OriGramMessageSpeech oriGramMessageSpeech = new org.telegram.ui.Components.OriGramMessageSpeech();
+
+    private String oriGramSpeechText(MessageObject message) {
+        if (message == null || message.messageOwner == null || isSecretChat() || isPeerNoForwards()
+                || message.messageOwner.noforwards || message.isEphemeral() || message.isSecretMedia()
+                || message.isSponsored() || message.isPaid() || message.messageOwner.ttl_period != 0
+                || message.isHiddenSensitive() && !message.isMediaSpoilersRevealed) return null;
+        CharSequence value = message.richLayout != null && !TextUtils.isEmpty(message.richLayout.joinedText)
+                ? message.richLayout.joinedText : message.messageOwner.message;
+        if (TextUtils.isEmpty(value)) return null;
+        String text = value.toString().trim();
+        return text.isEmpty() ? null : text;
+    }
 
     private boolean oriGramCanSaveItem(MessageObject message) {
         if (message == null || message.messageOwner == null || message.getDialogId() != dialog_id
@@ -2223,6 +2238,7 @@ public class ChatActivity extends BaseFragment implements
     private final static int chat_menu_topics_panel = 75;
     private final static int origram_select_range = 1090;
     private final static int origram_selection_more = 1091;
+    public final static int ORIGRAM_FIRST_MESSAGE = 1092;
 
     private final static int id_chat_compose_panel = 1000;
 
@@ -3910,6 +3926,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onFragmentDestroy() {
+        oriGramMessageSpeech.release();
         cancelOriGramInventoryRestoreOnInput();
         ++oriGramDraftInteraction;
         resetOriGramMessageSwipe();
@@ -4636,6 +4653,10 @@ public class ChatActivity extends BaseFragment implements
                     getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of("/help", dialog_id, null, null, null, false, null, null, null, true, 0, 0, null, false));
                 } else if (id == bot_settings) {
                     getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of("/settings", dialog_id, null, null, null, false, null, null, null, true, 0, 0, null, false));
+                } else if (id == ORIGRAM_FIRST_MESSAGE) {
+                    if (chatMode == MODE_DEFAULT && !isSecretChat() && !isFinished && !messages.isEmpty()) {
+                        jumpToDate(1);
+                    }
                 } else if (id == search) {
                     openSearchWithText(isSupportedTags() ? "" : null);
                 } else if (id == translate) {
@@ -5585,6 +5606,9 @@ public class ChatActivity extends BaseFragment implements
 
             if (searchItem != null) {
                 headerItem.lazilyAddSubItem(search, R.drawable.msg_search, LocaleController.getString(R.string.Search));
+                if (chatMode == MODE_DEFAULT && !isSecretChat()) {
+                    headerItem.lazilyAddSubItem(ORIGRAM_FIRST_MESSAGE, R.drawable.origram_menu_arrow_up, getString(R.string.OriGramFirstMessage));
+                }
             }
             if (ChatObject.isBoostSupported(currentChat) && (getUserConfig().isPremium() || ChatObject.isBoosted(chatInfo) || ChatObject.hasAdminRights(currentChat))) {
                 RLottieDrawable drawable = new RLottieDrawable(R.raw.boosts, dp(24), dp(24));
@@ -34344,6 +34368,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onPause() {
+        oriGramMessageSpeech.release();
         cancelOriGramInventoryRestoreOnInput();
         ++oriGramDraftInteraction;
         resetOriGramMessageSwipe();
@@ -38611,6 +38636,11 @@ public class ChatActivity extends BaseFragment implements
                 } else {
                     ReportBottomSheet.openMessage(ChatActivity.this, selectedObject);
                 }
+                break;
+            }
+            case OPTION_ORIGRAM_SPEAK: {
+                String text = oriGramSpeechText(selectedObject);
+                if (text != null) oriGramMessageSpeech.toggle(text);
                 break;
             }
             case OPTION_ORIGRAM_SAVE_TO_SAVED: {
@@ -50882,6 +50912,14 @@ public class ChatActivity extends BaseFragment implements
                 options.add(OPTION_DELETE);
                 icons.add(deleteIconRes);
             }
+        }
+
+        int nativeCopy = options.indexOf(OPTION_COPY);
+        String speechText = nativeCopy >= 0 ? oriGramSpeechText(selectedObject) : null;
+        if (speechText != null) {
+            options.add(nativeCopy + 1, OPTION_ORIGRAM_SPEAK);
+            items.add(nativeCopy + 1, getString(oriGramMessageSpeech.isActive(speechText) ? R.string.OriGramStopSpeech : R.string.OriGramSpeakMessage));
+            icons.add(nativeCopy + 1, R.drawable.ori_logic_volume);
         }
 
         int nativeForward = options.indexOf(OPTION_FORWARD);

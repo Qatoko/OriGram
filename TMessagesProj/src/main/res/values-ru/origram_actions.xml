@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="OriGramFirstMessage">Первое сообщение</string>
+    <string name="OriGramSpeakMessage">Озвучить</string>
+    <string name="OriGramStopSpeech">Остановить озвучивание</string>
+    <string name="OriGramSpeechUnavailable">Нет офлайн-голоса для языка устройства. Проверьте системные настройки синтеза речи.</string>
+</resources>
