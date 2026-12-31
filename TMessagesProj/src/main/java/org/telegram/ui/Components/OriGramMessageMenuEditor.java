@@ -656,6 +656,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
         control.setLabelIcon(R.drawable.msg_actions);
         control.setMenuMaxHeightDp(420);
         control.setCustomPopup(popup -> {
+            // The overlay supplies the outer surface. Keep every opaque
+            // control inset from its rounded edge using the shared row spacing.
+            final int gap = dp(OriGramSettingsCapsules.ROW_SIDE_DP);
+            LinearLayout body = new LinearLayout(context);
+            body.setOrientation(LinearLayout.VERTICAL);
+            body.setPadding(gap, 0, gap, gap);
+            body.setClipChildren(true);
+            body.setClipToPadding(true);
             if (!overflow) {
                 OriGramToggleButton reactions = new OriGramToggleButton(context, provider, localized("Реакции", "Reactions"));
                 reactions.setLabelIcon(R.drawable.msg_reactions);
@@ -675,18 +683,27 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     config.edit().putBoolean(REACTION_BOTTOM, bottom).apply();
                     below.setChecked(bottom);
                 });
-                popup.addView(reactions, new LinearLayout.LayoutParams(-1, dp(44)));
-                popup.addView(below, new LinearLayout.LayoutParams(-1, dp(44)));
+                LinearLayout.LayoutParams reactionParams = new LinearLayout.LayoutParams(-1, dp(OriGramSettingsCapsules.CONTROL_MIN_HEIGHT_DP));
+                reactionParams.bottomMargin = gap;
+                body.addView(reactions, reactionParams);
+                LinearLayout.LayoutParams belowParams = new LinearLayout.LayoutParams(-1, dp(OriGramSettingsCapsules.CONTROL_MIN_HEIGHT_DP));
+                belowParams.bottomMargin = gap;
+                body.addView(below, belowParams);
             }
             RecyclerView list = new RecyclerView(context);
             list.setLayoutManager(new LinearLayoutManager(context));
             list.setNestedScrollingEnabled(false);
             list.setVerticalScrollBarEnabled(false);
             list.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            list.setClipChildren(true);
+            list.setClipToPadding(true);
+            list.setVerticalFadingEdgeEnabled(true);
+            list.setFadingEdgeLength(dp(OriGramSettingsCapsules.CONTROL_SIDE_PADDING_DP));
             CompactMenuAdapter adapter = new CompactMenuAdapter(config, entries, provider, overflow, control::refresh);
             list.setAdapter(adapter);
             adapter.attach(list);
-            popup.addView(list, new LinearLayout.LayoutParams(Math.max(dp(180), control.getWidth() - dp(10)), dp(270)));
+            body.addView(list, new LinearLayout.LayoutParams(-1, dp(270)));
+            popup.addView(body, new LinearLayout.LayoutParams(Math.max(dp(180), control.getWidth() - dp(10)), -2));
         }, () -> visible(config, entries).size() + " / " + entries.length);
         return control;
     }
@@ -838,8 +855,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
             Context context = parent.getContext();
             FrameLayout row = new FrameLayout(context);
             row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-            RecyclerView.LayoutParams rowParams = new RecyclerView.LayoutParams(-1, dp(48));
-            rowParams.bottomMargin = dp(4);
+            RecyclerView.LayoutParams rowParams = new RecyclerView.LayoutParams(-1, dp(OriGramSettingsCapsules.CONTROL_MIN_HEIGHT_DP));
+            rowParams.bottomMargin = dp(OriGramSettingsCapsules.ROW_SIDE_DP);
             row.setLayoutParams(rowParams);
             OriGramToggleButton action = new OriGramToggleButton(context, provider, "");
             action.setPadding(dp(40), action.getPaddingTop(), dp(40), action.getPaddingBottom());
