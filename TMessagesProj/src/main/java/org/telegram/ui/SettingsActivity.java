@@ -4046,8 +4046,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     default: resource = R.drawable.msg_settings_old; break;
                 }
                 int resolved = org.telegram.ui.Components.OriGramInlineLabelIcon.resolveSettingsIcon(resource);
-                Drawable source = resolved == 0 ? null : context.getDrawable(resolved);
-                artwork = source == null ? null : source.mutate();
+                artwork = org.telegram.ui.Components.OriGramInlineLabelIcon.settingsArtwork(context, resolved);
                 opticalBounds = artwork == null || isCrane ? null :
                         org.telegram.ui.Components.OriGramInlineLabelIcon.opticalBounds(resolved, artwork);
             }
