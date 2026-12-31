@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import androidx.core.graphics.ColorUtils;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import java.util.function.IntPredicate;
@@ -44,6 +45,24 @@ public final class OriGramSettingsCapsules {
     public static final int CONTROL_VALUE_SP = 13;
     public static final int LABEL_ICON_DP = 18;
     public static final int LABEL_ICON_GAP_DP = 5;
+
+    public static void configureCompactControlSheet(BottomSheet sheet, Theme.ResourcesProvider provider) {
+        sheet.setOriGramDragHandle(true);
+        sheet.setOriGramCompactHandlePadding(true);
+        sheet.setOriGramPredictiveBackRequested(true);
+        sheet.fixNavigationBar();
+        sheet.setBackgroundColor(controlSurfaceColor(provider));
+    }
+
+    public static void addControlSheetTitle(LinearLayout content, Theme.ResourcesProvider provider, CharSequence label) {
+        TextView title = new TextView(content.getContext());
+        title.setText(label);
+        title.setTextSize(18);
+        title.setGravity(Gravity.CENTER);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, provider));
+        content.addView(title, new LinearLayout.LayoutParams(-1, AndroidUtilities.dp(42)));
+    }
 
     /** Outer groups and tab containers are the second neutral surface. */
     public static int sectionSurfaceColor(Theme.ResourcesProvider provider) {

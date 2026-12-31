@@ -2310,30 +2310,15 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             return;
         }
         Long emojiStatusId = UserObject.getEmojiStatusDocumentId(user);
-        if (emojiStatusId != null) {
-            final boolean isCollectible = user.emoji_status instanceof TLRPC.TL_emojiStatusCollectible;
-            statusDrawable.set(emojiStatusId, animated);
-            statusDrawable.setParticles(isCollectible, animated);
-        } else if (user != null && MessagesController.getInstance(currentAccount).isPremiumUser(user)) {
+        final boolean collectible = emojiStatusId != null && user.emoji_status instanceof TLRPC.TL_emojiStatusCollectible;
+        final boolean premium = emojiStatusId == null && user != null && MessagesController.getInstance(currentAccount).isPremiumUser(user);
+        if (premium) {
             if (premiumStar == null) {
-                premiumStar = getContext().getResources().getDrawable(R.drawable.msg_premium_liststar).mutate();
-                premiumStar = new AnimatedEmojiDrawable.WrapSizeDrawable(premiumStar, dp(18), dp(18)) {
-                    @Override
-                    public void draw(@NonNull Canvas canvas) {
-                        canvas.save();
-                        canvas.translate(dp(-2), dp(1));
-                        super.draw(canvas);
-                        canvas.restore();
-                    }
-                };
+                premiumStar = AnimatedEmojiDrawable.createAccountPremiumStar(getContext());
             }
             ThemeBind.drawableColorFilter(this, premiumStar, Theme.key_profile_verifiedBackground, fragment != null ? fragment.getResourceProvider() : null, PorterDuff.Mode.MULTIPLY);
-            statusDrawable.set(premiumStar, animated);
-            statusDrawable.setParticles(false, animated);
-        } else {
-            statusDrawable.set((Drawable) null, animated);
-            statusDrawable.setParticles(false, animated);
         }
+        AnimatedEmojiDrawable.applyAccountStatus(statusDrawable, emojiStatusId, collectible, premium ? premiumStar : null, animated);
         statusDrawable.setColor(getThemedColor(Theme.key_profile_verifiedBackground));
         emojiStatusView.invalidate();
     }

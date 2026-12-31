@@ -11886,10 +11886,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 attachButtonAnimator.cancel();
                 attachButtonAnimator = null;
             }
-            if (setTextFieldRunnable != null) {
-                AndroidUtilities.cancelRunOnUIThread(setTextFieldRunnable);
-                setTextFieldRunnable = null;
-            }
+            cancelPendingEditText();
             if (formatOptions != null) {
                 formatOptions.dismiss();
                 formatOptions = null;
@@ -11903,13 +11900,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             if (sizeNotifierLayout != null) sizeNotifierLayout.setDelegate(null);
             return;
         }
-        rememberOriGramEditDraft();
-        if (oriGramEditDraft != null) oriGramEditDraft.close();
-        oriGramEditDraft = null;
-        if (setTextFieldRunnable != null) {
-            AndroidUtilities.cancelRunOnUIThread(setTextFieldRunnable);
-            setTextFieldRunnable = null;
-        }
+        suspendOriGramEditDraft();
         if (messageEditText instanceof ChatActivityEditTextCaption) {
             ((ChatActivityEditTextCaption) messageEditText).composerHistory.detach();
         }
@@ -12337,13 +12328,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     public void setDialogId(long id, int account) {
         if (dialog_id != id || currentAccount != account) {
-            rememberOriGramEditDraft();
-            if (oriGramEditDraft != null) oriGramEditDraft.close();
-            oriGramEditDraft = null;
-            if (setTextFieldRunnable != null) {
-                AndroidUtilities.cancelRunOnUIThread(setTextFieldRunnable);
-                setTextFieldRunnable = null;
-            }
+            suspendOriGramEditDraft();
             if (messageEditText instanceof ChatActivityEditTextCaption) {
                 ((ChatActivityEditTextCaption) messageEditText).composerScroll.cancel();
                 ((ChatActivityEditTextCaption) messageEditText).composerHistory.reset();
@@ -16963,6 +16948,20 @@ public class ChatActivityEnterView extends FrameLayout implements
                 && UserConfig.getInstance(currentAccount).getClientUserId() != 0;
     }
 
+    private void cancelPendingEditText() {
+        if (setTextFieldRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(setTextFieldRunnable);
+            setTextFieldRunnable = null;
+        }
+    }
+
+    private void suspendOriGramEditDraft() {
+        rememberOriGramEditDraft();
+        if (oriGramEditDraft != null) oriGramEditDraft.close();
+        oriGramEditDraft = null;
+        cancelPendingEditText();
+    }
+
     private void rememberOriGramEditDraft() {
         AndroidUtilities.cancelRunOnUIThread(oriGramSaveEdit);
         if (oriGramEditDraft == null) return;
@@ -17026,10 +17025,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             // Cancel also clears a draft whose delayed editor initialization has not run yet.
             OriGramEditDrafts.discard(currentAccount, UserConfig.getInstance(currentAccount).getClientUserId(), editingMessageObject);
         }
-        if (setTextFieldRunnable != null) {
-            AndroidUtilities.cancelRunOnUIThread(setTextFieldRunnable);
-            setTextFieldRunnable = null;
-        }
+        cancelPendingEditText();
         createMessageEditText();
         boolean hadEditingMessage = editingMessageObject != null;
         if (messageEditText instanceof ChatActivityEditTextCaption) {
@@ -17190,10 +17186,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 scheduledButton.setVisibility(GONE);
             }
         } else {
-            if (setTextFieldRunnable != null) {
-                AndroidUtilities.cancelRunOnUIThread(setTextFieldRunnable);
-                setTextFieldRunnable = null;
-            }
+            cancelPendingEditText();
             if (doneButton != null) {
                 doneButton.setVisibility(View.GONE);
             }

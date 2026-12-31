@@ -8,7 +8,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.widget.FrameLayout;
 import android.view.Gravity;
@@ -83,11 +82,6 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         return prefs().getBoolean(CENTER, false);
     }
 
-    static boolean regularTitle() {
-        // Retired option: use the standard title weight.
-        return false;
-    }
-
     static boolean usesFolderTitle() {
         return prefs().getBoolean(FOLDER, false);
     }
@@ -106,11 +100,6 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
 
     static boolean storiesInMenu() {
         return prefs().getBoolean(STORIES_MENU, false);
-    }
-
-    static boolean compactStories() {
-        // Retired option: use the standard group of story avatars.
-        return false;
     }
 
     static boolean storiesOnRight() {
@@ -658,7 +647,6 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
             sample.setResourceProvider(provider);
             ActionBar bar = sample.preview = createSampleBar(context, provider);
             bar.setCenterTitleAndGlass(isCentered());
-            bar.setOriGramRegularTitle(regularTitle());
             bar.setTitle(stories ? null : title);
             ActionBarMenu menu = bar.createMenu();
             ActionBarMenuItem lock = menu.addItem(1, R.drawable.outline_header_lock_24);
@@ -671,10 +659,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
             frame.addView(bar, new FrameLayout.LayoutParams(-1, -2));
             if (stories) {
                 StoryHeaderSample story = sample.new StoryHeaderSample(context);
-                story.title = showStoryCount() ? org.telegram.messenger.LocaleController.formatPluralString("Stories", 3) : title;
-                story.count = compactStories() ? 1 : 3;
-                story.centered = isCentered() && !showStoryCount();
-                story.trailing = storiesOnRight();
+                configureStorySample(story, title);
                 frame.addView(story, new FrameLayout.LayoutParams(-1, -1));
             }
             content.addView(frame, new LinearLayout.LayoutParams(-1, -2));
@@ -682,18 +667,22 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         return content;
     }
 
+    private static void configureStorySample(StoryHeaderSample story, String title) {
+        boolean count = showStoryCount();
+        story.title = count ? org.telegram.messenger.LocaleController.formatPluralString("Stories", 3) : title;
+        story.count = 3;
+        story.centered = isCentered() && !count;
+        story.trailing = storiesOnRight();
+    }
+
     private void refresh() {
         if (activeHeaderTouch != null) cancelHeaderInteraction();
         else if (previewStories) settleHeaderButtons();
         boolean centered = isCentered(), folderTitle = usesFolderTitle();
         preview.setCenterTitleAndGlass(centered);
-        preview.setOriGramRegularTitle(regularTitle());
         String sampleTitle = folderTitle ? ogText("list_header_sample_folder") : "OriGram";
         preview.setTitle(previewStories ? null : sampleTitle);
-        storyHeaderSample.title = showStoryCount() ? org.telegram.messenger.LocaleController.formatPluralString("Stories", 3) : sampleTitle;
-        storyHeaderSample.count = compactStories() ? 1 : 3;
-        storyHeaderSample.centered = centered && !showStoryCount();
-        storyHeaderSample.trailing = storiesOnRight();
+        configureStorySample(storyHeaderSample, sampleTitle);
         storyHeaderSample.setVisibility(previewStories ? View.VISIBLE : View.GONE);
         storyHeaderSample.setContentDescription(storyHeaderSample.title);
         storyHeaderSample.invalidate();
@@ -811,7 +800,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
             }
             float textLeft = trailingStart >= 0 ? Math.max(left, dp(72)) : left + radius * 2 + step * (count - 1) + dp(10);
             float textRight = trailingStart >= 0 ? trailingStart - dp(8) : right;
-            paint.setTypeface(regularTitle() ? Typeface.DEFAULT : org.telegram.messenger.AndroidUtilities.bold());
+            paint.setTypeface(org.telegram.messenger.AndroidUtilities.bold());
             paint.setTextSize(dp(18));
             paint.setTextAlign(Paint.Align.LEFT);
             paint.setColor(getThemedColor(Theme.key_actionBarDefaultTitle));

@@ -2,6 +2,7 @@ package org.telegram.ui.Components;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
@@ -38,6 +39,7 @@ import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.UserConfig;
@@ -1064,6 +1066,29 @@ public class AnimatedEmojiDrawable extends Drawable {
         return color == null ? 0 : color;
     }
 
+
+    public static Drawable createAccountPremiumStar(Context context) {
+        Drawable star = context.getResources().getDrawable(R.drawable.msg_premium_liststar).mutate();
+        return new WrapSizeDrawable(star, dp(18), dp(18)) {
+            @Override
+            public void draw(@NonNull Canvas canvas) {
+                canvas.save();
+                canvas.translate(dp(-2), dp(1));
+                super.draw(canvas);
+                canvas.restore();
+            }
+        };
+    }
+
+    public static void applyAccountStatus(SwapAnimatedEmojiDrawable target, Long emojiId,
+                                          boolean collectible, Drawable premiumStar, boolean animated) {
+        if (emojiId != null) {
+            target.set(emojiId, animated);
+        } else {
+            target.set(premiumStar, animated);
+        }
+        target.setParticles(emojiId != null && collectible, animated);
+    }
 
     public static class WrapSizeDrawable extends Drawable {
 

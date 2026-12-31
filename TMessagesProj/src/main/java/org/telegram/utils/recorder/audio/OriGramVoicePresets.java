@@ -15,6 +15,11 @@ import java.util.LinkedHashMap;
 /** Local, device-wide voice profiles. Built-in IDs are stable; custom IDs are never reused. */
 public final class OriGramVoicePresets {
     public static final int BUILTIN_COUNT = 6;
+    public static final int PITCH_MIN = 50, PITCH_MAX = 180;
+    public static final int MODULATION_MIN = 0, MODULATION_MAX = 100;
+    public static final int FREQUENCY_MIN = 10, FREQUENCY_MAX = 100;
+    public static final int ECHO_MIN = 0, ECHO_MAX = 80;
+    public static final int DELAY_MIN = 50, DELAY_MAX = 600;
     private static final String[] KEYS = {"voice_effect_original", "voice_effect_low", "voice_effect_high",
             "voice_effect_robot", "voice_effect_demon", "voice_effect_echo"};
     private static final LinkedHashMap<Integer, Preset> overrides = new LinkedHashMap<>();
@@ -31,12 +36,12 @@ public final class OriGramVoicePresets {
                       int frequency, int echo, int delay) {
             this.id = id;
             this.customName = customName == null ? "" : customName.trim();
-            this.pitch = clamp(pitch, 50, 180);
+            this.pitch = clamp(pitch, PITCH_MIN, PITCH_MAX);
             this.speed = clamp(speed, 0, OriGramVoiceEffects.SPEED_COUNT - 1);
-            this.modulation = clamp(modulation, 0, 100);
-            this.frequency = clamp(frequency, 10, 100);
-            this.echo = clamp(echo, 0, 80);
-            this.delay = clamp(delay, 50, 600);
+            this.modulation = clamp(modulation, MODULATION_MIN, MODULATION_MAX);
+            this.frequency = clamp(frequency, FREQUENCY_MIN, FREQUENCY_MAX);
+            this.echo = clamp(echo, ECHO_MIN, ECHO_MAX);
+            this.delay = clamp(delay, DELAY_MIN, DELAY_MAX);
         }
         public boolean builtin() { return id >= 0 && id < BUILTIN_COUNT; }
         public String title() {

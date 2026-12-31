@@ -42,7 +42,7 @@ public final class OriGramVoiceEffectSheet extends BottomSheet {
     private OriGramVoiceEffects.Result audition;
 
     private static int px(float v) { return AndroidUtilities.dp(v); }
-    private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
+    private static String text(String key, Object... args) { return OriGramSettingsStrings.ogText(key, args); }
 
     public OriGramVoiceEffectSheet(Context context, Theme.ResourcesProvider provider,
                                    String source, long startMs, long endMs, long selectedDurationMs,
@@ -55,18 +55,12 @@ public final class OriGramVoiceEffectSheet extends BottomSheet {
         this.selectedDurationMs = selectedDurationMs;
         this.effect = OriGramVoicePresets.get(effect).id;
         this.speed = speed;
-        setOriGramDragHandle(true);
-        setOriGramCompactHandlePadding(true);
-        setOriGramPredictiveBackRequested(true);
-        fixNavigationBar();
-        setBackgroundColor(OriGramSettingsCapsules.controlSurfaceColor(provider));
+        OriGramSettingsCapsules.configureCompactControlSheet(this, provider);
 
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(px(12), px(8), px(12), px(12));
-        TextView title = label(context, text("voice_effect_title"), 18);
-        title.setTypeface(AndroidUtilities.bold());
-        content.addView(title, new LinearLayout.LayoutParams(-1, px(42)));
+        OriGramSettingsCapsules.addControlSheetTitle(content, provider, text("voice_effect_title"));
 
         ScrollView scroll = new ScrollView(context);
         scroll.setVerticalScrollBarEnabled(false);
@@ -221,6 +215,7 @@ public final class OriGramVoiceEffectSheet extends BottomSheet {
     }
 
     private void closeAudition() {
+        if (closed) return;
         closed = true;
         stopAudition();
     }

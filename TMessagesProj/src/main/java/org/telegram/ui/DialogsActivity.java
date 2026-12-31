@@ -3308,39 +3308,18 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         Long emojiStatusId = UserObject.getEmojiStatusDocumentId(user);
-        statusDrawableGiftId = null;
-        if (emojiStatusId != null) {
-            final boolean isCollectible = user.emoji_status instanceof TLRPC.TL_emojiStatusCollectible;
-            statusDrawable.set(emojiStatusId, animated);
-            statusDrawable.setParticles(isCollectible, animated);
-            if (isCollectible) {
-                statusDrawableGiftId = ((TLRPC.TL_emojiStatusCollectible) user.emoji_status).collectible_id;
-            }
-            actionBar.setRightDrawableOnClick(e -> {
-                if (dialogStoriesCellVisible && dialogStoriesCell != null && !dialogStoriesCell.isExpanded()) {
-                    scrollToTop(true, true);
-                    return;
-                }
-                showSelectStatusDialog();
-            });
-            SelectAnimatedEmojiDialog.preload(currentAccount);
-        } else if (user != null && MessagesController.getInstance(currentAccount).isPremiumUser(user)) {
+        final boolean collectible = emojiStatusId != null && user.emoji_status instanceof TLRPC.TL_emojiStatusCollectible;
+        final boolean premium = emojiStatusId == null && user != null && MessagesController.getInstance(currentAccount).isPremiumUser(user);
+        statusDrawableGiftId = collectible ? ((TLRPC.TL_emojiStatusCollectible) user.emoji_status).collectible_id : null;
+        if (premium) {
             if (premiumStar == null) {
-                premiumStar = getContext().getResources().getDrawable(R.drawable.msg_premium_liststar).mutate();
-                premiumStar = new AnimatedEmojiDrawable.WrapSizeDrawable(premiumStar, dp(18), dp(18)) {
-                    @Override
-                    public void draw(@NonNull Canvas canvas) {
-                        canvas.save();
-                        canvas.translate(dp(-2), dp(1));
-                        super.draw(canvas);
-                        canvas.restore();
-                    }
-                };
+                premiumStar = AnimatedEmojiDrawable.createAccountPremiumStar(getContext());
             }
             // remember the tint: the theme hook only recolors when the color differs from the last one applied
             premiumStar.setColorFilter(new PorterDuffColorFilter(lastPremiumStarColor = getThemedColor(Theme.key_profile_verifiedBackground), PorterDuff.Mode.MULTIPLY));
-            statusDrawable.set(premiumStar, animated);
-            statusDrawable.setParticles(false, animated);
+        }
+        AnimatedEmojiDrawable.applyAccountStatus(statusDrawable, emojiStatusId, collectible, premium ? premiumStar : null, animated);
+        if (emojiStatusId != null || premium) {
             actionBar.setRightDrawableOnClick(e -> {
                 if (dialogStoriesCellVisible && dialogStoriesCell != null && !dialogStoriesCell.isExpanded()) {
                     scrollToTop(true, true);
@@ -3350,8 +3329,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             });
             SelectAnimatedEmojiDialog.preload(currentAccount);
         } else {
-            statusDrawable.set((Drawable) null, animated);
-            statusDrawable.setParticles(false, animated);
             actionBar.setRightDrawableOnClick(null);
         }
         statusDrawable.setColor(getThemedColor(Theme.key_profile_verifiedBackground));
@@ -7349,7 +7326,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private void oriGramRefreshListHeader() {
         if (!oriGramUsesSharedListHeader() || actionBar == null) return;
         actionBar.setCenterTitleAndGlass(OriGramChatListHeaderSettingsActivity.isCentered());
-        actionBar.setOriGramRegularTitle(OriGramChatListHeaderSettingsActivity.regularTitle());
         CharSequence title = folderId != 0 ? getString(R.string.ArchivedChats) : "OriGram";
         boolean folderTitle = OriGramChatListHeaderSettingsActivity.usesFolderTitle();
         if (folderId == 0 && folderTitle) {
@@ -7366,13 +7342,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         }
         actionBar.setOriGramBaseTitle(title);
-        actionBar.setOriGramBaseTitleDrawable(folderId == 0 && !folderTitle ? statusDrawable : null);
+        boolean showAccountStatus = folderId == 0 && !folderTitle;
+        actionBar.setOriGramBaseTitleDrawable(showAccountStatus ? statusDrawable : null);
         if (dialogStoriesCell != null) {
-            dialogStoriesCell.setOriGramAccountStatusVisible(folderId == 0 && !folderTitle);
+            dialogStoriesCell.setOriGramAccountStatusVisible(showAccountStatus);
             dialogStoriesCell.setOriGramHeaderPresentation(title, OriGramChatListHeaderSettingsActivity.isCentered(),
-                    OriGramChatListHeaderSettingsActivity.showStoryCount(), OriGramChatListHeaderSettingsActivity.compactStories(),
+                    OriGramChatListHeaderSettingsActivity.showStoryCount(), false,
                     OriGramChatListHeaderSettingsActivity.storiesOnRight());
-            dialogStoriesCell.setOriGramRegularTitle(OriGramChatListHeaderSettingsActivity.regularTitle());
         }
     }
 

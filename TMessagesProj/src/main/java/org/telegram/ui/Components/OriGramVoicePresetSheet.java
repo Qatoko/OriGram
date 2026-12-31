@@ -6,7 +6,6 @@ import android.view.Gravity;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.OriGramSettingsStrings;
@@ -31,11 +30,7 @@ public final class OriGramVoicePresetSheet extends BottomSheet {
     public OriGramVoicePresetSheet(Context context, Theme.ResourcesProvider provider) {
         super(context, true, provider);
         this.provider = provider;
-        setOriGramDragHandle(true);
-        setOriGramCompactHandlePadding(true);
-        setOriGramPredictiveBackRequested(true);
-        fixNavigationBar();
-        setBackgroundColor(OriGramSettingsCapsules.controlSurfaceColor(provider));
+        OriGramSettingsCapsules.configureCompactControlSheet(this, provider);
         content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(px(12), px(8), px(12), px(12));
@@ -45,16 +40,6 @@ public final class OriGramVoicePresetSheet extends BottomSheet {
         setCustomView(scroll);
         setOriGramNavigationScroll(scroll);
         showList();
-    }
-
-    private void heading(String title) {
-        TextView view = new TextView(getContext());
-        view.setText(title);
-        view.setTextSize(18);
-        view.setGravity(Gravity.CENTER);
-        view.setTypeface(AndroidUtilities.bold());
-        view.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, provider));
-        content.addView(view, new LinearLayout.LayoutParams(-1, px(42)));
     }
 
     private OriGramActionButton action(String label, OriGramActionButton.Kind kind, Runnable click) {
@@ -68,7 +53,7 @@ public final class OriGramVoicePresetSheet extends BottomSheet {
 
     private void showList() {
         content.removeAllViews();
-        heading(text("voice_effect_manage"));
+        OriGramSettingsCapsules.addControlSheetTitle(content, provider, text("voice_effect_manage"));
         for (Preset preset : OriGramVoicePresets.all()) {
             if (preset.id == OriGramVoiceEffects.ORIGINAL) continue; // neutral reference stays untouched
             action(preset.title(), OriGramActionButton.Kind.PAGE, () -> showEditor(preset));
@@ -89,7 +74,7 @@ public final class OriGramVoicePresetSheet extends BottomSheet {
 
     private void showEditor(Preset preset) {
         content.removeAllViews();
-        heading(preset.id < 0 ? text("voice_effect_create") : preset.title());
+        OriGramSettingsCapsules.addControlSheetTitle(content, provider, preset.id < 0 ? text("voice_effect_create") : preset.title());
         final EditText name = new EditText(getContext());
         if (!preset.builtin()) {
             name.setSingleLine(true);
@@ -105,13 +90,13 @@ public final class OriGramVoicePresetSheet extends BottomSheet {
             content.addView(name, new LinearLayout.LayoutParams(-1, px(48)));
         }
         final int[] values = {preset.pitch, preset.speed, preset.modulation, preset.frequency, preset.echo, preset.delay};
-        slider("voice_effect_pitch", 50, 180, values[0], v -> v + "%", v -> values[0] = v);
+        slider("voice_effect_pitch", OriGramVoicePresets.PITCH_MIN, OriGramVoicePresets.PITCH_MAX, values[0], v -> v + "%", v -> values[0] = v);
         slider("voice_effect_speed", 0, OriGramVoiceEffects.SPEED_COUNT - 1, values[1],
                 OriGramVoiceEffects::speedLabel, v -> values[1] = v);
-        slider("voice_effect_modulation", 0, 100, values[2], v -> v + "%", v -> values[2] = v);
-        slider("voice_effect_frequency", 10, 100, values[3], v -> text("voice_effect_hz").replace("%s", Integer.toString(v)), v -> values[3] = v);
-        slider("voice_effect_echo", 0, 80, values[4], v -> v + "%", v -> values[4] = v);
-        slider("voice_effect_delay", 50, 600, values[5], v -> text("voice_effect_ms").replace("%s", Integer.toString(v)), v -> values[5] = v);
+        slider("voice_effect_modulation", OriGramVoicePresets.MODULATION_MIN, OriGramVoicePresets.MODULATION_MAX, values[2], v -> v + "%", v -> values[2] = v);
+        slider("voice_effect_frequency", OriGramVoicePresets.FREQUENCY_MIN, OriGramVoicePresets.FREQUENCY_MAX, values[3], v -> text("voice_effect_hz").replace("%s", Integer.toString(v)), v -> values[3] = v);
+        slider("voice_effect_echo", OriGramVoicePresets.ECHO_MIN, OriGramVoicePresets.ECHO_MAX, values[4], v -> v + "%", v -> values[4] = v);
+        slider("voice_effect_delay", OriGramVoicePresets.DELAY_MIN, OriGramVoicePresets.DELAY_MAX, values[5], v -> text("voice_effect_ms").replace("%s", Integer.toString(v)), v -> values[5] = v);
         action(text("voice_effect_save"), OriGramActionButton.Kind.ACTION, () -> {
             String title = preset.builtin() ? "" : name.getText().toString().trim();
             if (!preset.builtin() && title.isEmpty()) {
