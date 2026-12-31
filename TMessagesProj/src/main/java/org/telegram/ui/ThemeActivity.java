@@ -645,6 +645,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int nextMediaTapRow, videoSeekIntervalRow;
     private final android.util.SparseArray<MessageOption> messageOptions = new android.util.SparseArray<>();
     private int textToolsHeaderRow, textToolsSectionRow;
+    private int predictiveBackStyleRow = -1;
     private int hidingHeaderRow, hidingSectionRow;
 
     private int displayHeaderRow, displaySectionRow, pollsHeaderRow, pollsSectionRow;
@@ -5303,6 +5304,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         rowCount = 0;
         messageOptions.clear();
         textToolsHeaderRow = textToolsSectionRow = -1;
+        predictiveBackStyleRow = -1;
         hidingHeaderRow = hidingSectionRow = -1;
         displayHeaderRow = displaySectionRow = pollsHeaderRow = pollsSectionRow = -1;
         contactsReimportRow = -1;
@@ -5488,6 +5490,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             otherHeaderRow = rowCount++;
             directShareRow = rowCount++;
             distanceRow = rowCount++;
+            if (Build.VERSION.SDK_INT >= 34) predictiveBackStyleRow = rowCount++;
             messageOptions.put(rowCount++, MessageOption.MANUAL_WIDGET_LAUNCH);
             otherSectionRow = rowCount++;
 
@@ -8033,7 +8036,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         LogicDropdownCell(Context context) { super(context); }
         void bind(int position) {
             spacing(position);
-            int next = position == distanceRow ? 0 : position == videoSeekIntervalRow ? 1 : 2;
+            int next = position == distanceRow ? 0 : position == videoSeekIntervalRow ? 1 : position == predictiveBackStyleRow ? 3 : 2;
             if (dropdown == null || kind != next) {
                 removeAllViews();
                 kind = next;
@@ -8049,6 +8052,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     for (int i = 0; i < values.length; i++) labels[i] = LocaleController.formatPluralString("Seconds", values[i]);
                     dropdown = new OriGramDropdown(getContext(), getResourceProvider(), ogText("video_seek_interval"), labels,
                             i -> values[i] == SharedConfig.videoSeekSeconds(), i -> SharedConfig.setVideoSeekSeconds(values[i]), false, null);
+                } else if (kind == 3) {
+                    dropdown = new OriGramDropdown(getContext(), getResourceProvider(), getString(R.string.OriGramPredictiveBackStyle),
+                            new String[]{"Telegram", "Material 3", getString(R.string.OriGramPredictiveBackClassic)},
+                            i -> SharedConfig.getOriGramBackStyle() == i, SharedConfig::setOriGramBackStyle, false, null);
                 } else {
                     dropdown = new OriGramDropdown(getContext(), getResourceProvider(), getString(R.string.MicrophoneForVoiceMessages),
                             new String[]{getString(R.string.MicrophoneForVoiceMessagesBuiltIn), getString(R.string.MicrophoneForVoiceMessagesScoIfConnected)},
@@ -8066,7 +8073,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                                 }
                             }, false, null);
                 }
-                dropdown.setLabelIcon(kind == 0 ? R.drawable.msg_location : kind == 1 ? R.drawable.msg_speed : R.drawable.speech_row_mic);
+                dropdown.setLabelIcon(kind == 0 ? R.drawable.msg_location : kind == 1 ? R.drawable.msg_speed : kind == 3 ? R.drawable.msg_arrow_back : R.drawable.speech_row_mic);
                 dropdown.setUniformSecondaryColor(true);
                 addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
             }
@@ -8954,7 +8961,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (currentType == THEME_TYPE_LOGIC) {
                 if (position == messagesHeaderRow || position == otherHeaderRow || position == mediaSoundHeaderRow) return TYPE_LOGIC_HEADER;
                 if (position == messagesSectionRow || position == otherSectionRow || position == mediaSoundSectionRow || position == lastShadowRow) return TYPE_LOGIC_GAP;
-                if (position == distanceRow || position == bluetoothScoRow || position == videoSeekIntervalRow) return TYPE_LOGIC_DROPDOWN;
+                if (position == distanceRow || position == bluetoothScoRow || position == videoSeekIntervalRow || position == predictiveBackStyleRow) return TYPE_LOGIC_DROPDOWN;
                 if (position == browserRow) return TYPE_LOGIC_BROWSER;
                 return TYPE_LOGIC_TOGGLE;
             }

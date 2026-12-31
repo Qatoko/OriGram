@@ -1332,7 +1332,33 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             bottomSheetTabsClip.clip(canvas, withShadow, isKeyboardVisible, getWidth(), (int) getY() + getHeight(), 1.0f);
             withShadow = false;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isSheet && (translationX != 0 || overrideWidthOffset != -1)) {
+        // Material-style spatial return: draw both live fragments as independent surfaces.
+        // Keep the native stack, gesture cancellation, panel routing and completion animator.
+        if (predictiveBackInProgress && predictiveBackStyle == SharedConfig.BACK_MATERIAL
+                && !isSheet && (child == containerView || child == containerViewBack) && width > 0) {
+            float progress = Utilities.clamp01(innerTranslationX / Math.max(1f, containerView.getMeasuredWidth()));
+            float gesture = Utilities.clamp01(progress / .35f);
+            float finish = Utilities.clamp01((progress - .35f) / .65f);
+            float direction = predictiveBackLeft ? 1f : -1f;
+            float scale;
+            float offset;
+            if (child == containerViewBack) {
+                canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundGray));
+                scale = 1f - .22f * (1f - finish);
+                offset = -direction * width * .23f * (1f - finish);
+            } else {
+                scale = 1f - .12f * gesture;
+                offset = direction * width * (.12f * gesture + .98f * finish);
+            }
+            canvas.translate(offset - child.getTranslationX(), 0f);
+            canvas.scale(scale, scale, child.getLeft() + child.getWidth() / 2f, child.getTop() + child.getHeight() / 2f);
+            boolean drawn = super.drawChild(canvas, child, drawingTime);
+            canvas.restoreToCount(restoreCount2);
+            return drawn;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isSheet
+                && !(predictiveBackInProgress && predictiveBackStyle == SharedConfig.BACK_CLASSIC)
+                && (translationX != 0 || overrideWidthOffset != -1)) {
             if (child == containerView) {
                 final WindowInsets insets = getRootWindowInsets();
                 if (insets != null) {
@@ -1784,6 +1810,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private boolean predictiveBackHasProgress;
     private float predictiveBackY;
     private boolean predictiveBackLeft;
+    // Snapshot the style at gesture start; changing preferences never changes an in-flight transition.
+    private int predictiveBackStyle = SharedConfig.BACK_TELEGRAM;
     public boolean onBackStarted(float touchX, float touchY) {
         if (animationInProgress) {
             if (backAnimator != null) {
@@ -1826,6 +1854,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             return false;
         }
         predictiveBackHasProgress = false;
+        predictiveBackStyle = SharedConfig.getOriGramBackStyle();
         predictiveBackInProgress = true;
         predictiveInput = true;
         predictiveBackLeft = touchX < AndroidUtilities.displaySize.x / 2f;
@@ -1844,7 +1873,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             return;
         }
         if (!predictiveInput) return;
-        final float dx = dp(56) * CubicBezierInterpolator.StandardDecelerate.getInterpolation(t);
+        final float distance = predictiveBackStyle == SharedConfig.BACK_MATERIAL ? containerView.getMeasuredWidth() * .35f
+                : predictiveBackStyle == SharedConfig.BACK_CLASSIC ? containerView.getMeasuredWidth() * .9f : dp(56);
+        final float dx = distance * CubicBezierInterpolator.StandardDecelerate.getInterpolation(t);
         predictiveBackHasProgress = t > 0;
         containerView.setTranslationX(dx);
         setInnerTranslationX(dx);
@@ -1877,7 +1908,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     private boolean newBackTransitions() {
-        return predictiveBackInProgress && predictiveBackHasProgress;
+        return predictiveBackInProgress && predictiveBackHasProgress && predictiveBackStyle == SharedConfig.BACK_TELEGRAM;
     }
 
     private boolean backAnimatorIsBack;
@@ -1896,7 +1927,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             int duration = Math.max((int) (200.0f / containerView.getMeasuredWidth() * distToMove), newBackTransitions() ? 380 : 50);
             if (!overrideTransition) {
                 animatorSet.playTogether(
-                    ObjectAnimator.ofFloat(containerView, View.TRANSLATION_X, (containerView.getMeasuredWidth() + (predictiveBackInProgress ? dp(56) : 0))).setDuration(duration),
+                    ObjectAnimator.ofFloat(containerView, View.TRANSLATION_X, (containerView.getMeasuredWidth() + (predictiveBackInProgress && predictiveBackStyle == SharedConfig.BACK_TELEGRAM ? dp(56) : 0))).setDuration(duration),
                     ObjectAnimator.ofFloat(this, "innerTranslationX", (float) containerView.getMeasuredWidth()).setDuration(duration)
                 );
                 if (newBackTransitions()) {

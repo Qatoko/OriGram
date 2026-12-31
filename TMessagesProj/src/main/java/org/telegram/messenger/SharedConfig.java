@@ -323,6 +323,18 @@ public class SharedConfig {
     private static volatile boolean oriGramQuickArchive, oriGramPreventSwipeUnarchive;
     private static volatile boolean oriGramArchiveInFolderMenu;
 
+    public static final int BACK_TELEGRAM = 0, BACK_MATERIAL = 1, BACK_CLASSIC = 2;
+    private static volatile int oriGramBackStyle = BACK_TELEGRAM;
+
+    public static int getOriGramBackStyle() { return oriGramBackStyle; }
+    public static void setOriGramBackStyle(int style) {
+        oriGramBackStyle = normalizeOriGramBackStyle(style);
+        MessagesController.getGlobalMainSettings().edit().putInt("oriGramBackStyle", oriGramBackStyle).apply();
+    }
+    private static int normalizeOriGramBackStyle(int style) {
+        return style >= BACK_TELEGRAM && style <= BACK_CLASSIC ? style : BACK_TELEGRAM;
+    }
+
     public static boolean isOriGramArchiveInFolderMenu() { return oriGramArchiveInFolderMenu; }
     public static void setOriGramArchiveInFolderMenu(boolean enabled) {
         oriGramArchiveInFolderMenu = enabled;
@@ -905,6 +917,7 @@ public class SharedConfig {
             oriGramHideAllChats = preferences.getBoolean("oriGramHideAllChats", false);
             oriGramQuickArchive = preferences.getBoolean("oriGramQuickArchive", false);
             oriGramArchiveInFolderMenu = preferences.getBoolean("oriGramArchiveInFolderMenu", false);
+            oriGramBackStyle = normalizeOriGramBackStyle(preferences.getInt("oriGramBackStyle", BACK_TELEGRAM));
             oriGramPreventSwipeUnarchive = preferences.getBoolean("oriGramPreventSwipeUnarchive", false);
             oriGramAvatarTapAction = Math.max(AVATAR_TAP_DEFAULT, Math.min(AVATAR_TAP_PREVIEW, preferences.getInt("oriGramAvatarTapAction", AVATAR_TAP_DEFAULT)));
             oriGramFolderSelectorStyle = normalizeFolderSelectorStyle(preferences.getInt("oriGramFolderSelectorStyle", FOLDER_SELECTOR_FILL));
