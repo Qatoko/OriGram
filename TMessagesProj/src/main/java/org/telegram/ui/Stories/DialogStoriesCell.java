@@ -78,6 +78,7 @@ import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.AnimatedTextView;
+import org.telegram.ui.Components.OriGramTitleTransition;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.ButtonBounce;
 import org.telegram.ui.Components.CanvasButton;
@@ -161,6 +162,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
     AnimatedTextView titleView;
     ActionBarAnimatedSubtitleOverlayContainer subtitleOverlayContainer;
     TextView oriGramLogoView;
+    private final OriGramTitleTransition oriGramLogoTransition = new OriGramTitleTransition();
     ImageView emojiStatusView;
     AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable statusDrawable;
     boolean drawCircleForce;
@@ -340,7 +342,21 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         titleView.setFocusableInTouchMode(true);
         addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-        oriGramLogoView = new TextView(context);
+        oriGramLogoView = new TextView(context) {
+            @Override
+            protected void onDraw(Canvas canvas) {
+                int save = oriGramLogoTransition.beginDraw(canvas, getLayout(),
+                        getCompoundPaddingLeft(), getTotalPaddingTop());
+                super.onDraw(canvas);
+                oriGramLogoTransition.endDraw(canvas, save);
+            }
+
+            @Override
+            protected void onDetachedFromWindow() {
+                oriGramLogoTransition.cancel();
+                super.onDetachedFromWindow();
+            }
+        };
         oriGramLogoView.setText(getString(R.string.AppName));
         oriGramLogoView.setTypeface(AndroidUtilities.bold());
         oriGramLogoView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 20);
@@ -489,6 +505,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         oriGramCenteredTitle = centered;
         oriGramCustomTitle = !TextUtils.equals(base, getString(R.string.AppName));
         if (!TextUtils.equals(oriGramLogoView.getText(), base)) {
+            oriGramLogoTransition.start(oriGramLogoView, oriGramLogoView.getLayout(), centered);
             oriGramLogoView.setText(base);
             oriGramLogoView.setEllipsize(oriGramCustomTitle ? TextUtils.TruncateAt.END : null);
         }
