@@ -914,7 +914,8 @@ public class ResaleGiftsFragment extends BaseFragment implements NotificationCen
         final int shadow = header.shadowPadding;
         final int islandTop = Math.round(getIslandRestTop() - c);
         header.island.setTranslationY(islandTop - shadow);
-        header.setCollapsedBalanceProgress(1f - a);
+        // Match the entire docking movement, not the shorter action-bar fade.
+        header.setCollapsedBalanceProgress(range > 0 ? c / range : 0f);
         final int islandBottom = islandTop + dp(ISLAND_HEIGHT_DP);
         header.suggestPanel.setTranslationY(islandBottom + dp(BaseFragmentSimpleGlass.PILLS_GAP_DP) - shadow);
         // the top fade reaches the island's bottom, and the suggestions' while they are shown

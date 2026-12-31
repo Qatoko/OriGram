@@ -472,7 +472,9 @@ public class GiftMarketHeader {
     private boolean canMorphBalance() {
         return balanceMorph != null && balanceMorph.isAttachedToWindow()
                 && balanceIsland.getWidth() > 0 && compactBalance.getWidth() > 0
-                && starsBalanceText.getWidth() > 0 && compactStarsText.getWidth() > 0;
+                && starsBalanceText.getWidth() > 0 && compactStarsText.getWidth() > 0
+                && starsBalanceText.getLayout() != null && compactStarsText.getLayout() != null
+                && tonBalanceText.getLayout() != null && compactTonText.getLayout() != null;
     }
 
     private final class BalanceMorphView extends View {
@@ -503,20 +505,42 @@ public class GiftMarketHeader {
             bounds(compact, to);
             float right = mix(from.right, to.right, p);
             float center = mix(from.centerY(), to.centerY(), p);
-            float width = mix(from.width(), to.width(), p);
+            // Keep glyphs and currency icons at their natural size. Only a genuinely
+            // narrower destination needs a crossfade to its ellipsized layout.
             float replace = Math.abs(from.width() - to.width()) > dp(2)
-                    ? Math.max(0f, Math.min(1f, (p - .75f) * 4f)) : 0f;
-            drawLabel(canvas, expanded, right, center, width, 1f - replace);
-            if (replace > 0f) drawLabel(canvas, compact, right, center, width, replace);
+                    ? smoothStep(p) : 0f;
+            drawLabel(canvas, expanded, right, center, 1f - replace);
+            if (replace > 0f) drawLabel(canvas, compact, right, center, replace);
         }
 
-        private void drawLabel(Canvas canvas, TextView label, float right, float center, float width, float alpha) {
-            if (alpha <= 0f || width <= 0f || label.getWidth() <= 0 || label.getHeight() <= 0) return;
+        private float smoothStep(float value) {
+            float t = Math.max(0f, Math.min(1f, value));
+            return t * t * (3f - 2f * t);
+        }
+
+        private void drawLabel(Canvas canvas, TextView label, float right, float center, float alpha) {
+            android.text.Layout layout = label.getLayout();
+            if (alpha <= 0f || layout == null || label.getWidth() <= 0 || label.getHeight() <= 0) return;
             final int save = canvas.save();
-            canvas.translate(right - width, center - label.getHeight() / 2f);
-            canvas.scale(width / label.getWidth(), 1f);
+            canvas.translate(right - label.getWidth(), center - label.getHeight() / 2f);
             if (alpha < 1f) canvas.saveLayerAlpha(0, 0, label.getWidth(), label.getHeight(), Math.round(alpha * 255f));
-            label.draw(canvas);
+            // Draw the content itself, not the hidden endpoint View/render node.
+            // Endpoint alpha is zero during the morph, but its label must remain visible.
+            Drawable icon = label.getCompoundDrawables()[0];
+            if (icon != null) {
+                final Rect iconBounds = icon.getBounds();
+                final int iconSave = canvas.save();
+                canvas.translate(label.getPaddingLeft() - iconBounds.left,
+                        (label.getHeight() - iconBounds.height()) / 2f - iconBounds.top);
+                icon.draw(canvas);
+                canvas.restoreToCount(iconSave);
+            }
+            final int textSave = canvas.save();
+            canvas.translate(label.getCompoundPaddingLeft(),
+                    (label.getHeight() - layout.getHeight()) / 2f);
+            layout.getPaint().setColor(label.getCurrentTextColor());
+            layout.draw(canvas);
+            canvas.restoreToCount(textSave);
             canvas.restoreToCount(save);
         }
 
@@ -529,7 +553,7 @@ public class GiftMarketHeader {
             to.inset(-dp(BALANCE_GLASS_PAD), -dp(BALANCE_GLASS_PAD));
             current.set(mix(from.left, to.left, p), mix(from.top, to.top, p),
                     mix(from.right, to.right, p), mix(from.bottom, to.bottom, p));
-            float dissolve = Math.max(0f, Math.min(1f, (p - .35f) / .65f));
+            float dissolve = smoothStep(p);
             plate.setRadius(dp(mix(23f, 18f, p)));
             plate.setBounds(Math.round(current.left), Math.round(current.top), Math.round(current.right), Math.round(current.bottom));
             plate.setAlpha(Math.round(255f * (1f - dissolve)));
@@ -552,10 +576,10 @@ public class GiftMarketHeader {
         int visibility = show && compactFits ? View.VISIBLE : View.INVISIBLE;
         if (compactBalance.getVisibility() != visibility) compactBalance.setVisibility(visibility);
         boolean morph = show && compactFits && collapsedBalanceProgress < 1f && canMorphBalance();
-        if (morph || morphOwnsBalance) balanceIsland.setAlpha(morph ? 0f : 1f);
+        balanceIsland.setAlpha(morph ? 0f : 1f);
         morphOwnsBalance = morph;
         compactBalance.setAlpha(show && !morph ? collapsedBalanceProgress : 0f);
-        balanceIsland.setClickable(!morph);
+        balanceIsland.setClickable(!morph && collapsedBalanceProgress == 0f);
         balanceIsland.setImportantForAccessibility(morph ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         if (balanceMorph != null) balanceMorph.invalidate();
         boolean interactive = show && compactFits && !morph && collapsedBalanceProgress > .6f;
