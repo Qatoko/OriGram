@@ -795,7 +795,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (oriGramPreviewSnapshot != null) today.setTimeInMillis(now * 1000L);
             LocaleController locale = LocaleController.getInstance();
             java.util.Date date = seen.getTime();
-            String time = locale.getFormatterDay().format(date);
+            String time = locale.getFormatterDay(SharedConfig.SECONDS_CHAT_LIST).format(date);
             boolean sameYear = seen.get(java.util.Calendar.YEAR) == today.get(java.util.Calendar.YEAR);
             if (sameYear && seen.get(java.util.Calendar.DAY_OF_YEAR) == today.get(java.util.Calendar.DAY_OF_YEAR)) {
                 oriGramActivityText = time;
