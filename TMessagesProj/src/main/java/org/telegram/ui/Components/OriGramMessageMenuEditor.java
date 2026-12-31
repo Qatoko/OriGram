@@ -1314,6 +1314,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
             private float quickX, quickY, lastTapX, lastTapY;
             private long lastTapTime;
             private boolean quickHorizontal;
+            private PreviewRow quickRow;
+
+            private void finishQuickMotion(boolean animate) {
+                PreviewRow row = quickRow;
+                quickRow = null;
+                if (row != null) row.finishQuickSwipe(animate);
+            }
 
             private String actionUnder(MotionEvent event) {
                 View child = findChildViewUnder(event.getX(), event.getY());
@@ -1345,7 +1352,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
             }
 
             @Override public boolean dispatchTouchEvent(MotionEvent event) {
-                if ((sectionChanging || modeChanging) && event.getActionMasked() != MotionEvent.ACTION_CANCEL) return true;
+                if ((sectionChanging || modeChanging) && event.getActionMasked() != MotionEvent.ACTION_CANCEL) {
+                    finishQuickMotion(false);
+                    quickKey = lastTapKey = null;
+                    if (quickHorizontal && getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                    quickHorizontal = false;
+                    return true;
+                }
                 int type = event.getActionMasked();
                 float x = event.getX(), y = event.getY();
                 dragTouchX = x;
@@ -1355,6 +1368,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     // of this touch sequence. Never turn its movement into a quick gesture.
                     quickKey = lastTapKey = null;
                     quickHorizontal = false;
+                    finishQuickMotion(false);
                     if (type == MotionEvent.ACTION_MOVE) updateGroupCandidate(groupingDrag);
                     else if (type == MotionEvent.ACTION_UP) {
                         pendingGroup = groupReady ? groupCandidate : null;
@@ -1368,14 +1382,18 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     return super.dispatchTouchEvent(event);
                 }
                 if (type == MotionEvent.ACTION_DOWN) {
+                    finishQuickMotion(false);
                     quickHorizontal = false;
                     quickSection = section;
                     quickKey = !chatOverflow() && !sectionChanging && !modeChanging && selectedGesture < 0
                             && getScrollState() == RecyclerView.SCROLL_STATE_IDLE ? actionUnder(event) : null;
+                    View row = quickKey == null ? null : findViewWithTag("morph:action:" + quickKey);
+                    quickRow = row instanceof PreviewRow ? (PreviewRow) row : null;
                     quickX = x;
                     quickY = y;
                     if (quickKey == null || !quickKey.equals(lastTapKey) || lastTapSection != section) lastTapKey = null;
                 } else if (type == MotionEvent.ACTION_CANCEL || type == MotionEvent.ACTION_POINTER_DOWN) {
+                    finishQuickMotion(true);
                     quickKey = lastTapKey = null;
                     if (quickHorizontal) {
                         quickHorizontal = false;
@@ -1386,22 +1404,34 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     float dx = x - quickX, dy = y - quickY;
                     long elapsed = event.getEventTime() - event.getDownTime();
                     if (quickSection != section || sectionChanging || modeChanging || selectedGesture >= 0) {
+                        finishQuickMotion(true);
                         quickKey = lastTapKey = null;
+                        if (quickHorizontal) {
+                            quickHorizontal = false;
+                            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                            return true;
+                        }
                     } else if (type == MotionEvent.ACTION_MOVE && !quickHorizontal) {
                         if (Math.abs(dy) > quickSlop && Math.abs(dy) >= Math.abs(dx)) {
                             // Vertical scrolling takes priority; a slow horizontal
                             // gesture still belongs to the action, not reorder.
+                            finishQuickMotion(false);
                             quickKey = lastTapKey = null;
                         } else if (Math.abs(dx) > quickSlop && Math.abs(dx) > Math.abs(dy) * 1.3f) {
                             quickHorizontal = true;
                             lastTapKey = null;
                             cancelQuickNative(event);
                             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                            if (quickRow != null) quickRow.updateQuickSwipe(dx, dy);
                             return true;
                         }
+                    } else if (type == MotionEvent.ACTION_MOVE && quickHorizontal) {
+                        if (quickRow != null) quickRow.updateQuickSwipe(dx, dy);
+                        return true;
                     } else if (type == MotionEvent.ACTION_UP) {
                         String key = quickKey;
                         quickKey = null;
+                        finishQuickMotion(true);
                         if (quickHorizontal) {
                             quickHorizontal = false;
                             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
@@ -3591,7 +3621,48 @@ public final class OriGramMessageMenuEditor extends Dialog {
         private float liftProgress;
         private ValueAnimator liftAnimator;
         private final Paint rowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint swipePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float quickOffset, quickReady;
+        private ValueAnimator quickReturn;
         PreviewRow(Context context) { super(context); }
+
+        void updateQuickSwipe(float dx, float dy) {
+            if (quickReturn != null) {
+                quickReturn.cancel();
+                quickReturn = null;
+            }
+            // Keep the logical row and popup anchor stationary. Only the artwork moves,
+            // clipped to the cell, so grouped actions cannot cover their neighbours.
+            float limit = Math.min(dp(64), getWidth() * .45f);
+            quickOffset = Math.max(-limit, Math.min(limit, dx));
+            quickReady = Math.abs(dx) >= dp(24) && Math.abs(dx) > Math.abs(dy) * 1.3f ? 1f : 0f;
+            invalidate();
+        }
+
+        void finishQuickSwipe(boolean animate) {
+            if (quickReturn != null) {
+                quickReturn.cancel();
+                quickReturn = null;
+            }
+            if (!animate || quickOffset == 0f || !OriGramPressMotion.canAnimate(this)) {
+                quickOffset = quickReady = 0f;
+                invalidate();
+                return;
+            }
+            final float from = quickOffset, ready = quickReady;
+            ValueAnimator motion = ValueAnimator.ofFloat(1f, 0f);
+            quickReturn = motion;
+            motion.setDuration(200L);
+            motion.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            motion.addUpdateListener(a -> {
+                if (quickReturn != motion) return;
+                float p = (Float) a.getAnimatedValue();
+                quickOffset = from * p;
+                quickReady = ready * p;
+                invalidate();
+            });
+            motion.start();
+        }
 
         void setLifted(boolean lifted, boolean animate) {
             ValueAnimator previous = liftAnimator;
@@ -3628,6 +3699,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
 
         @Override protected void onDetachedFromWindow() {
+            finishQuickSwipe(false);
             setLifted(false, false);
             super.onDetachedFromWindow();
         }
@@ -3652,6 +3724,23 @@ public final class OriGramMessageMenuEditor extends Dialog {
         @Override public int morphSurface() { return OriGramSettingsCapsules.controlSurfaceColor(provider); }
         @Override public void setMorphArtworkOnly(boolean value) { artworkOnly = value; }
         @Override protected void dispatchDraw(Canvas canvas) {
+            int swipeSave = -1;
+            if (!artworkOnly && quickOffset != 0f) {
+                swipeSave = canvas.save();
+                canvas.clipRect(0, 0, getWidth(), getHeight());
+                float reveal = Math.abs(quickOffset);
+                float edge = quickOffset > 0 ? 0f : getWidth() - reveal;
+                int accent = color(Theme.key_featuredStickers_addButton);
+                swipePaint.setStyle(Paint.Style.FILL);
+                swipePaint.setColor(ColorUtils.blendARGB(morphSurface(), accent, .10f + .12f * quickReady));
+                canvas.drawRoundRect(0, 0, getWidth(), getHeight(), dp(12), dp(12), swipePaint);
+                float size = Math.min(dp(24), reveal);
+                int tint = ColorUtils.blendARGB(color(Theme.key_dialogTextGray2), accent, quickReady);
+                drawGesture(canvas, swipePaint, quickOffset > 0 ? GESTURE_RIGHT : GESTURE_LEFT,
+                        edge + (reveal - size) / 2f, (getHeight() - size) / 2f, size,
+                        ColorUtils.setAlphaComponent(tint, Math.round(255f * Math.min(1f, reveal / dp(16)))));
+                canvas.translate(quickOffset, 0);
+            }
             if (!artworkOnly) {
                 float radius = dp(20);
                 float tl = (firstCell ? topRadius : 0) * (1f - liftProgress) + radius * liftProgress;
@@ -3676,6 +3765,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 canvas.drawRoundRect(dp(2), dp(2), getWidth() - dp(2), getHeight() - dp(2), dp(10), dp(10), rowPaint);
                 rowPaint.setStyle(Paint.Style.FILL);
             }
+            if (swipeSave != -1) canvas.restoreToCount(swipeSave);
         }
     }
 
@@ -3822,6 +3912,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         @Override public void onViewRecycled(Holder holder) {
             if (holder.controlsAnimator != null) holder.controlsAnimator.cancel();
             holder.boundAction = null;
+            ((PreviewRow) holder.itemView).finishQuickSwipe(false);
             ((PreviewRow) holder.itemView).setLifted(false, false);
             super.onViewRecycled(holder);
         }
@@ -3937,6 +4028,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
             int first = reaction ? index : groupStart(index), last = reaction ? index : groupEnd(index);
             boolean compact = !reaction && first != last;
             PreviewRow row = (PreviewRow) holder.itemView;
+            if (holder.boundSection != section || !(reaction ? GESTURE_REACTION : e.key).equals(holder.boundAction)) {
+                row.finishQuickSwipe(false);
+            }
             boolean stacked = compact && needsTwoLines(first, last);
             row.setHorizontalCell(compact, !compact || index == first, !compact || index == last, stacked);
             float corner = dp(12);
