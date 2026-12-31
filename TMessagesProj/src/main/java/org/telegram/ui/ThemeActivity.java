@@ -8054,9 +8054,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             i -> values[i] == SharedConfig.videoSeekSeconds(), i -> SharedConfig.setVideoSeekSeconds(values[i]), false, null);
                 } else if (kind == 3) {
                     final int[] styles = {SharedConfig.BACK_TELEGRAM, SharedConfig.BACK_MATERIAL,
-                            SharedConfig.BACK_CLASSIC, SharedConfig.BACK_BOOK};
+                            SharedConfig.BACK_CLASSIC, SharedConfig.BACK_BOOK, SharedConfig.BACK_DISSOLVE};
                     dropdown = new OriGramDropdown(getContext(), getResourceProvider(), ogText("predictive_back_style"),
-                            new String[]{"Telegram", "Material 3", ogText("predictive_back_classic"), ogText("predictive_back_book")},
+                            new String[]{"Telegram", "Material 3", ogText("predictive_back_classic"), ogText("predictive_back_book"), ogText("predictive_back_dissolve")},
                             i -> SharedConfig.getOriGramBackStyle() == styles[i],
                             i -> SharedConfig.setOriGramBackStyle(styles[i]), false, null);
                 } else {

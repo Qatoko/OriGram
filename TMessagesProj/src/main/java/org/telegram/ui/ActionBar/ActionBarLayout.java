@@ -1313,16 +1313,18 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             new int[]{0x00000000, 0x16000000, 0x55000000}, new float[]{0f, .55f, 1f}, Shader.TileMode.CLAMP);
     private LinearGradient bookFoldShader;
     private int bookPaperColor;
-    private boolean drawBookBackChild(Canvas canvas, View child, long drawingTime, int width) {
-        final float progress = Utilities.clamp01(innerTranslationX / Math.max(1f, containerView.getMeasuredWidth()));
+    private boolean drawBookBackChild(Canvas canvas, View child, long drawingTime, int width, View front, float progress) {
         final float left = getPaddingLeft();
         final float height = getHeight();
-        if (child == containerViewBack) {
+        if (child != front) {
             // The destination is already in its final position underneath the paper.
             canvas.translate(-child.getTranslationX(), 0f);
             return super.drawChild(canvas, child, drawingTime);
         }
-        if (progress <= .0001f) return super.drawChild(canvas, child, drawingTime);
+        if (progress <= .0001f) {
+            canvas.translate(-child.getTranslationX(),0f);
+            return super.drawChild(canvas, child, drawingTime);
+        }
         if (progress >= .9999f || height <= 0f) return false;
 
         // Work in edge-relative coordinates; mirror geometry, never the text.
@@ -1403,6 +1405,93 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         return drawn;
     }
 
+    // The top page is progressively removed for every style. Opening simply
+    // runs the same geometry backwards, with the new page as the top page.
+    private boolean oriGramPageTransition,oriGramPageOpening;
+    private int oriGramPageStyle;
+    private float oriGramPageProgress;
+    private final Path dissolveMask=new Path();
+    private float[] dissolveThresholds=new float[0];
+    private int dissolveCols,dissolveRows,dissolveWidth,dissolveHeight;
+    private float dissolveCell;
+    private static float dissolveNoise(int x,int y){
+        int n=x*0x45d9f3b+y*0x119de1f3;
+        n=(n^(n>>>16))*0x45d9f3b;n^=n>>>16;
+        return (n&0x7fffffff)/2147483647f;
+    }
+    private void prepareDissolve(int width,int height){
+        if(width==dissolveWidth&&height==dissolveHeight)return;
+        dissolveWidth=width;dissolveHeight=height;
+        // Bound the mask complexity for large displays. Use staggered rows,
+        // spatially correlated clusters and fine grain, rather than a fade.
+        dissolveCell=Math.max(dp(8),(float)Math.sqrt(width*(double)height/2500));
+        dissolveCols=(int)Math.ceil(width/dissolveCell)+2;
+        dissolveRows=(int)Math.ceil(height/dissolveCell);
+        dissolveThresholds=new float[dissolveCols*dissolveRows];
+        for(int y=0;y<dissolveRows;y++)for(int x=0;x<dissolveCols;x++){
+            float gx=x/5f,gy=y/5f;
+            int ix=(int)gx,iy=(int)gy;
+            float tx=gx-ix,ty=gy-iy;tx=tx*tx*(3-2*tx);ty=ty*ty*(3-2*ty);
+            float a=lerp(dissolveNoise(ix,iy),dissolveNoise(ix+1,iy),tx);
+            float b=lerp(dissolveNoise(ix,iy+1),dissolveNoise(ix+1,iy+1),tx);
+            float coarse=lerp(a,b,ty);
+            dissolveThresholds[y*dissolveCols+x]=.025f+.95f*(coarse*.65f+dissolveNoise(x+719,y+311)*.35f);
+        }
+    }
+    private void clipDissolve(Canvas canvas,int width,int height,float progress){
+        prepareDissolve(width,height);
+        dissolveMask.rewind();
+        float left=getPaddingLeft();
+        for(int y=0;y<dissolveRows;y++){
+            float offset=(y%2==0?0f:-.5f)*dissolveCell;
+            float top=y*dissolveCell,bottom=Math.min(height,top+dissolveCell);
+            int run=-1;
+            for(int x=0;x<=dissolveCols;x++){
+                boolean keep=x<dissolveCols&&dissolveThresholds[y*dissolveCols+x]>=progress;
+                if(keep&&run<0)run=x;
+                if(!keep&&run>=0){
+                    float l=Math.max(0,run*dissolveCell+offset),r=Math.min(width,x*dissolveCell+offset);
+                    if(r>l)dissolveMask.addRect(left+l,top,left+r,bottom,Path.Direction.CW);
+                    run=-1;
+                }
+            }
+        }
+        canvas.clipPath(dissolveMask);
+    }
+    private boolean drawOriGramPageChild(Canvas canvas,View child,long drawingTime,int width,
+                                         View front,int style,float progress){
+        float p=Utilities.clamp01(progress);
+        if(style==SharedConfig.BACK_BOOK)return drawBookBackChild(canvas,child,drawingTime,width,front,p);
+        boolean top=child==front;
+        if(top&&p>=.9999f)return false;
+        canvas.translate(-child.getTranslationX(),0f);
+        if(style==SharedConfig.BACK_DISSOLVE){
+            if(top&&p>.0001f)clipDissolve(canvas,width,getHeight(),p);
+        }else if(top){
+            float direction=predictiveBackLeft?1f:-1f;
+            float scale=1f,offset=width*p;
+            if(style==SharedConfig.BACK_TELEGRAM){
+                scale=1f-.15f*(float)Math.sin(Math.PI*p);
+                offset=width*p*p;
+            }else if(style==SharedConfig.BACK_MATERIAL){
+                scale=1f-.10f*(float)Math.sin(Math.PI*p);
+                offset=width*p;
+            }
+            canvas.translate(direction*offset,0f);
+            if(scale!=1f)canvas.scale(scale,scale,child.getLeft()+child.getWidth()*.5f,child.getTop()+child.getHeight()*.5f);
+        }
+        return super.drawChild(canvas,child,drawingTime);
+    }
+    private void beginOriGramPageTransition(boolean open){
+        if(isSheet)return;
+        oriGramPageTransition=true;oriGramPageOpening=open;
+        oriGramPageStyle=SharedConfig.getOriGramBackStyle();
+        oriGramPageProgress=open?1f:0f;
+        predictiveBackLeft=true;predictiveBackY=getLocationYForBook()+getHeight()*.5f;
+        containerView.setAlpha(1f);containerViewBack.setAlpha(1f);
+        containerView.setTranslationX(0f);containerViewBack.setTranslationX(0f);
+        invalidate();
+    }
     private final int[] bookWindowLocation = new int[2];
     private float getLocationYForBook() {
         getLocationOnScreen(bookWindowLocation);
@@ -1438,39 +1527,13 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             bottomSheetTabsClip.clip(canvas, withShadow, isKeyboardVisible, getWidth(), (int) getY() + getHeight(), 1.0f);
             withShadow = false;
         }
-        if (predictiveBackInProgress && predictiveBackStyle == SharedConfig.BACK_BOOK
-                && !isSheet && (child == containerView || child == containerViewBack) && width > 0) {
-            boolean drawn = drawBookBackChild(canvas, child, drawingTime, width);
-            canvas.restoreToCount(restoreCount2);
-            return drawn;
-        }
-        // Material 3: both live pages share the same scale during the gesture.
-        // On commit the destination expands, the outgoing page fades and slides away.
-        if (predictiveBackInProgress && predictiveBackStyle == SharedConfig.BACK_MATERIAL
-                && !isSheet && (child == containerView || child == containerViewBack) && width > 0) {
-            float progress = Utilities.clamp01(innerTranslationX / Math.max(1f, containerView.getMeasuredWidth()));
-            float gesture = materialBackCommitProgress >= 0f
-                    ? materialBackCommitStart : Utilities.clamp01(progress / .35f);
-            float finish = Math.max(0f, materialBackCommitProgress);
-            float direction = predictiveBackLeft ? 1f : -1f;
-            float scale = 1f - .10f * gesture * (1f - finish);
-            float enterOffset = dp(96);
-            float offset = child == containerViewBack
-                    ? -enterOffset * (1f - finish)
-                    : (predictiveBackLeft ? Math.max(0, width * .05f - dp(16)) * gesture : 0f)
-                            + direction * enterOffset * finish;
-            if (child == containerViewBack) {
-                canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundGray));
-            }
-            final int spatialSave = canvas.save();
-            canvas.translate(offset - child.getTranslationX(), 0f);
-            canvas.scale(scale, scale, child.getLeft() + child.getWidth() / 2f, child.getTop() + child.getHeight() / 2f);
-            boolean drawn = super.drawChild(canvas, child, drawingTime);
-            canvas.restoreToCount(spatialSave);
-            if (child == containerViewBack && gesture > 0f) {
-                int scrim = Math.round(77 * gesture * Math.max(0f, 1f - finish * 2f));
-                canvas.drawColor(scrim << 24);
-            }
+        if (!isSheet && width > 0 && (child == containerView || child == containerViewBack)
+                && (oriGramPageTransition || predictiveBackInProgress || startedTracking)) {
+            final View front=oriGramPageTransition && !oriGramPageOpening?containerViewBack:containerView;
+            final int style=oriGramPageTransition?oriGramPageStyle:predictiveBackStyle;
+            final float progress=oriGramPageTransition?oriGramPageProgress:
+                    Utilities.clamp01(innerTranslationX/Math.max(1f,containerView.getMeasuredWidth()));
+            boolean drawn=drawOriGramPageChild(canvas,child,drawingTime,width,front,style,progress);
             canvas.restoreToCount(restoreCount2);
             return drawn;
         }
@@ -1746,6 +1809,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     private void prepareForMoving() {
+        if(!predictiveBackInProgress){predictiveBackStyle=SharedConfig.getOriGramBackStyle();predictiveBackLeft=true;predictiveBackY=getLocationYForBook()+getHeight()*.5f;}
         clearOriGramHeaderDrag();
         maybeStartTracking = false;
         startedTracking = true;
@@ -1994,26 +2058,13 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             return;
         }
         if (!predictiveInput) return;
-        final float progress = Utilities.clamp01(t);
-        final float dx;
-        if (predictiveBackStyle == SharedConfig.BACK_BOOK) {
-            // A slight, linear curl during tracking; finish the turn on commit.
-            predictiveBackHasProgress = progress > 0f;
-            setInnerTranslationX(containerView.getMeasuredWidth() * .42f * progress);
-            return;
-        }
-        if (predictiveBackStyle == SharedConfig.BACK_CLASSIC) {
-            // System progress is already normalized over a short edge gesture.
-            // Keep the preview modest and linear; only the commit travels the
-            // remaining screen width. No front-loaded easing while tracking.
-            final float distance = containerView.getMeasuredWidth() * .35f;
-            dx = distance * progress;
-        } else {
-            final float distance = predictiveBackStyle == SharedConfig.BACK_MATERIAL
-                    ? containerView.getMeasuredWidth() * .35f : dp(56);
-            dx = distance * CubicBezierInterpolator.StandardDecelerate.getInterpolation(progress);
-        }
-        predictiveBackHasProgress = t > 0;
+        final float progress=Utilities.clamp01(t);
+        // Same normalized geometry as timed open/close; the finger owns the
+        // progress until the existing stack commit/cancel animator takes over.
+        predictiveBackHasProgress=progress>0f;
+        float reach=predictiveBackStyle==SharedConfig.BACK_DISSOLVE?.78f:
+                predictiveBackStyle==SharedConfig.BACK_BOOK?.60f:.65f;
+        float dx=containerView.getMeasuredWidth()*reach*progress;
         containerView.setTranslationX(dx);
         setInnerTranslationX(dx);
     }
@@ -2045,7 +2096,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     private boolean newBackTransitions() {
-        return predictiveBackInProgress && predictiveBackHasProgress && predictiveBackStyle == SharedConfig.BACK_TELEGRAM;
+        return false; // All ordinary pages now use normalized progress.
     }
 
     private boolean backAnimatorIsBack;
@@ -2059,62 +2110,16 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         float distToMove;
         boolean overrideTransition = currentFragment.shouldOverrideSlideTransition(false, backAnimation);
 
-        if (predictiveBackInProgress && predictiveBackStyle == SharedConfig.BACK_BOOK) {
-            float width = Math.max(1f, containerView.getMeasuredWidth());
-            float target = backAnimation ? 0f : width;
-            distToMove = Math.abs(target - innerTranslationX);
-            if (!overrideTransition) {
-                ObjectAnimator turn = ObjectAnimator.ofFloat(this, "innerTranslationX", target);
-                turn.setDuration(backAnimation ? 210 : 330);
-                turn.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-                animatorSet.playTogether(turn);
-            }
-        } else if (!backAnimation) {
-            distToMove = Math.abs(containerView.getMeasuredWidth() - x);
-            int duration = Math.max((int) (200.0f / containerView.getMeasuredWidth() * distToMove), newBackTransitions() ? 380 : 50);
-            if (!overrideTransition) {
-                if (predictiveBackInProgress && predictiveBackStyle == SharedConfig.BACK_MATERIAL && predictiveBackHasProgress) {
-                    // Continue from the exact last gesture frame, even on a short swipe.
-                    // Keep the existing navigation lifecycle and restore alpha on completion.
-                    float width = containerView.getMeasuredWidth();
-                    float initial = innerTranslationX;
-                    materialBackCommitStart = Utilities.clamp01(initial / Math.max(1f, width * .35f));
-                    materialBackCommitProgress = 0f;
-                    final ValueAnimator motion = ValueAnimator.ofFloat(0f, 1f);
-                    motion.setDuration(300);
-                    motion.setInterpolator(new android.view.animation.LinearInterpolator());
-                    motion.addUpdateListener(a -> {
-                        float f = (float) a.getAnimatedValue();
-                        float eased = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(f);
-                        materialBackCommitProgress = eased;
-                        float position = initial + (width - initial) * eased;
-                        containerView.setTranslationX(position);
-                        setInnerTranslationX(position);
-                        containerView.setAlpha(1f - Utilities.clamp01(f / .2f));
-                    });
-                    animatorSet.playTogether(motion);
-                } else {
-                    animatorSet.playTogether(
-                        ObjectAnimator.ofFloat(containerView, View.TRANSLATION_X, (containerView.getMeasuredWidth() + (predictiveBackInProgress && predictiveBackStyle == SharedConfig.BACK_TELEGRAM ? dp(56) : 0))).setDuration(duration),
-                        ObjectAnimator.ofFloat(this, "innerTranslationX", (float) containerView.getMeasuredWidth()).setDuration(duration)
-                    );
-                    if (newBackTransitions()) {
-                        animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-                    }
-                }
-            }
-        } else {
-            distToMove = x;
-            int duration = Math.max((int) (320.0f / containerView.getMeasuredWidth() * distToMove), newBackTransitions() ? 320 : 120);
-            if (!overrideTransition) {
-                animatorSet.playTogether(
-                    ObjectAnimator.ofFloat(containerView, View.TRANSLATION_X, 0).setDuration(duration),
-                    ObjectAnimator.ofFloat(this, "innerTranslationX", 0.0f).setDuration(duration)
-                );
-                if (newBackTransitions()) {
-                    animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-                }
-            }
+        float width=Math.max(1f,containerView.getMeasuredWidth());
+        float target=backAnimation?0f:width;
+        distToMove=Math.abs(target-innerTranslationX);
+        if(!overrideTransition){
+            int full= predictiveBackStyle==SharedConfig.BACK_DISSOLVE?420:
+                    predictiveBackStyle==SharedConfig.BACK_BOOK?350:280;
+            int duration=Math.max(90,Math.round(full*distToMove/width));
+            animatorSet.playTogether(ObjectAnimator.ofFloat(containerView,View.TRANSLATION_X,target).setDuration(duration),
+                    ObjectAnimator.ofFloat(this,"innerTranslationX",target).setDuration(duration));
+            animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         }
 
         Animator customTransition = currentFragment.getCustomSlideTransition(false, backAnimation, distToMove);
@@ -2201,6 +2206,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     private void onAnimationEndCheck(boolean byCheck) {
+        if(oriGramPageTransition){oriGramPageTransition=false;containerView.setTranslationX(0f);containerViewBack.setTranslationX(0f);invalidate();}
         onCloseAnimationEnd();
         onOpenAnimationEnd();
         if (waitingForKeyboardCloseRunnable != null) {
@@ -2329,7 +2335,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     dt = 18;
                 }
                 lastFrameTime = newTime;
-                float duration = preview && open ? 190.0f : 150.0f;
+                float duration = oriGramPageTransition?(oriGramPageStyle==SharedConfig.BACK_DISSOLVE?420f:oriGramPageStyle==SharedConfig.BACK_BOOK?350f:280f):preview && open ? 190.0f : 150.0f;
                 animationProgress += dt / duration;
                 if (animationProgress > 1.0f) {
                     animationProgress = 1.0f;
@@ -2374,7 +2380,11 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 } else {
                     interpolated = decelerateInterpolator.getInterpolation(animationProgress);
                 }
-                if (open) {
+                if (oriGramPageTransition) {
+                    float f=CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(animationProgress);
+                    oriGramPageProgress=open?1f-f:f;
+                    invalidate();
+                } else if (open) {
                     float clampedInterpolated = MathUtils.clamp(interpolated, 0, 1);
                     containerView.setAlpha(!preview && (newFragment instanceof org.telegram.ui.LanguageSelectActivity || newFragment instanceof org.telegram.ui.PrivacyUsersActivity) ? 1f : clampedInterpolated);
                     if (preview) {
@@ -2752,6 +2762,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         containerView.setScaleX(1.0f);
                         containerView.setScaleY(1.0f);
                     }
+                    if(!preview&&currentFragment!=null)beginOriGramPageTransition(true);
                     if (containerView.isKeyboardVisible || containerViewBack.isKeyboardVisible) {
                         if (currentFragment != null && !preview) {
                             currentFragment.saveKeyboardPositionBeforeTransition();
@@ -3248,6 +3259,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     animation = currentFragment.onCustomTransitionAnimation(false, () -> onAnimationEndCheck(false));
                 }
                 if (animation == null) {
+                    if(!inPreviewMode&&!transitionAnimationPreviewMode)beginOriGramPageTransition(false);
                     if (!inPreviewMode && (containerView.isKeyboardVisible || containerViewBack.isKeyboardVisible)) {
                         waitingForKeyboardCloseRunnable = new Runnable() {
                             @Override
