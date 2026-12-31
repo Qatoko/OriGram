@@ -288,8 +288,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
         paddingView = new View(context) {
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                boolean isPortrait = AndroidUtilities.displaySize.x < AndroidUtilities.displaySize.y;
-                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec((int) (AndroidUtilities.displaySize.y * (isPortrait ? .56f : .3f)), MeasureSpec.EXACTLY));
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(OriGramSheetMotion.featuredPackTopSpacer(), MeasureSpec.EXACTLY));
             }
         };
         listView = new RecyclerListView(context, resourcesProvider) {
@@ -676,7 +675,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
             }
 
             float r = AndroidUtilities.dpf2((1f - statusBarT) * OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
-            AndroidUtilities.rectTmp.set(getPaddingLeft(), y, getWidth() - getPaddingRight(), getBottom() + r);
+            AndroidUtilities.rectTmp.set(getPaddingLeft(), y, getWidth() - getPaddingRight(), getHeight() + r);
             path.addRoundRect(AndroidUtilities.rectTmp, r, r, Path.Direction.CW);
             canvas.drawPath(path, paint);
 

@@ -20,6 +20,12 @@ public final class OriGramSheetMotion {
 
     public static final int HEIGHT_DURATION = 240;
     public static final int NATIVE_SHEET_CORNER_DP = 24;
+
+    /** Match the collapsed height of the featured emoji and sticker catalogs. */
+    public static int featuredPackTopSpacer() {
+        boolean portrait = AndroidUtilities.displaySize.x < AndroidUtilities.displaySize.y;
+        return Math.round(AndroidUtilities.displaySize.y * (portrait ? .56f : .30f));
+    }
     private static final float BACK_TRAVEL = .65f;
     private static final int BACK_CLOSE_DURATION = 240;
 

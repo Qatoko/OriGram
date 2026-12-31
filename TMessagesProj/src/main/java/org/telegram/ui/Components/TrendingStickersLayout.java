@@ -113,7 +113,16 @@ public class TrendingStickersLayout extends FrameLayout implements NotificationC
     private boolean ignoreLayout;
     private boolean wasLayout;
     private boolean loaded;
+    private boolean compactFeaturedPreviews;
+    private boolean recycled;
     private long hash;
+
+    public void setCompactFeaturedPreviews(boolean compact) {
+        if (compactFeaturedPreviews == compact) return;
+        compactFeaturedPreviews = compact;
+        loaded = false;
+        if (wasLayout) adapter.refreshStickerSets();
+    }
     ValueAnimator glueToTopAnimator;
     private boolean gluedToTop;
     private boolean scrollFromAnimator;
@@ -488,6 +497,7 @@ public class TrendingStickersLayout extends FrameLayout implements NotificationC
     }
 
     public void recycle() {
+        recycled = true;
         final NotificationCenter notificationCenter = NotificationCenter.getInstance(currentAccount);
         notificationCenter.removeObserver(this, NotificationCenter.stickersDidLoad);
         notificationCenter.removeObserver(this, NotificationCenter.featuredStickersDidLoad);
@@ -696,7 +706,7 @@ public class TrendingStickersLayout extends FrameLayout implements NotificationC
                 case 0:
                     StickerEmojiCell stickerCell = new StickerEmojiCell(context, false, resourcesProvider) {
                         public void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(82), MeasureSpec.EXACTLY));
+                            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(featuredRowHeight(), MeasureSpec.EXACTLY));
                         }
                     };
                     stickerCell.getImageView().setLayerNum(3);
@@ -758,7 +768,7 @@ public class TrendingStickersLayout extends FrameLayout implements NotificationC
                     ((StickerEmojiCell) holder.itemView).setSticker(sticker, positionsToSets.get(position), false);
                     break;
                 case 1:
-                    ((EmptyCell) holder.itemView).setHeight(AndroidUtilities.dp(82));
+                    ((EmptyCell) holder.itemView).setHeight(featuredRowHeight());
                     break;
                 case 2:
                 case 5:
@@ -798,6 +808,7 @@ public class TrendingStickersLayout extends FrameLayout implements NotificationC
                 stickerSetCovered = sets.get((Integer) cache.get(position));
             }
             mediaDataController.preloadStickerSetThumb(stickerSetCovered);
+            if (compactFeaturedPreviews) requestFeaturedPreview(stickerSetCovered);
             boolean forceInstalled = false;
             for (int i = 0; i < primaryInstallingStickerSets.length; i++) {
                 if (primaryInstallingStickerSets[i] != null) {
@@ -870,6 +881,80 @@ public class TrendingStickersLayout extends FrameLayout implements NotificationC
             }
         }
 
+        private final java.util.HashSet<Long> requestedFeaturedPreviews = new java.util.HashSet<>();
+
+        private int featuredRowHeight() {
+            if (!compactFeaturedPreviews || getMeasuredWidth() <= 0) return AndroidUtilities.dp(82);
+            return Math.min(AndroidUtilities.dp(82),
+                    Math.max(AndroidUtilities.dp(54), getMeasuredWidth() / Math.max(1, stickersPerRow)));
+        }
+
+        private ArrayList<TLRPC.Document> featuredPreview(TLGen_StickerSetCovered pack, TLRPC.TL_messages_stickerSet full) {
+            ArrayList<TLRPC.Document> docs = new ArrayList<>();
+            java.util.HashSet<Long> ids = new java.util.HashSet<>();
+            if (pack.covers != null) for (TLRPC.Document doc : pack.covers) {
+                if (doc != null && ids.add(doc.id)) docs.add(doc);
+                if (docs.size() >= stickersPerRow) return docs;
+            }
+            if (pack.cover != null && ids.add(pack.cover.id)) docs.add(pack.cover);
+            if (full != null && full.documents != null) for (TLRPC.Document doc : full.documents) {
+                if (docs.size() >= stickersPerRow) break;
+                if (doc != null && ids.add(doc.id)) docs.add(doc);
+            }
+            return docs;
+        }
+
+        /** Fetch only packs that are actually bound. Fill the existing row
+         * in place, without shifting the viewport or rebuilding the list. */
+        private void requestFeaturedPreview(TLGen_StickerSetCovered pack) {
+            if (recycled || pack == null || pack.set == null) return;
+            final long id = pack.set.id;
+            MediaDataController media = MediaDataController.getInstance(currentAccount);
+            TLRPC.TL_messages_stickerSet cached = media.getStickerSetById(id);
+            if (featuredPreview(pack, null).size() >= Math.min(stickersPerRow, pack.set.count)) return;
+            if (!requestedFeaturedPreviews.add(id)) return;
+            if (cached != null) {
+                listView.post(() -> applyFeaturedPreview(id, cached));
+                return;
+            }
+            TLGen_InputStickerSet_inputStickerSetID input = new TLGen_InputStickerSet_inputStickerSetID();
+            input.id = id;
+            input.access_hash = pack.set.access_hash;
+            media.getStickerSet(input, null, false, set ->
+                    listView.post(() -> applyFeaturedPreview(id, set)));
+        }
+
+        private void applyFeaturedPreview(long id, TLRPC.TL_messages_stickerSet full) {
+            if (recycled || !compactFeaturedPreviews || full == null) return;
+            if (listView.isComputingLayout()) {
+                listView.post(() -> applyFeaturedPreview(id, full));
+                return;
+            }
+            for (TLGen_StickerSetCovered pack : sets) {
+                if (pack.set.id != id) continue;
+                Integer start = setsToPosition.get(pack);
+                if (start == null) continue;
+                ArrayList<TLRPC.Document> docs = featuredPreview(pack, full);
+                for (int j = 0; j < docs.size(); j++) cache.put(start + 1 + j, docs.get(j));
+                notifyItemRangeChanged(start + 1, stickersPerRow);
+            }
+        }
+
+        private int appendFeaturedRow(TLGen_StickerSetCovered pack) {
+            if (compactFeaturedPreviews) {
+                TLRPC.TL_messages_stickerSet full = MediaDataController.getInstance(currentAccount).getStickerSetById(pack.set.id);
+                ArrayList<TLRPC.Document> docs = featuredPreview(pack, full);
+                for (int j = 0; j < docs.size(); j++) cache.put(totalItems + j, docs.get(j));
+                return 1;
+            }
+            if (!pack.covers.isEmpty()) {
+                for (int j = 0; j < pack.covers.size(); j++) cache.put(totalItems + j, pack.covers.get(j));
+                return (int) Math.ceil(pack.covers.size() / (float) stickersPerRow);
+            }
+            cache.put(totalItems, pack.cover);
+            return 1;
+        }
+
         public void refreshStickerSets() {
             int width = getMeasuredWidth();
             if (width != 0) {
@@ -882,6 +967,7 @@ public class TrendingStickersLayout extends FrameLayout implements NotificationC
             if (loaded) {
                 return;
             }
+            requestedFeaturedPreviews.clear();
             cache.clear();
             positionsToSets.clear();
             setsToPosition.clear();
@@ -909,16 +995,7 @@ public class TrendingStickersLayout extends FrameLayout implements NotificationC
                 setsToPosition.put(pack, totalItems);
                 cache.put(totalItems++, num++);
 
-                int count;
-                if (!pack.covers.isEmpty()) {
-                    count = (int) Math.ceil(pack.covers.size() / (float) stickersPerRow);
-                    for (int b = 0; b < pack.covers.size(); b++) {
-                        cache.put(b + totalItems, pack.covers.get(b));
-                    }
-                } else {
-                    count = 1;
-                    cache.put(totalItems, pack.cover);
-                }
+                int count = appendFeaturedRow(pack);
                 for (int b = 0; b < count * stickersPerRow; b++) {
                     positionsToSets.put(totalItems + b, pack);
                 }
@@ -960,18 +1037,10 @@ public class TrendingStickersLayout extends FrameLayout implements NotificationC
                             }
                             sets.add(pack);
                             positionsToSets.put(totalItems, pack);
+                            setsToPosition.put(pack, totalItems);
                             cache.put(totalItems++, num++);
 
-                            int count;
-                            if (!pack.covers.isEmpty()) {
-                                count = (int) Math.ceil(pack.covers.size() / (float) stickersPerRow);
-                                for (int b = 0; b < pack.covers.size(); b++) {
-                                    cache.put(b + totalItems, pack.covers.get(b));
-                                }
-                            } else {
-                                count = 1;
-                                cache.put(totalItems, pack.cover);
-                            }
+                            int count = appendFeaturedRow(pack);
                             for (int b = 0; b < count * stickersPerRow; b++) {
                                 positionsToSets.put(totalItems + b, pack);
                             }

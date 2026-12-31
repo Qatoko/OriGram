@@ -46,6 +46,7 @@ public class TrendingStickersAlert extends BottomSheet {
         containerView = alertContainerView;
 
         layout = trendingStickersLayout;
+        layout.setCompactFeaturedPreviews(true);
         layout.setParentFragment(parentFragment);
         layout.setOnScrollListener(new RecyclerListView.OnScrollListener() {
 
@@ -202,7 +203,8 @@ public class TrendingStickersAlert extends BottomSheet {
             final int statusBarHeight = AndroidUtilities.statusBarHeight;
             final int height = MeasureSpec.getSize(getMeasuredHeight()) - statusBarHeight;
             final int keyboardHeight = measureKeyboardHeight();
-            final int padding = (int) ((height + keyboardHeight) * 0.2f);
+            final int padding = Math.max(0, Math.min(height - AndroidUtilities.dp(120),
+                    OriGramSheetMotion.featuredPackTopSpacer() - statusBarHeight));
 
             ignoreLayout = true;
             if (keyboardHeight > AndroidUtilities.dp(20)) {

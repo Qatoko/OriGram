@@ -1668,10 +1668,19 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         container = new ContainerView(getContext()) {
             @Override
             public boolean drawChild(Canvas canvas, View child, long drawingTime) {
+                // Custom sheets sometimes draw past their measured bounds.
+                // Keep the system bar clear even when a child disables clipping.
+                int safeBottom = child == containerView ? getOriGramPanelSafeBottomInset() : 0;
+                int save = canvas.save();
                 try {
+                    if (safeBottom > 0) {
+                        canvas.clipRect(0, 0, getWidth(), Math.max(0, getHeight() - safeBottom));
+                    }
                     return super.drawChild(canvas, child, drawingTime);
                 } catch (Exception e) {
                     FileLog.e(e);
+                } finally {
+                    canvas.restoreToCount(save);
                 }
                 return true;
             }
@@ -1832,20 +1841,37 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private int getOriGramPanelSafeBottomInset() {
         if (!keepsOriGramStateOnActivityPause() || oriGramContentUnderNavigation
                 || occupyNavigationBar || occupyNavigationBarWithoutKeyboard) return 0;
-        int inset;
+        return resolveOriGramNavigationInset();
+    }
+
+    /** Read actual window navigation insets, even for custom containers and
+     * fragment-hosted dialogs whose own insets may have been consumed. */
+    private int resolveOriGramNavigationInset() {
+        if (keyboardVisible) return 0;
+        int inset = 0;
         if (Build.VERSION.SDK_INT >= 30) {
-            WindowInsets insets = container == null ? null : container.getRootWindowInsets();
-            if (insets == null) insets = lastInsets;
-            if (insets != null) {
-                if (insets.isVisible(WindowInsets.Type.ime())) return 0;
-                inset = insets.getInsets(WindowInsets.Type.navigationBars()
-                        | WindowInsets.Type.displayCutout()).bottom;
-            } else {
-                inset = lastInsets == null ? 0 : lastInsets.getSystemWindowInsetBottom();
+            WindowInsets root = container == null ? null : container.getRootWindowInsets();
+            if (root != null && root.isVisible(WindowInsets.Type.ime())) return 0;
+            if (lastInsets != null && lastInsets.isVisible(WindowInsets.Type.ime())) return 0;
+            final int types = WindowInsets.Type.navigationBars() | WindowInsets.Type.displayCutout();
+            if (root != null) inset = root.getInsets(types).bottom;
+            if (lastInsets != null) inset = Math.max(inset, lastInsets.getInsets(types).bottom);
+            if (inset == 0) {
+                Activity host = attachedFragment != null ? attachedFragment.getParentActivity()
+                        : oriGramBackHost != null ? oriGramBackHost
+                        : oriGramActivityBackOwner != null ? oriGramActivityBackOwner
+                        : AndroidUtilities.findActivity(getContext());
+                WindowInsets hostInsets = host == null || host.getWindow() == null ? null
+                        : host.getWindow().getDecorView().getRootWindowInsets();
+                if (hostInsets != null && !hostInsets.isVisible(WindowInsets.Type.ime())) {
+                    inset = hostInsets.getInsets(types).bottom;
+                }
+                if (inset == 0 && root == null && lastInsets == null && hostInsets == null) {
+                    inset = AndroidUtilities.navigationBarHeight;
+                }
             }
-        } else {
-            if (keyboardVisible) return 0;
-            inset = lastInsets == null ? 0 : lastInsets.getSystemWindowInsetBottom();
+        } else if (lastInsets != null) {
+            inset = lastInsets.getSystemWindowInsetBottom();
         }
         return Math.max(0, Math.round(inset * (1f - hideSystemVerticalInsetsProgress)));
     }
@@ -2476,10 +2502,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         if (oriGramContentUnderNavigation) syncOriGramNavigationSurface();
     }
 
-    /** Allow the scroll viewport to draw behind the gesture indicator while
-     * its final item can still scroll fully above the system navigation inset. */
+    /** Keep scrollable panel content above the system navigation inset. */
     public void setOriGramNavigationScroll(ViewGroup scroll) {
-        scroll.setClipToPadding(false);
+        // The last row must remain above the gesture indicator, including
+        // while scrolling. The panel background may still fill the system inset.
+        scroll.setClipToPadding(true);
         setOriGramNavigationContentPadding(scroll);
     }
 
@@ -2500,21 +2527,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     public int getOriGramContentNavigationInset() {
-        if (!oriGramContentUnderNavigation || keyboardVisible) return 0;
-        if (Build.VERSION.SDK_INT >= 30) {
-            // Fragment-hosted sheets can receive already-consumed legacy
-            // insets. Read the actual window rather than relying on bottomInset.
-            WindowInsets insets = container == null ? null : container.getRootWindowInsets();
-            if (insets != null) {
-                if (insets.isVisible(WindowInsets.Type.ime())) return 0;
-                int bottom = insets.getInsets(WindowInsets.Type.navigationBars()
-                        | WindowInsets.Type.displayCutout()).bottom;
-                return Math.max(0, Math.round(bottom * (1f - hideSystemVerticalInsetsProgress)));
-            }
-        }
-        int inset = Math.max(getBottomInset(), attachedFragment == null
-                ? AndroidUtilities.navigationBarHeight : attachedFragment.getBottomInset());
-        return Math.max(0, inset);
+        return oriGramContentUnderNavigation ? resolveOriGramNavigationInset() : 0;
     }
 
     public void setOriGramCompactHandlePadding(boolean value) {
