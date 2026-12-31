@@ -470,6 +470,7 @@ public class ResaleGiftsFragment extends BaseFragment implements NotificationCen
         final FrameLayout.LayoutParams suggestParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP);
         suggestParams.leftMargin = suggestParams.rightMargin = side;
         fragmentView.addView(header.suggestPanel, suggestParams);
+        fragmentView.addView(header.createBalanceMorphView(context), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         fireworksOverlay = new FireworksOverlay(getContext());
         fragmentView.addView(fireworksOverlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -907,13 +908,13 @@ public class ResaleGiftsFragment extends BaseFragment implements NotificationCen
         collapse = c;
         simpleActionBar.setTranslationY(-c);
         final float a = range > 0 ? 1f - Math.min(1f, c / (range * .7f)) : 1f;
-        header.setCollapsedBalanceProgress(1f - a);
         simpleActionBar.setAlpha(a);
         simpleActionBar.setVisibility(a <= 0 ? View.INVISIBLE : View.VISIBLE);
 
         final int shadow = header.shadowPadding;
         final int islandTop = Math.round(getIslandRestTop() - c);
         header.island.setTranslationY(islandTop - shadow);
+        header.setCollapsedBalanceProgress(1f - a);
         final int islandBottom = islandTop + dp(ISLAND_HEIGHT_DP);
         header.suggestPanel.setTranslationY(islandBottom + dp(BaseFragmentSimpleGlass.PILLS_GAP_DP) - shadow);
         // the top fade reaches the island's bottom, and the suggestions' while they are shown

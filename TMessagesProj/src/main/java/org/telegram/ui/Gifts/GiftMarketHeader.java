@@ -119,6 +119,8 @@ public class GiftMarketHeader {
     private LinearLayout compactBalance;
     private TextView compactStarsText, compactTonText;
     private float collapsedBalanceProgress;
+    private BalanceMorphView balanceMorph;
+    private boolean morphOwnsBalance;
     private boolean compactFits = true;
     private int compactMaxTextWidth = -1;
     private EditTextBoldCursor searchEditText;
@@ -214,6 +216,7 @@ public class GiftMarketHeader {
             if (c.arrows != null) c.arrows.setColor(textColor);
         }
         if (suggestPanel != null) suggestPanel.updateColors();
+        if (balanceMorph != null) balanceMorph.invalidate();
     }
 
     private FrameLayout createBalanceIsland(Context context) {
@@ -267,6 +270,7 @@ public class GiftMarketHeader {
         }
         compactStarsText.setText(starsBalanceText.getText());
         compactTonText.setText(tonBalanceText.getText());
+        if (balanceMorph != null) balanceMorph.invalidate();
         compactBalance.setContentDescription(getString(R.string.GiftMarketMyStars) + ": "
                 + starsBalanceText.getText() + ", " + getString(R.string.GiftMarketMyMoney) + ": " + tonBalanceText.getText());
     }
@@ -413,7 +417,7 @@ public class GiftMarketHeader {
         compactTonText.setEllipsize(android.text.TextUtils.TruncateAt.END);
         compactBalance.addView(compactStarsText, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT));
         compactBalance.addView(compactTonText, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT));
-        compactBalance.setVisibility(View.GONE);
+        compactBalance.setVisibility(View.INVISIBLE);
         compactBalance.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         compactBalance.setOnClickListener(v -> showAccountMenu(compactBalance));
         compactBalance.setClickable(false);
@@ -455,6 +459,86 @@ public class GiftMarketHeader {
         return island;
     }
 
+    /** One non-interactive visual layer bridges the two real balance destinations. */
+    public View createBalanceMorphView(Context context) {
+        balanceMorph = new BalanceMorphView(context);
+        View.OnLayoutChangeListener refresh = (v, l, t, r, b, ol, ot, or, ob) -> updateCompactBalance();
+        balanceIsland.addOnLayoutChangeListener(refresh);
+        compactBalance.addOnLayoutChangeListener(refresh);
+        updateCompactBalance();
+        return balanceMorph;
+    }
+
+    private boolean canMorphBalance() {
+        return balanceMorph != null && balanceMorph.isAttachedToWindow()
+                && balanceIsland.getWidth() > 0 && compactBalance.getWidth() > 0
+                && starsBalanceText.getWidth() > 0 && compactStarsText.getWidth() > 0;
+    }
+
+    private final class BalanceMorphView extends View {
+        private final int[] origin = new int[2];
+        private final int[] location = new int[2];
+        private final RectF from = new RectF(), to = new RectF(), current = new RectF();
+        private final BlurredBackgroundDrawable plate;
+
+        BalanceMorphView(Context context) {
+            super(context);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            setClickable(false);
+            setFocusable(false);
+            plate = glass.factoryColor.create(this, BlurredBackgroundProviderImpl.simpleActionBar(resourcesProvider))
+                    .setRadius(dp(23)).setPadding(dp(BALANCE_GLASS_PAD));
+        }
+
+        private void bounds(View view, RectF out) {
+            view.getLocationInWindow(location);
+            out.set(location[0] - origin[0], location[1] - origin[1],
+                    location[0] - origin[0] + view.getWidth(), location[1] - origin[1] + view.getHeight());
+        }
+
+        private float mix(float a, float b, float t) { return a + (b - a) * t; }
+
+        private void drawLine(Canvas canvas, TextView expanded, TextView compact, float p) {
+            bounds(expanded, from);
+            bounds(compact, to);
+            float right = mix(from.right, to.right, p);
+            float center = mix(from.centerY(), to.centerY(), p);
+            float width = mix(from.width(), to.width(), p);
+            float replace = Math.abs(from.width() - to.width()) > dp(2)
+                    ? Math.max(0f, Math.min(1f, (p - .75f) * 4f)) : 0f;
+            drawLabel(canvas, expanded, right, center, width, 1f - replace);
+            if (replace > 0f) drawLabel(canvas, compact, right, center, width, replace);
+        }
+
+        private void drawLabel(Canvas canvas, TextView label, float right, float center, float width, float alpha) {
+            if (alpha <= 0f || width <= 0f || label.getWidth() <= 0 || label.getHeight() <= 0) return;
+            final int save = canvas.save();
+            canvas.translate(right - width, center - label.getHeight() / 2f);
+            canvas.scale(width / label.getWidth(), 1f);
+            if (alpha < 1f) canvas.saveLayerAlpha(0, 0, label.getWidth(), label.getHeight(), Math.round(alpha * 255f));
+            label.draw(canvas);
+            canvas.restoreToCount(save);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            if (!morphOwnsBalance || !canMorphBalance()) return;
+            float p = collapsedBalanceProgress;
+            getLocationInWindow(origin);
+            bounds(balanceIsland, from);
+            bounds(compactBalance, to);
+            to.inset(-dp(BALANCE_GLASS_PAD), -dp(BALANCE_GLASS_PAD));
+            current.set(mix(from.left, to.left, p), mix(from.top, to.top, p),
+                    mix(from.right, to.right, p), mix(from.bottom, to.bottom, p));
+            float dissolve = Math.max(0f, Math.min(1f, (p - .35f) / .65f));
+            plate.setRadius(dp(mix(23f, 18f, p)));
+            plate.setBounds(Math.round(current.left), Math.round(current.top), Math.round(current.right), Math.round(current.bottom));
+            plate.setAlpha(Math.round(255f * (1f - dissolve)));
+            plate.draw(canvas);
+            drawLine(canvas, starsBalanceText, compactStarsText, p);
+            drawLine(canvas, tonBalanceText, compactTonText, p);
+        }
+    }
+
     /** Driven by the same scroll fraction that fades the expanded header. */
     public void setCollapsedBalanceProgress(float progress) {
         collapsedBalanceProgress = Math.max(0f, Math.min(1f, progress));
@@ -463,12 +547,18 @@ public class GiftMarketHeader {
 
     private void updateCompactBalance() {
         if (compactBalance == null) return;
-        boolean show = collapsedBalanceProgress > .02f && !isSearchFocused()
+        boolean show = collapsedBalanceProgress > 0f && !isSearchFocused()
                 && searchCloseView.getVisibility() != View.VISIBLE;
-        int visibility = show ? (compactFits ? View.VISIBLE : View.INVISIBLE) : View.GONE;
+        int visibility = show && compactFits ? View.VISIBLE : View.INVISIBLE;
         if (compactBalance.getVisibility() != visibility) compactBalance.setVisibility(visibility);
-        compactBalance.setAlpha(show ? collapsedBalanceProgress : 0f);
-        boolean interactive = show && compactFits && collapsedBalanceProgress > .6f;
+        boolean morph = show && compactFits && collapsedBalanceProgress < 1f && canMorphBalance();
+        if (morph || morphOwnsBalance) balanceIsland.setAlpha(morph ? 0f : 1f);
+        morphOwnsBalance = morph;
+        compactBalance.setAlpha(show && !morph ? collapsedBalanceProgress : 0f);
+        balanceIsland.setClickable(!morph);
+        balanceIsland.setImportantForAccessibility(morph ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        if (balanceMorph != null) balanceMorph.invalidate();
+        boolean interactive = show && compactFits && !morph && collapsedBalanceProgress > .6f;
         compactBalance.setClickable(interactive);
         compactBalance.setFocusable(interactive);
         compactBalance.setImportantForAccessibility(interactive ? View.IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -498,7 +588,7 @@ public class GiftMarketHeader {
             compactFits = fits;
             updateCompactBalance();
         }
-        if (compactBalance.getVisibility() == View.VISIBLE && fits) {
+        if (fits) {
                 int maxText = Math.max(0, available - dp(12));
                 if (compactMaxTextWidth != maxText) {
                     compactMaxTextWidth = maxText;
@@ -507,7 +597,7 @@ public class GiftMarketHeader {
                 }
                 compactBalance.measure(View.MeasureSpec.makeMeasureSpec(available, View.MeasureSpec.AT_MOST),
                         View.MeasureSpec.makeMeasureSpec(dp(36), View.MeasureSpec.EXACTLY));
-                right += compactBalance.getMeasuredWidth() + gap;
+                if (compactBalance.getVisibility() == View.VISIBLE) right += compactBalance.getMeasuredWidth() + gap;
         }
         FrameLayout.LayoutParams clear = (FrameLayout.LayoutParams) clearButton.getLayoutParams();
         clear.rightMargin = right;
