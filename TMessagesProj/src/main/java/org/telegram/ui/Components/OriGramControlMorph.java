@@ -880,8 +880,21 @@ public final class OriGramControlMorph {
             return new RectF(other.left, y, other.right, y);
         }
 
+        private ArrayList<Tile> sectionTiles(ArrayList<Tile> source, boolean surfaces) {
+            ArrayList<Tile> result = new ArrayList<>();
+            for (Tile tile : source) if (tile.sectionSurface == surfaces) result.add(tile);
+            return result;
+        }
+
         private void buildSectionBands() {
-            ArrayList<ArrayList<Tile>> old = menuBands(from), next = menuBands(to);
+            // Section surfaces overlap their children by design. Never put
+            // them in the same visual band, or the whole page becomes one row.
+            ArrayList<Tile> oldSurfaces = sectionTiles(from, true), nextSurfaces = sectionTiles(to, true);
+            for (int i = 0; i < Math.max(oldSurfaces.size(), nextSurfaces.size()); i++)
+                addPair(i < oldSurfaces.size() ? oldSurfaces.get(i) : null,
+                        i < nextSurfaces.size() ? nextSurfaces.get(i) : null);
+            ArrayList<ArrayList<Tile>> old = menuBands(sectionTiles(from, false)),
+                    next = menuBands(sectionTiles(to, false));
             int count = Math.max(old.size(), next.size());
             for (int i = 0; i < count; i++) {
                 ArrayList<Tile> a = i < old.size() ? old.get(i) : null;
@@ -903,6 +916,8 @@ public final class OriGramControlMorph {
         private float sectionIncoming(float t) { return ease((t - .5f) / .32f); }
 
         private void drawSectionBands(Canvas canvas, float t) {
+            // All section surfaces stay behind the moving rows and captions.
+            for (Tile[] pair : pairs) if (isSectionPair(pair)) drawPair(canvas, pair[0], pair[1], t);
             for (SectionBand band : sectionBands) {
                 sectionFrame.set(mix(band.start.left, band.end.left, t),
                         mix(band.start.top, band.end.top, t),
@@ -917,7 +932,18 @@ public final class OriGramControlMorph {
                         Tile a = i < band.old.size() ? band.old.get(i) : null;
                         Tile b = i < band.next.size() ? band.next.get(i) : null;
                         if (a != null && b != null) {
-                            drawPair(canvas, a, b, t);
+                            if (a.capsule != b.capsule || a.shaped != b.shaped) {
+                                // A heading and a control do not share an opaque
+                                // surface. Hand them off in one interpolated slot.
+                                sectionCell.set(mix(a.bounds.left, b.bounds.left, t),
+                                        mix(a.bounds.top, b.bounds.top, t),
+                                        mix(a.bounds.right, b.bounds.right, t),
+                                        mix(a.bounds.bottom, b.bounds.bottom, t));
+                                drawSectionCell(canvas, t < .5f ? a : b, sectionCell,
+                                        t < .5f ? sectionOutgoing(t) : sectionIncoming(t));
+                            } else {
+                                drawPair(canvas, a, b, t);
+                            }
                         } else {
                             // Extra cells grow from or collapse into the band's
                             // right edge as the preceding cell changes width.

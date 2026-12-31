@@ -4613,10 +4613,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
             return OriGramControlMorph.captureScroll(settingsScroll, editorContent,
                     OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()), view -> {
-                if (view instanceof OriGramSettingsCapsules.Group) return OriGramControlMorph.ARTWORK;
+                if (view instanceof OriGramSettingsCapsules.Group) return OriGramControlMorph.SECTION_SURFACE;
+                if (view instanceof org.telegram.ui.Components.OriGramToggleButton)
+                    return OriGramControlMorph.LABEL_CAPSULE;
                 if (view instanceof org.telegram.ui.Components.OriGramCapsuleSlider
-                        || view == quickReactionCell
-                        || view instanceof org.telegram.ui.Components.OriGramToggleButton)
+                        || view instanceof org.telegram.ui.Components.OriGramDropdown
+                        || view instanceof org.telegram.ui.Components.OriGramActionButton
+                        || view == quickReactionCell)
                     return OriGramControlMorph.CAPSULE;
                 return view instanceof ViewGroup && !(view instanceof TextCheckCell)
                         ? OriGramControlMorph.GROUP : OriGramControlMorph.ARTWORK;
@@ -4628,7 +4631,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     && !ValueAnimator.areAnimatorsEnabled() ? null : captureTiles();
             int generation = ++bodyGeneration;
             pendingTab = -1;
-            if (from != null && !from.isEmpty()) bodyMorph = new OriGramControlMorph.Motion(from);
+            if (from != null && !from.isEmpty()) {
+                bodyMorph = new OriGramControlMorph.Motion(from);
+                // Native wallpaper/color viewports remain independent; only
+                // settings pages share the ordered capsule-row morph.
+                bodyMorph.setSectionRows(usesSettingsScroll(selectedTab) && usesSettingsScroll(index));
+            }
             replaceEditorTab(index, true);
             if (bodyMorph == null) return;
             OriGramControlMorph.Motion morph = bodyMorph;
