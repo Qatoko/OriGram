@@ -147,6 +147,7 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
     private LinkSpanDrawable.LinksTextView titleTextView;
     private TextView descriptionTextView;
     private ActionBarMenuItem optionsButton;
+    private OriGramStickerPackExport packExport;
     private ActionBarMenuSubItem deleteItem;
     private AnimatedTextView pickerBottomLayout;
     private PremiumButtonView premiumButtonView;
@@ -1126,9 +1127,11 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
         containerView.addView(optionsButton, LayoutHelper.createFrame(40, 40, Gravity.TOP | Gravity.RIGHT, 0, 5, 5, 0));
         optionsButton.addSubItem(1, R.drawable.msg_share, LocaleController.getString(R.string.StickersShare));
         optionsButton.addSubItem(2, R.drawable.msg_link, LocaleController.getString(R.string.CopyLink));
+        optionsButton.addSubItem(6, R.drawable.msg_download, LocaleController.getString(R.string.OriGramDownloadPack));
 
         optionsButton.setOnClickListener(v -> {
             checkOptions();
+            optionsButton.setSubItemShown(6, stickerSet != null && stickerSet.set != null && stickerSet.documents != null && !stickerSet.documents.isEmpty());
             optionsButton.toggleSubMenu();
         });
         optionsButton.setDelegate(this::onSubItemClick);
@@ -1332,6 +1335,12 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
 
     private void onSubItemClick(int id) {
         if (stickerSet == null) {
+            return;
+        }
+        if (id == 6) {
+            if (packExport == null || !packExport.isRunning()) {
+                packExport = OriGramStickerPackExport.start(getContext(), currentAccount, stickerSet, resourcesProvider);
+            }
             return;
         }
         String stickersUrl;
@@ -2009,6 +2018,7 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
 
     @Override
     public void dismiss() {
+        if (packExport != null) packExport.cancel();
         super.dismiss();
         stickersShaker.stopShake(false);
         if (!ignoreMasterDismiss && masterDismissListener != null) {

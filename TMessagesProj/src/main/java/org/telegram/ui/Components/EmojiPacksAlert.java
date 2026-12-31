@@ -1176,6 +1176,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
 
     @Override
     public void dismiss() {
+        if (packExport != null) packExport.cancel();
         if (contentView != null) {
             contentView.hidePreviewEmoji();
         }
@@ -1382,11 +1383,19 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
         }
     }
 
+    private OriGramStickerPackExport packExport;
+
     private void onSubItemClick(int id) {
         if (customEmojiPacks == null || customEmojiPacks.stickerSets == null || customEmojiPacks.stickerSets.isEmpty()) {
             return;
         }
         TLRPC.TL_messages_stickerSet stickerSet = customEmojiPacks.stickerSets.get(0);
+        if (id == 6) {
+            if (customEmojiPacks.stickerSets.size() == 1 && (packExport == null || !packExport.isRunning())) {
+                packExport = OriGramStickerPackExport.start(getContext(), fragment == null ? UserConfig.selectedAccount : fragment.getCurrentAccount(), stickerSet, resourcesProvider);
+            }
+            return;
+        }
         String stickersUrl;
         if (stickerSet.set != null && stickerSet.set.emojis) {
             stickersUrl = "https://" + MessagesController.getInstance(currentAccount).linkPrefix + "/addemoji/" + stickerSet.set.short_name;
@@ -1639,6 +1648,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
                 addView(optionsButton, LayoutHelper.createFrame(40, 40, Gravity.TOP | Gravity.RIGHT, 0, 5, 5 - backgroundPaddingLeft / AndroidUtilities.density, 0));
                 optionsButton.addSubItem(1, R.drawable.msg_share, LocaleController.getString(R.string.StickersShare));
                 optionsButton.addSubItem(2, R.drawable.msg_link, LocaleController.getString(R.string.CopyLink));
+                optionsButton.addSubItem(6, R.drawable.msg_download, LocaleController.getString(R.string.OriGramDownloadPack));
                 optionsButton.setOnClickListener(v -> optionsButton.toggleSubMenu());
                 optionsButton.setDelegate(EmojiPacksAlert.this::onSubItemClick);
                 optionsButton.setContentDescription(LocaleController.getString(R.string.AccDescrMoreOptions));

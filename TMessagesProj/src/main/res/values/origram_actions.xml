@@ -4,4 +4,9 @@
     <string name="OriGramSpeakMessage">Read aloud</string>
     <string name="OriGramStopSpeech">Stop reading</string>
     <string name="OriGramSpeechUnavailable">No offline voice available for your device language. Check system text-to-speech settings.</string>
+    <string name="OriGramDownloadPack">Download pack (ZIP)</string>
+    <string name="OriGramPackExportProgress">Downloading pack: %1$d / %2$d</string>
+    <string name="OriGramPackExportWriting">Creating ZIP archive…</string>
+    <string name="OriGramPackExportSaved">Pack saved in Downloads/OriGram</string>
+    <string name="OriGramPackExportFailed">Could not download the complete pack.</string>
 </resources>

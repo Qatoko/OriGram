@@ -4,4 +4,9 @@
     <string name="OriGramSpeakMessage">Озвучить</string>
     <string name="OriGramStopSpeech">Остановить озвучивание</string>
     <string name="OriGramSpeechUnavailable">Нет офлайн-голоса для языка устройства. Проверьте системные настройки синтеза речи.</string>
+    <string name="OriGramDownloadPack">Скачать набор (ZIP)</string>
+    <string name="OriGramPackExportProgress">Скачивание набора: %1$d / %2$d</string>
+    <string name="OriGramPackExportWriting">Создание ZIP-архива…</string>
+    <string name="OriGramPackExportSaved">Набор сохранён в Downloads/OriGram</string>
+    <string name="OriGramPackExportFailed">Не удалось скачать набор целиком.</string>
 </resources>
