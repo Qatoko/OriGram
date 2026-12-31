@@ -191,9 +191,17 @@ final class OriGramComposerScroll implements TextWatcher {
         if (observer != null && observer.isAlive()) observer.removeOnPreDrawListener(preDraw);
         observer = null;
         if (arrow != null) {
-            arrow.animate().cancel();
-            host.removeView(arrow);
+            final Arrow oldArrow = arrow;
             arrow = null;
+            oldArrow.animate().cancel();
+            oldArrow.setEnabled(false);
+            oldArrow.setVisibility(View.INVISIBLE);
+            // The editor is a descendant of host. Its detach callback can run
+            // while host is dispatching detach to its direct children, including
+            // this arrow. Removing it synchronously invalidates that traversal.
+            AndroidUtilities.runOnUIThread(() -> {
+                if (oldArrow.getParent() == host) host.removeView(oldArrow);
+            });
         }
         direction = drawnDirection = 0;
     }
