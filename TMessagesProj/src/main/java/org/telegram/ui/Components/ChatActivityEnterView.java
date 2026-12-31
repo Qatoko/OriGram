@@ -5491,6 +5491,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     public long getStarsPrice() {
+        if (oriGramPreviewMode) return 0;
         return parentFragment != null ?
                 parentFragment.getMessagesController().getSendPaidMessagesStars(parentFragment.getDialogId()) :
                 MessagesController.getInstance(currentAccount).getSendPaidMessagesStars(dialog_id);
@@ -14182,7 +14183,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     });
                     runningAnimation2.start();
                     updateFieldRight(1);
-                    if (getVisibility() == VISIBLE) {
+                    if (delegate != null && getVisibility() == VISIBLE) {
                         delegate.onAttachButtonShow();
                     }
                 }
@@ -14261,7 +14262,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 expandStickersButton.setAlpha(1.0f);
                 expandStickersButton.setVisibility(VISIBLE);
                 if (attachLayout != null) {
-                    if (getVisibility() == VISIBLE) {
+                    if (delegate != null && getVisibility() == VISIBLE) {
                         delegate.onAttachButtonShow();
                     }
                     attachLayout.setVisibility(VISIBLE);
@@ -14368,7 +14369,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     });
                     runningAnimation2.start();
                     updateFieldRight(1);
-                    if (getVisibility() == VISIBLE) {
+                    if (delegate != null && getVisibility() == VISIBLE) {
                         delegate.onAttachButtonShow();
                     }
                 }
@@ -14457,7 +14458,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 audioVideoSendButton.setAlpha(1.0f);
                 audioVideoButtonContainer.setVisibility(VISIBLE);
                 if (attachLayout != null) {
-                    if (getVisibility() == VISIBLE) {
+                    if (delegate != null && getVisibility() == VISIBLE) {
                         delegate.onAttachButtonShow();
                     }
                     attachLayoutAlpha = 1.0f;
@@ -17152,7 +17153,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
             draftMessage = null;
             messageWebPageSearch = draftSearchWebpage;
-            if (getVisibility() == VISIBLE) {
+            if (delegate != null && getVisibility() == VISIBLE) {
                 delegate.onAttachButtonShow();
             }
             updateFieldRight(1);
@@ -20805,6 +20806,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     @Override
     public void onSizeChanged(int height, boolean isWidthGreater) {
+        if (oriGramPreviewMode || destroyed) return; // A settings preview is not a keyboard host for a live chat.
         if (searchingType != 0) {
             lastSizeChangeValue1 = height;
             lastSizeChangeValue2 = isWidthGreater;
