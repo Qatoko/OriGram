@@ -115,6 +115,10 @@ final class AudioRecorderNative {
             long endMs
     );
 
+    static native long nOpenVoiceEffectSource(String path, long startMs, long endMs);
+    static native int nReadVoiceEffectSource(long handle, ByteBuffer buffer, int samples);
+    static native void nCloseVoiceEffectSource(long handle);
+
     private static native byte[] nGetWaveform(String path);
 }
 

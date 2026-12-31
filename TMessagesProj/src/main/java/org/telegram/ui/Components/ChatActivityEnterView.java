@@ -999,6 +999,50 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     private TLRPC.TL_document audioToSend;
     private String audioToSendPath;
+    private TLRPC.TL_document voiceEffectDocument, voiceEffectSendingDocument;
+    private int voiceEffect = org.telegram.utils.recorder.audio.OriGramVoiceEffects.ORIGINAL;
+    private int voiceEffectSpeed = org.telegram.utils.recorder.audio.OriGramVoiceEffects.NORMAL_SPEED;
+    private boolean hasVoiceEffect() {
+        return audioToSend != null && voiceEffectDocument == audioToSend
+                && org.telegram.utils.recorder.audio.OriGramVoiceEffects.changed(voiceEffect, voiceEffectSpeed);
+    }
+
+    private long voiceEffectStartMs() {
+        return audioTimelineView != null && audioTimelineView.needsCut() ? audioTimelineView.getAudioLeftMs() : 0L;
+    }
+
+    private long voiceEffectEndMs() {
+        return audioTimelineView != null && audioTimelineView.needsCut() ? audioTimelineView.getAudioRightMs() : -1L;
+    }
+
+    private void showVoiceEffects() {
+        if (oriGramPreviewMode || destroyed || audioToSend == null || audioToSendPath == null
+                || voiceEffectSendingDocument == audioToSend || parentFragment == null) return;
+        final TLRPC.TL_document document = audioToSend;
+        final String path = audioToSendPath;
+        final long dialog = dialog_id;
+        final long start = voiceEffectStartMs(), end = voiceEffectEndMs();
+        if (audioTimelineView != null) audioTimelineView.setPlaying(false);
+        MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
+        if (playing != null && playing == audioToSendMessageObject) MediaController.getInstance().cleanupPlayer(true, true);
+        long duration = millisecondsRecorded;
+        if (end >= 0) duration = end - start;
+        if (duration <= 0 && audioTimelineView != null) duration = Math.round(audioTimelineView.getNewDuration() * 1000.0);
+        if (duration <= 0) return;
+        OriGramVoiceEffectSheet sheet = new OriGramVoiceEffectSheet(getContext(), resourcesProvider,
+                path, start, end, duration,
+                hasVoiceEffect() ? voiceEffect : org.telegram.utils.recorder.audio.OriGramVoiceEffects.ORIGINAL,
+                hasVoiceEffect() ? voiceEffectSpeed : org.telegram.utils.recorder.audio.OriGramVoiceEffects.NORMAL_SPEED,
+                (effect, speed) -> {
+                    if (destroyed || audioToSend != document || dialog_id != dialog || !path.equals(audioToSendPath)) return;
+                    voiceEffectDocument = document;
+                    voiceEffect = effect;
+                    voiceEffectSpeed = speed;
+                    if (controlsView != null) controlsView.invalidate();
+                    if (recordCircle != null) recordCircle.invalidate();
+                });
+        parentFragment.showDialog(sheet);
+    }
     private MessageObject audioToSendMessageObject;
     private VideoEditedInfo videoToSendMessageObject;
 
@@ -2623,17 +2667,21 @@ public class ChatActivityEnterView extends FrameLayout implements
         private final AnimatedFloat tabSelectT = new AnimatedFloat(this, 0, 300, CubicBezierInterpolator.EASE_OUT_QUINT);
         private final AnimatedFloat tabPressT = new AnimatedFloat(this, 0, 180, CubicBezierInterpolator.EASE_OUT_QUINT);
         private int tabPressed = -1;
+        private float effectTouchX, effectTouchY;
+        private boolean effectPulled;
         private final int[] tmpLoc1 = new int[2], tmpLoc2 = new int[2];
 
-        private static final boolean RECORDED_VOICE_TO_TEXT = false; // [DICTATION]
+        // Voice-to-text stays disabled; the mirrored control is now used by voice effects.
+        private static final boolean RECORDED_VOICE_TO_TEXT = false;
 
         private void drawNewVoiceOverlay(Canvas canvas) {
-            // [DICTATION] scope: converting an already-recorded voice message to text is not part of the product — the
-            // "→A" (voice → text) tab on the recorded strip is disabled; live dictation starts from the hold / lock gesture.
-            final boolean show = RECORDED_VOICE_TO_TEXT && newVoiceActive && audioToSend != null && recordedAudioPanel != null && recordedAudioPanel.getVisibility() == VISIBLE && transformToSeekbar > 0.55f && !recordIsCanceled
+            // Reuse the preview's mirrored glass control for a pull-out voice-effects sheet.
+            final boolean show = newVoiceActive && !oriGramPreviewMode && audioToSend != null
+                && recordedAudioPanel != null
+                && recordedAudioPanel.getVisibility() == VISIBLE && transformToSeekbar > 0.55f && !recordIsCanceled
                 && !pauseRect.isEmpty() && (audioTimelineView == null || !audioTimelineView.isVacuuming());
             final float shown = tabsShownT.set(show);
-            final float sel = tabSelectT.set(voiceTextMode);
+            final float sel = tabSelectT.set(hasVoiceEffect());
             final float press = tabPressT.set(tabPressed >= 0);
             if (shown > 0 && !pauseRect.isEmpty()) {
                 // mirror of the resume (mic) button on the left edge
@@ -2655,34 +2703,23 @@ public class ChatActivityEnterView extends FrameLayout implements
                     lockBackgroundPaint.setAlpha(was);
                 }
                 final float cx = tabsRect.centerX(), cy = tabsRect.centerY();
-                // "→A" (voice → text); in text mode the button turns into a mic (back to voice)
-                if (sel < 1f) {
-                    toTextPaint.setStyle(Paint.Style.STROKE);
-                    toTextPaint.setStrokeWidth(dpf2(1.66f));
-                    toTextPaint.setStrokeCap(Paint.Cap.ROUND);
-                    toTextPaint.setStrokeJoin(Paint.Join.ROUND);
-                    toTextPaint.setColor(lockPaint.getColor());
-                    toTextPaint.setAlpha((int) (Color.alpha(lockPaint.getColor()) * shown * (1f - sel)));
-                    canvas.save();
-                    final float gs = lerp(1f, 0.6f, sel);
-                    canvas.scale(gs, gs, cx, cy);
-                    final float ax = cx + dpf2(3.6f), top = cy - dpf2(5.85f), bot = cy + dpf2(5.85f), half = dpf2(4.3f);
-                    canvas.drawLine(ax - half, bot, ax, top, toTextPaint);
-                    canvas.drawLine(ax, top, ax + half, bot, toTextPaint);
-                    canvas.drawLine(ax - half * 0.6f, cy + dpf2(1.9f), ax + half * 0.6f, cy + dpf2(1.9f), toTextPaint);
-                    final float ay = cy - dpf2(0.6f), arR = cx - dpf2(2.6f);
-                    canvas.drawLine(cx - dpf2(9.4f), ay, arR, ay, toTextPaint);
-                    canvas.drawLine(arR - dpf2(2.6f), ay - dpf2(2.6f), arR, ay, toTextPaint);
-                    canvas.drawLine(arR - dpf2(2.6f), ay + dpf2(2.6f), arR, ay, toTextPaint);
-                    canvas.restore();
-                }
-                if (sel > 0f) {
-                    final float gs = lerp(0.6f, 1f, sel) * 0.9285f;
-                    final int iw = (int) (micDrawable.getIntrinsicWidth() / 2f * gs), ih = (int) (micDrawable.getIntrinsicHeight() / 2f * gs);
-                    micDrawable.setBounds((int) cx - iw, (int) cy - ih, (int) cx + iw, (int) cy + ih);
-                    micDrawable.setAlpha((int) (0xFF * shown * sel));
-                    micDrawable.draw(canvas);
-                    micDrawable.setAlpha(0xFF);
+                toTextPaint.setStyle(Paint.Style.STROKE);
+                toTextPaint.setStrokeWidth(dpf2(1.7f));
+                toTextPaint.setStrokeCap(Paint.Cap.ROUND);
+                toTextPaint.setColor(ColorUtils.blendARGB(lockPaint.getColor(),
+                        getThemedColor(Theme.key_windowBackgroundWhiteBlueText), sel));
+                toTextPaint.setAlpha((int) (Color.alpha(toTextPaint.getColor()) * shown));
+                if (audioToSend != null && voiceEffectSendingDocument == audioToSend) {
+                    final float radius = dpf2(7.5f);
+                    canvas.drawArc(cx - radius, cy - radius, cx + radius, cy + radius,
+                            (SystemClock.uptimeMillis() % 900L) * .4f, 255f, false, toTextPaint);
+                    postInvalidateOnAnimation();
+                } else {
+                    for (int i = -2; i <= 2; i++) {
+                        final float xx = cx + dpf2(i * 3.2f);
+                        final float h = dpf2(7f - Math.abs(i) * 2.5f);
+                        canvas.drawLine(xx, cy - h, xx, cy + h, toTextPaint);
+                    }
                 }
                 canvas.restore();
             } else {
@@ -2958,14 +2995,20 @@ public class ChatActivityEnterView extends FrameLayout implements
                 if (a == MotionEvent.ACTION_DOWN) {
                     tabPressed = hitTab(x, y);
                     if (tabPressed >= 0) {
+                        effectTouchX = x;
+                        effectTouchY = y;
+                        effectPulled = false;
                         invalidate();
                         return true;
                     }
                 } else if (tabPressed >= 0) {
-                    if (a == MotionEvent.ACTION_UP) {
+                    if (a == MotionEvent.ACTION_MOVE) {
+                        effectPulled |= x - effectTouchX >= dp(18) || effectTouchY - y >= dp(18);
+                        invalidate();
+                    } else if (a == MotionEvent.ACTION_UP) {
                         final int t = hitTab(x, y);
-                        if (t >= 0) {
-                            setVoiceTextMode(!voiceTextMode, true);
+                        if (t >= 0 || effectPulled) {
+                            showVoiceEffects();
                             try {
                                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                             } catch (Exception ignore) {}
@@ -12625,6 +12668,8 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (recordPannelAnimation != null && recordPannelAnimation.isRunning()) {
             return;
         }
+        voiceEffectDocument = null;
+        voiceEffectSendingDocument = null;
         agentPanelClosing = true; // [AGENT-MODEL] the row grows back right away, with the panel's closing
         if (newVoiceActive) {
             setNewVoiceIslands(false, true);
@@ -12978,6 +13023,143 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
     }
 
+    private void sendRecordedVoice(boolean notify, int scheduleDate, int scheduleRepeatPeriod, long payStars) {
+        if (voiceEffectSendingDocument == audioToSend) return;
+        if (!hasVoiceEffect()) {
+            finishRecordedVoice(notify, scheduleDate, scheduleRepeatPeriod, payStars, null);
+            return;
+        }
+        final TLRPC.TL_document document = audioToSend;
+        final String path = audioToSendPath;
+        if (path == null) return;
+        final long dialog = dialog_id, start = voiceEffectStartMs(), end = voiceEffectEndMs();
+        final int account = currentAccount, effect = voiceEffect, speed = voiceEffectSpeed;
+        final ChatActivity fragment = parentFragment;
+        final MessageObject reply = replyingMessageObject, thread = getThreadMessage();
+        final long monoForumPeer = getSendMonoForumPeerId();
+        final boolean once = voiceOnce;
+        voiceEffectSendingDocument = document;
+        if (audioTimelineView != null) audioTimelineView.setPlaying(false);
+        if (recordCircle != null) recordCircle.invalidate();
+        if (controlsView != null) controlsView.invalidate();
+        org.telegram.utils.recorder.audio.OriGramVoiceEffects.renderAsync(path, start, end, effect, speed, result -> {
+            final boolean pending = voiceEffectSendingDocument == document;
+            if (pending) voiceEffectSendingDocument = null;
+            if (recordCircle != null) recordCircle.invalidate();
+            if (controlsView != null) controlsView.invalidate();
+            if (!pending || destroyed || audioToSend != document || dialog_id != dialog || currentAccount != account
+                    || parentFragment != fragment || replyingMessageObject != reply || getThreadMessage() != thread
+                    || getSendMonoForumPeerId() != monoForumPeer || voiceOnce != once
+                    || !path.equals(audioToSendPath) || voiceEffectStartMs() != start || voiceEffectEndMs() != end
+                    || voiceEffect != effect || voiceEffectSpeed != speed) {
+                if (result != null) result.discard();
+                return;
+            }
+            if (result == null) {
+                dismissSendPreviewSent = false;
+                android.widget.Toast.makeText(getContext(),
+                        org.telegram.messenger.OriGramSettingsStrings.ogText("voice_effect_error"),
+                        android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            finishRecordedVoice(notify, scheduleDate, scheduleRepeatPeriod, payStars, result);
+        });
+    }
+
+    private void finishRecordedVoice(boolean notify, int scheduleDate, int scheduleRepeatPeriod, long payStars,
+                                     org.telegram.utils.recorder.audio.OriGramVoiceEffects.Result rendered) {
+        MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
+        if (playing != null && playing == audioToSendMessageObject) {
+            MediaController.getInstance().cleanupPlayer(true, true);
+        }
+        final String originalPath = audioToSendPath;
+        MediaController.getInstance().cleanRecording(false);
+        MediaDataController.getInstance(currentAccount).pushDraftVoiceMessage(dialog_id, parentFragment != null && parentFragment.isTopic ? parentFragment.getTopicId() : 0, null);
+        // [VOICE-FIELD-SAVE] the field's checkbox is on: the voice goes with the recognised (and edited) text as its
+        // transcription, the words timed from the start of the audio that is sent (the trim cuts its start)
+        org.telegram.ui.VoiceLive.VoiceLiveController.Transcription transcription = null;
+        if (voiceLive != null && !voiceOnce && !DialogObject.isEncryptedDialog(dialog_id)) {
+            final boolean cut = audioTimelineView != null && audioTimelineView.needsCut();
+            transcription = voiceLive.fieldTranscription(cut ? audioTimelineView.getAudioLeftMs() : 0, cut ? audioTimelineView.getAudioRightMs() : -1);
+        }
+        if (rendered != null) {
+            audioToSendPath = rendered.file.getAbsolutePath();
+            audioToSend.size = (int) rendered.file.length();
+            for (TLRPC.DocumentAttribute attribute : audioToSend.attributes) {
+                if (attribute instanceof TLRPC.TL_documentAttributeAudio) {
+                    attribute.duration = rendered.durationMs / 1000.0;
+                    attribute.waveform = rendered.waveform;
+                    if (rendered.waveform == null) attribute.flags &= ~4; else attribute.flags |= 4;
+                    break;
+                }
+            }
+        } else if (audioTimelineView != null && audioTimelineView.needsCut()) {
+            audioTimelineView.setPlaying(false);
+            final String newAudioToSendPath = audioToSendPath + ".ogg";
+            if (MediaController.cropOpusFile(audioToSendPath, newAudioToSendPath, audioTimelineView.getAudioLeftMs(), audioTimelineView.getAudioRightMs())) {
+                try {
+                    new File(audioToSendPath).delete();
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+                try {
+                    new File(newAudioToSendPath).renameTo(new File(audioToSendPath));
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+                for (int a = 0; a < audioToSend.attributes.size(); a++) {
+                    TLRPC.DocumentAttribute attribute = audioToSend.attributes.get(a);
+                    if (attribute instanceof TLRPC.TL_documentAttributeAudio) {
+                        attribute.waveform = MediaController.getWaveform(audioToSendPath);
+                        attribute.duration = audioTimelineView.getNewDuration();
+                        break;
+                    }
+                }
+            }
+        }
+        SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(audioToSend, null, audioToSendPath, dialog_id, replyingMessageObject, getThreadMessage(), transcription != null ? transcription.text : null, null, null, null, notify, scheduleDate, 0, voiceOnce ? 0x7FFFFFFF : 0, null, null, false);
+        if (transcription != null) {
+            params.transcribed = true;
+            if (transcription.timestamps != null) {
+                params.transcription_timestamps = new ArrayList<>();
+                for (int i = 0; i + 1 < transcription.timestamps.length; i += 2) {
+                    final TLGen_TranscriptionTimestamp ts = new TLGen_TranscriptionTimestamp();
+                    ts.offset = transcription.timestamps[i];
+                    ts.time_ms = rendered == null ? transcription.timestamps[i + 1]
+                            : (int) Math.min(rendered.durationMs, Math.round(transcription.timestamps[i + 1] / org.telegram.utils.recorder.audio.OriGramVoiceEffects.speed(voiceEffectSpeed)));
+                    params.transcription_timestamps.add(ts);
+                }
+            }
+        }
+        params.sendMessageChatArguments = parentFragment != null ? parentFragment.getMessageChatSendParams() : null;
+        params.effect_id = effectId;
+        params.payStars = payStars;
+        params.monoForumPeer = getSendMonoForumPeerId();
+        params.suggestionParams = getSendMessageSuggestionParams();
+        sendButton.setEffect(effectId = 0);
+        if (!delegate.hasForwardingMessages()) {
+            MessageObject.SendAnimationData sendAnimationData = new MessageObject.SendAnimationData();
+            sendAnimationData.fromPreview = System.currentTimeMillis() - sentFromPreview < 200;
+            params.sendAnimationData = sendAnimationData;
+        }
+        applyStoryToSendMessageParams(params);
+        SendMessagesHelper.getInstance(currentAccount).sendMessage(params);
+        if (rendered != null && originalPath != null && !originalPath.equals(audioToSendPath)) {
+            new File(originalPath).delete();
+        }
+        if (delegate != null) {
+            delegate.onMessageSend(null, notify, scheduleDate, scheduleRepeatPeriod, payStars);
+        }
+        hideRecordedAudioPanel(true);
+        checkSendButton(true);
+        AndroidUtilities.runOnUIThread(() -> {
+            if (recordCircle != null) {
+                recordCircle.setSendButtonInvisible();
+            }
+        }, 100);
+        millisecondsRecorded = 0;
+    }
+
     protected boolean sendMessageInternal(boolean notify, int scheduleDate, int scheduleRepeatPeriod, long payStars, boolean allowConfirm) {
         if (oriGramPreviewMode) return false;
         final boolean allowConfirmFinal = allowConfirm && !animatorEphemeralMessageVisibility.getValue();
@@ -13026,80 +13208,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 sendVoiceAsText(notify, scheduleDate, scheduleRepeatPeriod, payStars);
                 return;
             } else if (audioToSend != null) {
-                MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
-                if (playing != null && playing == audioToSendMessageObject) {
-                    MediaController.getInstance().cleanupPlayer(true, true);
-                }
-                MediaController.getInstance().cleanRecording(false);
-                MediaDataController.getInstance(currentAccount).pushDraftVoiceMessage(dialog_id, parentFragment != null && parentFragment.isTopic ? parentFragment.getTopicId() : 0, null);
-                // [VOICE-FIELD-SAVE] the field's checkbox is on: the voice goes with the recognised (and edited) text as its
-                // transcription, the words timed from the start of the audio that is sent (the trim cuts its start)
-                org.telegram.ui.VoiceLive.VoiceLiveController.Transcription transcription = null;
-                if (voiceLive != null && !voiceOnce && !DialogObject.isEncryptedDialog(dialog_id)) {
-                    final boolean cut = audioTimelineView != null && audioTimelineView.needsCut();
-                    transcription = voiceLive.fieldTranscription(cut ? audioTimelineView.getAudioLeftMs() : 0, cut ? audioTimelineView.getAudioRightMs() : -1);
-                }
-                if (audioTimelineView != null && audioTimelineView.needsCut()) {
-                    audioTimelineView.setPlaying(false);
-                    final String newAudioToSendPath = audioToSendPath + ".ogg";
-                    if (MediaController.cropOpusFile(audioToSendPath, newAudioToSendPath, audioTimelineView.getAudioLeftMs(), audioTimelineView.getAudioRightMs())) {
-                        try {
-                            new File(audioToSendPath).delete();
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        }
-                        try {
-                            new File(newAudioToSendPath).renameTo(new File(audioToSendPath));
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        }
-                        for (int a = 0; a < audioToSend.attributes.size(); a++) {
-                            TLRPC.DocumentAttribute attribute = audioToSend.attributes.get(a);
-                            if (attribute instanceof TLRPC.TL_documentAttributeAudio) {
-                                attribute.waveform = MediaController.getWaveform(audioToSendPath);
-                                attribute.duration = audioTimelineView.getNewDuration();
-                                break;
-                            }
-                        }
-                    }
-                }
-                SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(audioToSend, null, audioToSendPath, dialog_id, replyingMessageObject, getThreadMessage(), transcription != null ? transcription.text : null, null, null, null, notify, scheduleDate, 0, voiceOnce ? 0x7FFFFFFF : 0, null, null, false);
-                if (transcription != null) {
-                    params.transcribed = true;
-                    if (transcription.timestamps != null) {
-                        params.transcription_timestamps = new ArrayList<>();
-                        for (int i = 0; i + 1 < transcription.timestamps.length; i += 2) {
-                            final TLGen_TranscriptionTimestamp ts = new TLGen_TranscriptionTimestamp();
-                            ts.offset = transcription.timestamps[i];
-                            ts.time_ms = transcription.timestamps[i + 1];
-                            params.transcription_timestamps.add(ts);
-                        }
-                    }
-                }
-                params.sendMessageChatArguments = parentFragment != null ? parentFragment.getMessageChatSendParams() : null;
-                params.effect_id = effectId;
-                params.payStars = payStars;
-                params.monoForumPeer = getSendMonoForumPeerId();
-                params.suggestionParams = getSendMessageSuggestionParams();
-                sendButton.setEffect(effectId = 0);
-                if (!delegate.hasForwardingMessages()) {
-                    MessageObject.SendAnimationData sendAnimationData = new MessageObject.SendAnimationData();
-                    sendAnimationData.fromPreview = System.currentTimeMillis() - sentFromPreview < 200;
-                    params.sendAnimationData = sendAnimationData;
-                }
-                applyStoryToSendMessageParams(params);
-                SendMessagesHelper.getInstance(currentAccount).sendMessage(params);
-                if (delegate != null) {
-                    delegate.onMessageSend(null, notify, scheduleDate, scheduleRepeatPeriod, payStars);
-                }
-                hideRecordedAudioPanel(true);
-                checkSendButton(true);
-                AndroidUtilities.runOnUIThread(() -> {
-                    if (recordCircle != null) {
-                        recordCircle.setSendButtonInvisible();
-                    }
-                }, 100);
-                millisecondsRecorded = 0;
+                sendRecordedVoice(notify, scheduleDate, scheduleRepeatPeriod, payStars);
                 return;
             } else if (richDraftActive && richDraftMessage != null) {
                 sendRichDraft(notify, scheduleDate, scheduleRepeatPeriod, payStars);

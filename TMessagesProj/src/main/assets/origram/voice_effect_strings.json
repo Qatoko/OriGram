@@ -1,0 +1,34 @@
+{
+  "en": {
+    "voice_effect_title": "Voice effects",
+    "voice_effect_original": "Original",
+    "voice_effect_low": "Low",
+    "voice_effect_high": "High",
+    "voice_effect_robot": "Robot",
+    "voice_effect_demon": "Demon",
+    "voice_effect_echo": "Echo",
+    "voice_effect_speed": "Speed",
+    "voice_effect_duration": "Duration after processing: %s",
+    "voice_effect_listen": "Listen",
+    "voice_effect_apply": "Apply",
+    "voice_effect_stop": "Stop",
+    "voice_effect_processing": "Processing…",
+    "voice_effect_error": "Unable to process voice. The original recording is unchanged."
+  },
+  "ru": {
+    "voice_effect_title": "Изменение голоса",
+    "voice_effect_original": "Оригинал",
+    "voice_effect_low": "Низкий",
+    "voice_effect_high": "Высокий",
+    "voice_effect_robot": "Робот",
+    "voice_effect_demon": "Демон",
+    "voice_effect_echo": "Эхо",
+    "voice_effect_speed": "Скорость",
+    "voice_effect_duration": "Итоговая длительность: %s",
+    "voice_effect_listen": "Прослушать",
+    "voice_effect_apply": "Применить",
+    "voice_effect_stop": "Остановить",
+    "voice_effect_processing": "Обработка…",
+    "voice_effect_error": "Не удалось обработать голос. Исходная запись сохранена."
+  }
+}

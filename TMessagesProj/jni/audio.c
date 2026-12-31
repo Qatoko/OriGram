@@ -1787,6 +1787,61 @@ JNIEXPORT jboolean Java_org_telegram_utils_recorder_audio_AudioRecorderNative_nC
     return result == 1;
 }
 
+// Each offline effect render owns its decoder; never touch the shared playback decoder.
+typedef struct {
+    OggOpusFile *file;
+    opus_int64 remaining;
+} VoiceEffectSource;
+
+JNIEXPORT jlong Java_org_telegram_utils_recorder_audio_AudioRecorderNative_nOpenVoiceEffectSource(
+        JNIEnv *env, jclass clazz, jstring path, jlong startMs, jlong endMs) {
+    if (!path || startMs < 0 || (endMs >= 0 && endMs <= startMs)) return 0;
+    const char *name = (*env)->GetStringUTFChars(env, path, NULL);
+    if (!name) return 0;
+    int error = 0;
+    OggOpusFile *file = op_open_file(name, &error);
+    (*env)->ReleaseStringUTFChars(env, path, name);
+    if (!file) return 0;
+    opus_int64 total = op_pcm_total(file, -1);
+    if (total <= 0) { op_free(file); return 0; }
+    for (int i = 0; i < op_link_count(file); ++i) {
+        if (op_channel_count(file, i) != 1) { op_free(file); return 0; }
+    }
+    opus_int64 start = startMs > total / 48 ? total : startMs * 48;
+    opus_int64 end = endMs < 0 || endMs > total / 48 ? total : endMs * 48;
+    if (end <= start || (start > 0 && op_pcm_seek(file, start) != 0)) {
+        op_free(file);
+        return 0;
+    }
+    VoiceEffectSource *source = calloc(1, sizeof(*source));
+    if (!source) { op_free(file); return 0; }
+    source->file = file;
+    source->remaining = end - start;
+    return (jlong) (intptr_t) source;
+}
+
+JNIEXPORT jint Java_org_telegram_utils_recorder_audio_AudioRecorderNative_nReadVoiceEffectSource(
+        JNIEnv *env, jclass clazz, jlong handle, jobject buffer, jint samples) {
+    VoiceEffectSource *source = (VoiceEffectSource *) (intptr_t) handle;
+    if (!source || !buffer || samples <= 0) return -1;
+    int16_t *pcm = (*env)->GetDirectBufferAddress(env, buffer);
+    jlong capacity = (*env)->GetDirectBufferCapacity(env, buffer);
+    if (!pcm || capacity < (jlong) samples * 2) return -1;
+    if (source->remaining <= 0) return 0;
+    int count = op_read(source->file, pcm, (int) MIN(samples, source->remaining), NULL);
+    if (count > 0) source->remaining -= count;
+    if (count == 0 && source->remaining > 0) return -1;
+    return count;
+}
+
+JNIEXPORT void Java_org_telegram_utils_recorder_audio_AudioRecorderNative_nCloseVoiceEffectSource(
+        JNIEnv *env, jclass clazz, jlong handle) {
+    VoiceEffectSource *source = (VoiceEffectSource *) (intptr_t) handle;
+    if (!source) return;
+    op_free(source->file);
+    free(source);
+}
+
 JNIEXPORT jbyteArray Java_org_telegram_utils_recorder_audio_AudioRecorderNative_nGetWaveform(
         JNIEnv *env,
         jclass clazz,
