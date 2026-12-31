@@ -23,9 +23,25 @@ public final class OriGramReactionButton extends OriGramActionButton {
         setTypeface(AndroidUtilities.bold());
         setMaxLines(2);
         image = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(this, AndroidUtilities.dp(24));
-    }
+        android.text.SpannableStringBuilder inline = new android.text.SpannableStringBuilder("\uFFFC").append(label);
+        inline.setSpan(new android.text.style.ReplacementSpan() {
+            @Override public int getSize(android.graphics.Paint paint, CharSequence text, int start, int end,
+                                         android.graphics.Paint.FontMetricsInt fm) {
+                return AndroidUtilities.dp(30);
+            }
 
-    @Override protected int sidePaddingDp() { return 48; }
+            @Override public void draw(Canvas canvas, CharSequence text, int start, int end,
+                                       float x, int top, int y, int bottom, android.graphics.Paint paint) {
+                int size = AndroidUtilities.dp(24);
+                int left = Math.round(x);
+                int center = (top + bottom) / 2;
+                image.setBounds(left, center - size / 2, left + size, center - size / 2 + size);
+                image.draw(canvas);
+            }
+        }, 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        setText(inline);
+        setContentDescription(label);
+    }
 
     public void update(int currentAccount, boolean animated) {
         if (account != currentAccount) {
@@ -63,16 +79,6 @@ public final class OriGramReactionButton extends OriGramActionButton {
     }
 
     public void playReaction() { image.play(); }
-
-    @Override protected void onDraw(Canvas canvas) {
-        super.onDraw(canvas);
-        if (image == null) return;
-        int size = image.getIntrinsicWidth();
-        int left = AndroidUtilities.dp(21);
-        int top = (getHeight() - size) / 2;
-        image.setBounds(left, top, left + size, top + size);
-        image.draw(canvas);
-    }
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();

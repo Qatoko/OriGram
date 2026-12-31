@@ -56,6 +56,30 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     private final IntConsumer choose;
     private final boolean multiple;
     private boolean showChoiceChecks;
+    private String leftColumnTitle, rightColumnTitle;
+    private int choiceColumnSplit = -1;
+
+    /** Two independently selected sets in one stationary, two-column popup. */
+    public void setChoiceColumns(String left, String right, int split) {
+        leftColumnTitle = left;
+        rightColumnTitle = right;
+        choiceColumnSplit = split;
+        releaseHost();
+    }
+
+    private LinearLayout choiceColumn(String heading) {
+        LinearLayout column = new LinearLayout(getContext());
+        column.setOrientation(LinearLayout.VERTICAL);
+        TextView label = OriGramSettingsCapsules.heading(getContext(), provider, heading);
+        label.setTextColor(OriGramSettingsCapsules.secondaryTextColor(
+                Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider),
+                Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, provider)));
+        label.setPadding(dp(4), dp(6), dp(4), dp(6));
+        label.setClickable(false);
+        label.setFocusable(false);
+        column.addView(label, new LinearLayout.LayoutParams(-1, -2));
+        return column;
+    }
 
     /** Optional visible checkmarks for a multi-select whose choices need explicit state. */
     public void setShowChoiceChecks(boolean show) {
@@ -506,7 +530,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
 
         @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setClassName(multiple ? "android.widget.CheckBox" : "android.widget.RadioButton");
+            info.setClassName(multiple && choiceColumnSplit <= 0 ? "android.widget.CheckBox" : "android.widget.RadioButton");
             info.setCheckable(true);
             info.setChecked(checked);
         }
@@ -613,6 +637,23 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             return;
         }
         ChoiceRow[] rows = new ChoiceRow[choices.length];
+        boolean columns = choiceColumnSplit > 0 && choiceColumnSplit < choices.length;
+        LinearLayout leftColumn = null, rightColumn = null;
+        if (columns) {
+            LinearLayout body = new LinearLayout(getContext());
+            body.setOrientation(LinearLayout.HORIZONTAL);
+            body.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            body.setGravity(Gravity.TOP);
+            leftColumn = choiceColumn(leftColumnTitle);
+            rightColumn = choiceColumn(rightColumnTitle);
+            LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, -2, 1f);
+            left.rightMargin = dp(3);
+            body.addView(leftColumn, left);
+            LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, -2, 1f);
+            right.leftMargin = dp(3);
+            body.addView(rightColumn, right);
+            popup.addView(body, new LinearLayout.LayoutParams(Math.max(dp(menuMinWidthDp), getWidth() - dp(10)), -2));
+        }
         for (int i = 0; i < choices.length; i++) {
             final int index = i;
             ChoiceRow row = rows[i] = new ChoiceRow(getContext(), choices[i]);
@@ -623,9 +664,15 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             row.setMinHeight(dp(46));
             row.setMaxLines(2);
             row.setEllipsize(TextUtils.TruncateAt.END);
-            row.setMinimumWidth(Math.max(dp(menuMinWidthDp), getWidth() - dp(10)));
-            int sidePadding = dp(multiple && showChoiceChecks ? 36 : OriGramSettingsCapsules.CONTROL_RADIUS_DP);
-            row.setPadding(sidePadding, dp(10), sidePadding, dp(10));
+            if (columns) {
+                row.setTextSize(OriGramSettingsCapsules.CONTROL_VALUE_SP);
+                row.setMinHeight(dp(48));
+                row.setMinimumWidth(0);
+            } else {
+                row.setMinimumWidth(Math.max(dp(menuMinWidthDp), getWidth() - dp(10)));
+            }
+            int sidePadding = dp(columns ? 4 : multiple && showChoiceChecks ? 36 : OriGramSettingsCapsules.CONTROL_RADIUS_DP);
+            row.setPadding(sidePadding, dp(columns ? 5 : 10), sidePadding, dp(columns ? 5 : 10));
             row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), 0x00000000,
                     Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider), .12f), 0xFF000000));
             row.setFocusable(true);
@@ -639,7 +686,11 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                 updateRows(rows);
                 if (!multiple) overlay.close(true);
             });
-            popup.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            if (columns) {
+                (i < choiceColumnSplit ? leftColumn : rightColumn).addView(row, new LinearLayout.LayoutParams(-1, dp(52)));
+            } else {
+                popup.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            }
         }
         updateRows(rows);
         overlay.open(menuHost, popup);

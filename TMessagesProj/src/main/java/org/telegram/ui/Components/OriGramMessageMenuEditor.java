@@ -591,8 +591,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         ArrayList<String> labels = new ArrayList<>(), actions = new ArrayList<>();
         ArrayList<Boolean> sides = new ArrayList<>();
         ArrayList<Integer> icons = new ArrayList<>();
+        int ownColumnStart = 0;
         for (boolean own : new boolean[]{false, true}) {
-            String prefix = own ? localized("Свои", "Own") : localized("Чужие", "Others");
+            if (own) ownColumnStart = labels.size();
             ArrayList<String> available = new ArrayList<>();
             Collections.addAll(available, GESTURE_NATIVE, GESTURE_NONE, GESTURE_REACTION);
             for (Entry e : ALL_MESSAGE_ENTRIES) {
@@ -602,7 +603,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 }
             }
             for (String action : available) {
-                labels.add(prefix + " · " + compactActionLabel(action));
+                labels.add(compactActionLabel(action));
                 actions.add(action);
                 sides.add(own);
                 icons.add(GESTURE_NATIVE.equals(action) ? R.drawable.ic_ab_back
@@ -618,7 +619,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 true, null);
         control.setStandaloneOverlay(overlay);
         control.setMenuMaxHeightDp(360);
-        control.setShowChoiceChecks(true);
+        control.setChoiceColumns(localized("Чужие", "Others"), localized("Свои", "Own"), ownColumnStart);
         int[] resources = new int[icons.size()];
         for (int i = 0; i < resources.length; i++) resources[i] = icons.get(i);
         control.setChoiceIcons(resources);
@@ -835,23 +836,21 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
         @Override public CompactMenuHolder onCreateViewHolder(ViewGroup parent, int type) {
             Context context = parent.getContext();
-            LinearLayout row = new LinearLayout(context);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setLayoutParams(new RecyclerView.LayoutParams(-1, dp(48)));
+            FrameLayout row = new FrameLayout(context);
+            row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            RecyclerView.LayoutParams rowParams = new RecyclerView.LayoutParams(-1, dp(48));
+            rowParams.bottomMargin = dp(4);
+            row.setLayoutParams(rowParams);
+            OriGramToggleButton action = new OriGramToggleButton(context, provider, "");
+            action.setPadding(dp(40), action.getPaddingTop(), dp(40), action.getPaddingBottom());
+            row.addView(action, new FrameLayout.LayoutParams(-1, -1));
             ImageView grip = new ImageView(context);
             grip.setImageResource(R.drawable.origram_menu_reorder);
             grip.setScaleType(ImageView.ScaleType.CENTER);
             grip.setColorFilter(Theme.getColor(Theme.key_dialogTextGray2, provider));
             grip.setContentDescription(localized("Изменить порядок", "Reorder"));
-            row.addView(grip, new LinearLayout.LayoutParams(dp(36), -1));
-            OriGramToggleButton action = new OriGramToggleButton(context, provider, "");
-            row.addView(action, new LinearLayout.LayoutParams(0, -1, 1));
-            ImageView group = new ImageView(context);
-            group.setImageResource(R.drawable.msg_link);
-            group.setScaleType(ImageView.ScaleType.CENTER);
-            row.addView(group, new LinearLayout.LayoutParams(dp(36), -1));
-            CompactMenuHolder holder = new CompactMenuHolder(row, grip, action, group);
+            row.addView(grip, new FrameLayout.LayoutParams(dp(40), -1, Gravity.LEFT));
+            CompactMenuHolder holder = new CompactMenuHolder(row, grip, action);
             action.setOnClickListener(v -> toggle(holder.getAdapterPosition()));
             action.setOnLongClickListener(v -> {
                 int pos = holder.getAdapterPosition();
@@ -865,34 +864,27 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 drag.startDrag(holder);
                 return true;
             });
-            group.setOnClickListener(v -> toggleGroup(holder.getAdapterPosition()));
             return holder;
         }
 
         @Override public void onBindViewHolder(CompactMenuHolder holder, int position) {
             Entry e = rows.get(position);
             boolean enabled = position < activeCount;
-            boolean grouped = groups.containsKey(e.key);
             holder.action.setText(displayLabel(e, overflow));
             holder.action.setLabelIcon(e.icon);
             holder.action.setChecked(enabled);
             holder.grip.setVisibility(enabled ? View.VISIBLE : View.INVISIBLE);
-            holder.group.setVisibility(enabled ? View.VISIBLE : View.INVISIBLE);
-            holder.group.setEnabled(enabled && (grouped || canJoin(position)));
-            holder.group.setAlpha(holder.group.isEnabled() ? 1f : .35f);
-            holder.group.setColorFilter(Theme.getColor(grouped ? Theme.key_featuredStickers_addButton : Theme.key_dialogTextGray2, provider));
-            holder.group.setContentDescription(grouped ? localized("Разъединить", "Ungroup") : localized("Объединить с предыдущим", "Group with previous"));
+            holder.grip.setEnabled(enabled);
         }
     }
 
     private static final class CompactMenuHolder extends RecyclerView.ViewHolder {
-        final ImageView grip, group;
+        final ImageView grip;
         final OriGramToggleButton action;
-        CompactMenuHolder(View item, ImageView grip, OriGramToggleButton action, ImageView group) {
+        CompactMenuHolder(View item, ImageView grip, OriGramToggleButton action) {
             super(item);
             this.grip = grip;
             this.action = action;
-            this.group = group;
         }
     }
 
