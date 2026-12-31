@@ -3,7 +3,8 @@ package org.telegram.ui;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.Canvas;
+import android.graphics.RectF;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -29,6 +30,9 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeDescription;
 import org.telegram.ui.Components.ViewPagerFixed;
 import org.telegram.ui.Components.OriGramPressMotion;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
+import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
+import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 
 import java.util.ArrayList;
 
@@ -38,6 +42,7 @@ public final class OriGramPremiumPager extends BaseFragment {
     private ViewPagerFixed pager;
     private OriGramPreviewEditor.TabStrip tabs;
     private ImageView backButton;
+    private BlurredBackgroundDrawable tabsGlass, backGlass;
     private static final int TAB_HEIGHT_DP = OriGramSettingsCapsules.CONTROL_MIN_HEIGHT_DP;
     private static final int BACK_SIZE_DP = 46;
     private final TextView[] labels = new TextView[2];
@@ -86,12 +91,12 @@ public final class OriGramPremiumPager extends BaseFragment {
         root.addView(backButton, new FrameLayout.LayoutParams(dp(BACK_SIZE_DP), dp(BACK_SIZE_DP), Gravity.TOP | Gravity.LEFT));
 
         tabs = new OriGramPreviewEditor.TabStrip(context,
-                () -> OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider())) {
+                () -> Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, getResourceProvider()), .12f)) {
             @Override protected void onSelectionProgressChanged(float position) {
                 updateLabelColors(position);
             }
         };
-        tabs.setClipToOutline(true);
+        tabs.setClipToOutline(false);
         tabs.setTabGestures(this::navigateToPage);
         String[] titles = {"Premium", LocaleController.getString(R.string.TelegramBusiness)};
         for (int i = 0; i < labels.length; i++) {
@@ -113,6 +118,7 @@ public final class OriGramPremiumPager extends BaseFragment {
         }
         root.addView(tabs, new FrameLayout.LayoutParams(-1, dp(TAB_HEIGHT_DP), Gravity.TOP | Gravity.LEFT));
         tabs.addOnLayoutChangeListener((v, l, t, rr, b, ol, ot, orr, ob) -> updateIndicator());
+        installHeaderGlass(root);
         topInset = AndroidUtilities.statusBarHeight;
         updateTabsPosition();
         updateTabColors();
@@ -148,6 +154,20 @@ public final class OriGramPremiumPager extends BaseFragment {
         page.setParentLayout(parentLayout);
         View view = page.performCreateView(context);
         pages[position] = page;
+        if (page.listView != null) {
+            // The pager owns the header capture; scrolling either retained
+            // native list must refresh it, not just horizontal page switches.
+            page.listView.addOnScrollListener(new androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+                @Override public void onScrolled(@NonNull androidx.recyclerview.widget.RecyclerView recyclerView, int dx, int dy) {
+                    if (dx != 0 || dy != 0) glassEngine.invalidate();
+                }
+            });
+            page.listView.addOnChildAttachStateChangeListener(new androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListener() {
+                @Override public void onChildViewAttachedToWindow(@NonNull View view) { glassEngine.invalidate(); }
+                @Override public void onChildViewDetachedFromWindow(@NonNull View view) { glassEngine.invalidate(); }
+            });
+        }
+        glassEngine.invalidate();
         WindowInsetsCompat currentInsets = lastInsets != null ? lastInsets : ViewCompat.getRootWindowInsets(fragmentView);
         if (currentInsets != null) page.applyOriGramTabInsets(currentInsets);
         // The second screen is created on demand. Do not keep its particles
@@ -181,23 +201,40 @@ public final class OriGramPremiumPager extends BaseFragment {
         }
     }
 
-    private GradientDrawable rounded(int color, float radius) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(color);
-        drawable.setCornerRadius(dp(radius));
-        return drawable;
+    /** Use exactly the same glass sources, rim and settings fallback as the
+     * native SimpleActionBar. Capture the pager only, never the header itself. */
+    private void installHeaderGlass(FrameLayout root) {
+        BaseFragmentSimpleGlass glass = getBaseSimpleGlass();
+        glass.setViews(root, pager, null, getResourceProvider());
+        glass.setCapture((Canvas canvas, RectF position) -> {
+            ViewPagerFixed content = pager;
+            if (content == null || content.getParent() != root || content.getWidth() == 0) return;
+            int save = canvas.save();
+            canvas.translate(content.getLeft(), content.getTop());
+            content.draw(canvas);
+            canvas.restoreToCount(save);
+        });
+        tabsGlass = glass.factory.create(tabs)
+                .setColorProvider(BlurredBackgroundProviderImpl.simpleActionBar(getResourceProvider()))
+                .setRadius(dp(TAB_HEIGHT_DP / 2f));
+        backGlass = glass.factory.create(backButton)
+                .setColorProvider(BlurredBackgroundProviderImpl.simpleActionBar(getResourceProvider()))
+                .setRadius(dp(BACK_SIZE_DP / 2f));
+        tabs.setBackground(tabsGlass);
+        tabs.setPadding(dp(3), dp(3), dp(3), dp(3));
+        backButton.setBackground(backGlass);
+        backButton.setPadding(0, 0, 0, 0);
+        backButton.setForeground(Theme.createSimpleSelectorRoundRectDrawable(dp(BACK_SIZE_DP / 2f),
+                0, Theme.getColor(Theme.key_listSelector, getResourceProvider()), 0xff000000));
     }
 
     private void updateTabColors() {
         if (tabs == null || backButton == null) return;
-        tabs.setBackground(rounded(OriGramSettingsCapsules.sectionSurfaceColor(getResourceProvider()),
-                OriGramSettingsCapsules.SECTION_RADIUS_DP));
-        backButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(BACK_SIZE_DP / 2f),
-                OriGramSettingsCapsules.sectionSurfaceColor(getResourceProvider()),
-                Theme.getColor(Theme.key_listSelector, getResourceProvider()), 0xff000000));
         backButton.setColorFilter(OriGramSettingsCapsules.selectionLabelColor(getResourceProvider(), false));
         updateLabelColors(tabs.getSelectionPosition());
+        glassEngine.invalidate();
         tabs.invalidate();
+        backButton.invalidate();
     }
 
     private void updateLabelColors(float position) {
@@ -213,6 +250,7 @@ public final class OriGramPremiumPager extends BaseFragment {
     private void updateIndicator() {
         if (tabs == null || pager == null) return;
         tabs.followPagerPosition(pager.getPositionAnimated(), OriGramPressMotion.canAnimate(pager));
+        glassEngine.invalidate();
     }
 
     private void updateTabsPosition() {
@@ -314,6 +352,11 @@ public final class OriGramPremiumPager extends BaseFragment {
     }
 
     private void releasePages() {
+        if (tabsGlass != null) glassEngine.unregisterDrawable(tabsGlass);
+        if (backGlass != null) glassEngine.unregisterDrawable(backGlass);
+        if (tabs != null) tabs.setBackground(null);
+        if (backButton != null) backButton.setBackground(null);
+        tabsGlass = backGlass = null;
         if (activePage >= 0 && pages[activePage] != null) {
             if (fullyVisible) pages[activePage].onBecomeFullyHidden();
             pages[activePage].onPause();
