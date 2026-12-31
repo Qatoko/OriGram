@@ -346,6 +346,7 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
         }
         final SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow[] popup = new SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow[1];
         int xoff = 0, yoff = 0;
+        int popupOffsetX = 0, popupGravity = Gravity.TOP | Gravity.RIGHT;
         AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable scrimDrawable = null;
         View scrimDrawableParent = null;
         if (cell != null) {
@@ -361,9 +362,27 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
             }
         }
         if (cell == null) {
-            yoff = -anchor.getHeight() / 2 - AndroidUtilities.dp(16);
             int popupWidth = (int) Math.min(AndroidUtilities.dp(340 - 16), AndroidUtilities.displaySize.x * .95f);
-            xoff = popupWidth / 2;
+            android.graphics.Rect emoji = anchor instanceof OriGramReactionButton
+                    ? ((OriGramReactionButton) anchor).getReactionAnchorBounds()
+                    : new android.graphics.Rect(anchor.getWidth() / 2, anchor.getHeight() / 2,
+                            anchor.getWidth() / 2, anchor.getHeight() / 2);
+            int[] location = new int[2];
+            anchor.getLocationOnScreen(location);
+            android.graphics.Rect visible = new android.graphics.Rect();
+            anchor.getWindowVisibleDisplayFrame(visible);
+            int center = location[0] + emoji.centerX();
+            int margin = AndroidUtilities.dp(4);
+            int minLeft = visible.left + margin;
+            int maxLeft = Math.max(minLeft, visible.right - margin - popupWidth);
+            int left = Math.max(minLeft, Math.min(maxLeft, center - popupWidth / 2));
+            popupGravity = Gravity.TOP | Gravity.LEFT;
+            popupOffsetX = left - location[0];
+            // The native picker uses this coordinate for its pointer and opening pivot.
+            int localCenter = center - left;
+            xoff = localCenter + (localCenter > AndroidUtilities.dp(170)
+                    ? AndroidUtilities.dp(7) : -AndroidUtilities.dp(9));
+            yoff = emoji.bottom - anchor.getHeight() - AndroidUtilities.dp(4);
         }
         Context pickerContext = embeddedHost != null ? embeddedHost.getContext() : getContext();
         if (pickerContext == null) return;
@@ -428,7 +447,7 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
                 selectAnimatedEmojiDialog = null;
             }
         };
-        popup[0].showAsDropDown(anchor, 0, yoff, Gravity.TOP | Gravity.RIGHT);
+        popup[0].showAsDropDown(anchor, popupOffsetX, yoff, popupGravity);
         popup[0].dimBehind();
     }
 

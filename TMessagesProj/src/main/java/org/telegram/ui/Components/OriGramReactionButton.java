@@ -78,6 +78,23 @@ public final class OriGramReactionButton extends OriGramActionButton {
         }
     }
 
+    /** The inline emoji is drawn in TextView layout coordinates, not row coordinates. */
+    public android.graphics.Rect getReactionAnchorBounds() {
+        android.graphics.Rect bounds = new android.graphics.Rect(image.getBounds());
+        if (!bounds.isEmpty()) {
+            bounds.offset(getCompoundPaddingLeft() - getScrollX(), getTotalPaddingTop() - getScrollY());
+        } else {
+            android.text.Layout layout = getLayout();
+            int size = AndroidUtilities.dp(24);
+            int x = layout == null ? getWidth() / 2 - size / 2
+                    : getCompoundPaddingLeft() + Math.round(Math.min(layout.getPrimaryHorizontal(0),
+                            layout.getPrimaryHorizontal(1))) - getScrollX();
+            int y = getHeight() / 2 - size / 2;
+            bounds.set(x, y, x + size, y + size);
+        }
+        return bounds;
+    }
+
     public void playReaction() { image.play(); }
 
     @Override protected void onAttachedToWindow() {
