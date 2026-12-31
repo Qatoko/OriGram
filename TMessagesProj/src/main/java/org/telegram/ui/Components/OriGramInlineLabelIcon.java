@@ -224,13 +224,13 @@ public final class OriGramInlineLabelIcon {
         }
         int[] ridges = new int[count];
         int used = 0;
-        for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++) {
+        for (int y = 2; y < h - 2; y++) for (int x = 2; x < w - 2; x++) {
             int i = y * w + x, d = distance[i];
             if (d < 1400) continue;
-            if (ridge(d, distance[i - 1], distance[i + 1])
-                    || ridge(d, distance[i - w], distance[i + w])
-                    || ridge(d, distance[i - w - 1], distance[i + w + 1])
-                    || ridge(d, distance[i - w + 1], distance[i + w - 1])) {
+            if (ridge(d, distance[i - 2], distance[i + 2])
+                    || ridge(d, distance[i - 2 * w], distance[i + 2 * w])
+                    || ridge(d, distance[i - 2 * w - 2], distance[i + 2 * w + 2])
+                    || ridge(d, distance[i - 2 * w + 2], distance[i + 2 * w - 2])) {
                 ridges[used++] = d;
             }
         }
@@ -269,7 +269,7 @@ public final class OriGramInlineLabelIcon {
     }
 
     private static boolean ridge(int center, int a, int b) {
-        return center >= a && center >= b && (center > a || center > b);
+        return center - a >= 650 && center - b >= 650;
     }
 
     private static float sampleAlpha(int[] alpha, int w, int h, float x, float y) {
