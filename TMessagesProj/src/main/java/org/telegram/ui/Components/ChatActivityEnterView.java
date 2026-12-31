@@ -11826,7 +11826,27 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     public void onDestroy() {
         if (oriGramPreviewMode) {
+            if (destroyed) return;
             destroyed = true;
+            // Do not leave composer animations running against a recycled sample.
+            if (runningAnimation != null) {
+                AnimatorSet old = runningAnimation;
+                runningAnimation = null;
+                old.cancel();
+            }
+            if (runningAnimation2 != null) {
+                AnimatorSet old = runningAnimation2;
+                runningAnimation2 = null;
+                old.cancel();
+            }
+            if (attachButtonAnimator != null) {
+                attachButtonAnimator.cancel();
+                attachButtonAnimator = null;
+            }
+            if (setTextFieldRunnable != null) {
+                AndroidUtilities.cancelRunOnUIThread(setTextFieldRunnable);
+                setTextFieldRunnable = null;
+            }
             if (formatOptions != null) {
                 formatOptions.dismiss();
                 formatOptions = null;
@@ -13659,6 +13679,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     public void checkSendButton(boolean animated) {
+        if (oriGramPreviewMode && destroyed) return;
         if (editingMessageObject != null || recordingAudioVideo) {
             return;
         }
@@ -22294,7 +22315,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (wasHeight > 0 && textFieldContainer.getMeasuredHeight() != wasHeight) {
             for (int i = 0; i < 2; ++i) {
                 final View view = i == 0 ? aiButton : richButton;
-                if (i == 0 && SharedConfig.MessageOption.HIDE_AI_EDITOR.enabled()) continue;
+                if (view == null || i == 0 && SharedConfig.MessageOption.HIDE_AI_EDITOR.enabled()) continue;
                 view.setTranslationY(view.getTranslationY() + textFieldContainer.getMeasuredHeight() - wasHeight);
                 view.animate()
                     .translationY(0)
