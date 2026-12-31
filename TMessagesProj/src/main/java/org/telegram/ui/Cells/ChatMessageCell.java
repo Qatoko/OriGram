@@ -20213,6 +20213,26 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 sideStartX = AndroidUtilities.lerp(besideCircle, Math.min(sideStartX + offsetX, maxX), getVideoTranscriptionProgress());
             }
         }
+        // Round-video metadata occupies the bottom strip, independently of the side button's X.
+        // Keep the entire action stack above it; drawCommentButton extends counted comments
+        // upwards, so the bottom edge is still sideStartY + 32dp before that adjustment.
+        if (isRoundVideo && !isCompactLayout() && !currentMessageObject.isRoundOnce()
+                && getVideoTranscriptionProgress() == 0f && shouldDrawTimeOnMedia()
+                && drawTime && timeLayout != null && drawSideButton != SIDE_BUTTON_SPONSORED_CLOSE) {
+            final float metadataTop;
+            if (reactionsLayoutInBubble.isEmpty) {
+                // Same bottom-aligned 18dp capsule as drawTimeInternal.
+                metadataTop = photoImage.getImageY2() - dp(18);
+            } else {
+                final float timeLayoutBottom = layoutHeight
+                        + (transitionParams.animateBackgroundBoundsInner ? transitionParams.deltaBottom : 0)
+                        + (drawPinnedBottom ? dp(1) : 0);
+                metadataTop = timeLayoutBottom - dp(drawPinnedBottom ? 4 : 5)
+                        - reactionsLayoutInBubble.getCurrentTotalHeight(transitionParams.animateChangeProgress)
+                        - dp(23);
+            }
+            sideStartY = Math.min(sideStartY, metadataTop - dp(32 + 8));
+        }
         sideButtonVisible = true;
         if (drawSideButton == 3) {
             if (!(enterTransitionInProgress && !currentMessageObject.isVoice())) {
