@@ -31,8 +31,9 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
 
     private static final int ROW_GENERAL_HEADER = 0;
     private static final int ROW_NOISE_SUPPRESSION = 1;
-    private static final int ROW_GENERAL_INFO = 2;
-    private static final int ROW_COUNT = 3;
+    private static final int ROW_VOICE_EFFECTS = 2;
+    private static final int ROW_GENERAL_INFO = 3;
+    private static final int ROW_COUNT = 4;
 
     private RecyclerListView listView;
     private ListAdapter adapter;
@@ -76,6 +77,8 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
     private void onRowClicked(int position) {
         if (position == ROW_NOISE_SUPPRESSION) {
             showNoiseSuppressionChoice();
+        } else if (position == ROW_VOICE_EFFECTS && getParentActivity() != null) {
+            showDialog(new org.telegram.ui.Components.OriGramVoicePresetSheet(getParentActivity(), getResourceProvider()));
         }
     }
 
@@ -121,7 +124,7 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
-            return holder.getAdapterPosition() == ROW_NOISE_SUPPRESSION;
+            return holder.getAdapterPosition() == ROW_NOISE_SUPPRESSION || holder.getAdapterPosition() == ROW_VOICE_EFFECTS;
         }
 
         @NonNull
@@ -148,12 +151,16 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
                 ((HeaderCell) holder.itemView).setText(LocaleController.getString(R.string.AudioRecorderSettings));
             } else if (holder.getItemViewType() == TYPE_VALUE) {
                 TextSettingsCell cell = (TextSettingsCell) holder.itemView;
+                if (position == ROW_VOICE_EFFECTS) {
+                    cell.setText(OriGramSettingsStrings.ogText("voice_effect_manage"), false);
+                    return;
+                }
                 cell.setTextAndValue(
                         LocaleController.getString(R.string.AudioRecorderNoiseSuppression),
                         noiseSuppressionLabel(
                                 SharedSettings.audioRecorderNoiseSuppression.get()
                         ),
-                        false
+                        true
                 );
             } else {
                 ((TextInfoPrivacyCell) holder.itemView).setText(
@@ -167,7 +174,7 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
             if (position == ROW_GENERAL_HEADER) {
                 return TYPE_HEADER;
             }
-            if (position == ROW_NOISE_SUPPRESSION) {
+            if (position == ROW_NOISE_SUPPRESSION || position == ROW_VOICE_EFFECTS) {
                 return TYPE_VALUE;
             }
             return TYPE_INFO;

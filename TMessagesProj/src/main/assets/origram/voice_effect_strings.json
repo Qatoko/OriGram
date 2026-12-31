@@ -13,7 +13,19 @@
     "voice_effect_apply": "Apply",
     "voice_effect_stop": "Stop",
     "voice_effect_processing": "Processing…",
-    "voice_effect_error": "Unable to process voice. The original recording is unchanged."
+    "voice_effect_error": "Unable to process voice. The original recording is unchanged.",
+    "voice_effect_manage": "Voice presets",
+    "voice_effect_create": "Create voice",
+    "voice_effect_name": "Voice name",
+    "voice_effect_pitch": "Pitch",
+    "voice_effect_modulation": "Robotic modulation",
+    "voice_effect_frequency": "Modulation frequency",
+    "voice_effect_delay": "Echo delay",
+    "voice_effect_hz": "%s Hz",
+    "voice_effect_ms": "%s ms",
+    "voice_effect_save": "Save",
+    "voice_effect_reset": "Reset to default",
+    "voice_effect_delete": "Delete preset"
   },
   "ru": {
     "voice_effect_title": "Изменение голоса",
@@ -29,6 +41,18 @@
     "voice_effect_apply": "Применить",
     "voice_effect_stop": "Остановить",
     "voice_effect_processing": "Обработка…",
-    "voice_effect_error": "Не удалось обработать голос. Исходная запись сохранена."
+    "voice_effect_error": "Не удалось обработать голос. Исходная запись сохранена.",
+    "voice_effect_manage": "Голосовые эффекты",
+    "voice_effect_create": "Создать голос",
+    "voice_effect_name": "Название голоса",
+    "voice_effect_pitch": "Высота голоса",
+    "voice_effect_modulation": "Роботизация",
+    "voice_effect_frequency": "Частота модуляции",
+    "voice_effect_delay": "Задержка эха",
+    "voice_effect_hz": "%s Гц",
+    "voice_effect_ms": "%s мс",
+    "voice_effect_save": "Сохранить",
+    "voice_effect_reset": "Сбросить параметры",
+    "voice_effect_delete": "Удалить голос"
   }
 }

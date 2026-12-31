@@ -57,10 +57,12 @@ public final class OriGramVoiceEffects {
 
     public static void renderAsync(String source, long startMs, long endMs, int effect,
                                    int speedIndex, Callback callback) {
+        // Freeze the profile for this job; edits cannot change processing halfway through.
+        final OriGramVoicePresets.Preset preset = OriGramVoicePresets.get(effect);
         EXECUTOR.execute(() -> {
             Result result = null;
             try {
-                result = render(source, startMs, endMs, effect, speedIndex);
+                result = render(source, startMs, endMs, preset, speedIndex);
             } catch (Throwable error) {
                 FileLog.e(error);
             }
@@ -69,7 +71,7 @@ public final class OriGramVoiceEffects {
         });
     }
 
-    private static Result render(String source, long startMs, long endMs, int effect,
+    private static Result render(String source, long startMs, long endMs, OriGramVoicePresets.Preset preset,
                                  int speedIndex) throws Exception {
         File original = new File(source);
         if (!original.isFile() || original.getParentFile() == null) throw new IOException("Missing voice draft");
@@ -83,14 +85,14 @@ public final class OriGramVoiceEffects {
             output = File.createTempFile("voice_effect_", ".ogg", original.getParentFile());
             encoder = AudioRecorderNative.create(output, RATE, null, 0, -1);
             if (encoder == null) throw new IOException("Cannot create Opus encoder");
-            float pitch = effect == LOW ? .76f : effect == HIGH ? 1.34f : effect == DEMON ? .64f : 1f;
+            float pitch = preset.pitch / 100f;
             sonic = new SonicAudioProcessor();
             sonic.setSpeed(speed(speedIndex));
             sonic.setPitch(pitch);
             sonic.configure(new AudioProcessor.AudioFormat(RATE, 1, C.ENCODING_PCM_16BIT));
             sonic.flush();
             boolean active = sonic.isActive();
-            PcmWriter writer = new PcmWriter(encoder, effect);
+            PcmWriter writer = new PcmWriter(encoder, preset);
             ByteBuffer input = ByteBuffer.allocateDirect(BLOCK * 2).order(ByteOrder.nativeOrder());
             while (true) {
                 input.clear();
@@ -133,16 +135,16 @@ public final class OriGramVoiceEffects {
 
     private static final class PcmWriter {
         private final AudioRecorderNative encoder;
-        private final int effect;
+        private final OriGramVoicePresets.Preset preset;
         private final ByteBuffer buffer = ByteBuffer.allocateDirect(BLOCK * 2).order(ByteOrder.nativeOrder());
         private final short[] delay;
         private int delayPosition;
         private long samples;
 
-        PcmWriter(AudioRecorderNative encoder, int effect) {
+        PcmWriter(AudioRecorderNative encoder, OriGramVoicePresets.Preset preset) {
             this.encoder = encoder;
-            this.effect = effect;
-            delay = effect == ECHO ? new short[RATE * 19 / 100] : null;
+            this.preset = preset;
+            delay = preset.echo > 0 ? new short[RATE * preset.delay / 1000] : null;
         }
 
         void write(ByteBuffer data) throws IOException {
@@ -154,13 +156,15 @@ public final class OriGramVoiceEffects {
                 for (int i = 0; i < count; i++) {
                     short input = data.getShort();
                     double value = input;
-                    if (effect == ROBOT) {
-                        value *= .25 + .75 * Math.sin(2 * Math.PI * 45 * (samples % RATE) / RATE);
-                    } else if (effect == DEMON) {
-                        value *= .85 + .15 * Math.sin(2 * Math.PI * 28 * (samples % RATE) / RATE);
-                    } else if (delay != null) {
-                        value = .68 * input + .30 * delay[delayPosition];
-                        delay[delayPosition] = input;
+                    if (preset.modulation > 0) {
+                        double depth = preset.modulation / 100.0;
+                        value *= 1.0 - depth + depth * Math.sin(2 * Math.PI * preset.frequency * (samples % RATE) / RATE);
+                    }
+                    if (delay != null) {
+                        double wet = preset.echo / 100.0;
+                        double dry = value;
+                        value = (1.0 - wet) * dry + wet * delay[delayPosition];
+                        delay[delayPosition] = (short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, Math.round(dry)));
                         delayPosition = (delayPosition + 1) % delay.length;
                     }
                     buffer.putShort((short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, Math.round(value))));

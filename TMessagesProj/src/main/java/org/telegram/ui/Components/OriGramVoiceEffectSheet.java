@@ -5,6 +5,9 @@ import android.net.Uri;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import org.telegram.utils.recorder.audio.OriGramVoicePresets;
+import java.util.ArrayList;
 import android.widget.TextView;
 
 import androidx.media3.common.AudioAttributes;
@@ -28,7 +31,9 @@ public final class OriGramVoiceEffectSheet extends BottomSheet {
     private final String source;
     private final long startMs, endMs, selectedDurationMs;
     private final Theme.ResourcesProvider provider;
-    private final TextView[] chips = new TextView[6];
+    private final ArrayList<OriGramVoicePresets.Preset> presets = OriGramVoicePresets.all();
+    private final TextView[] chips = new TextView[presets.size()];
+    private OriGramCapsuleSlider speedSlider;
     private final TextView duration;
     private final OriGramActionButton listen, apply;
     private int effect, speed, generation;
@@ -48,7 +53,7 @@ public final class OriGramVoiceEffectSheet extends BottomSheet {
         this.startMs = startMs;
         this.endMs = endMs;
         this.selectedDurationMs = selectedDurationMs;
-        this.effect = effect;
+        this.effect = OriGramVoicePresets.get(effect).id;
         this.speed = speed;
         setOriGramDragHandle(true);
         setOriGramCompactHandlePadding(true);
@@ -63,30 +68,44 @@ public final class OriGramVoiceEffectSheet extends BottomSheet {
         title.setTypeface(AndroidUtilities.bold());
         content.addView(title, new LinearLayout.LayoutParams(-1, px(42)));
 
-        String[] keys = {"voice_effect_original", "voice_effect_low", "voice_effect_high",
-                "voice_effect_robot", "voice_effect_demon", "voice_effect_echo"};
-        for (int row = 0; row < 2; row++) {
+        ScrollView scroll = new ScrollView(context);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout grid = new LinearLayout(context);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(grid, new ScrollView.LayoutParams(-1, -2));
+        for (int row = 0; row < (presets.size() + 2) / 3; row++) {
             LinearLayout strip = new LinearLayout(context);
             for (int column = 0; column < 3; column++) {
                 final int index = row * 3 + column;
-                TextView chip = chips[index] = label(context, text(keys[index]), 15);
+                if (index >= presets.size()) {
+                    strip.addView(new View(context), new LinearLayout.LayoutParams(0, px(48), 1f));
+                    continue;
+                }
+                final OriGramVoicePresets.Preset preset = presets.get(index);
+                TextView chip = chips[index] = label(context, preset.title(), 15);
+                chip.setMaxLines(2);
+                chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 chip.setFocusable(true);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, px(48), 1f);
                 if (column > 0) lp.leftMargin = px(5);
                 strip.addView(chip, lp);
                 chip.setOnClickListener(v -> {
-                    if (this.effect == index) return;
+                    if (this.effect == preset.id) return;
                     stopAudition();
-                    this.effect = index;
+                    this.effect = preset.id;
+                    this.speed = preset.speed;
+                    speedSlider.setState(0, OriGramVoiceEffects.SPEED_COUNT - 1, this.speed);
                     refresh();
                 });
             }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.bottomMargin = px(5);
-            content.addView(strip, lp);
+            grid.addView(strip, lp);
         }
+        content.addView(scroll, new LinearLayout.LayoutParams(-1, Math.min(px(53 * ((presets.size() + 2) / 3)), Math.max(px(106), Math.min(px(212), AndroidUtilities.displaySize.y / 3)))));
+        setOriGramNavigationScroll(scroll);
 
-        OriGramCapsuleSlider slider = new OriGramCapsuleSlider(context, provider, text("voice_effect_speed"),
+        OriGramCapsuleSlider slider = speedSlider = new OriGramCapsuleSlider(context, provider, text("voice_effect_speed"),
                 OriGramVoiceEffects::speedLabel, v -> {
                     if (this.speed == v) return;
                     stopAudition();
@@ -140,9 +159,10 @@ public final class OriGramVoiceEffectSheet extends BottomSheet {
         int normal = Theme.getColor(Theme.key_dialogTextBlack, provider);
         int selected = androidx.core.graphics.ColorUtils.blendARGB(base, accent, .18f);
         for (int i = 0; i < chips.length; i++) {
-            chips[i].setBackground(Theme.createRoundRectDrawable(px(16), i == effect ? selected : base));
-            chips[i].setTextColor(i == effect ? accent : normal);
-            chips[i].setSelected(i == effect);
+            boolean checked = presets.get(i).id == effect;
+            chips[i].setBackground(Theme.createRoundRectDrawable(px(16), checked ? selected : base));
+            chips[i].setTextColor(checked ? accent : normal);
+            chips[i].setSelected(checked);
         }
         long ms = audition != null ? audition.durationMs : Math.round(selectedDurationMs / OriGramVoiceEffects.speed(speed));
         long seconds = Math.max(0, Math.round(ms / 1000.0));
