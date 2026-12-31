@@ -10,6 +10,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewConfiguration;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import androidx.annotation.NonNull;
@@ -266,6 +267,10 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
     private boolean metricsInitialized;
     private boolean alignBoundaryPending;
     private boolean commonInsetsManagedExternally;
+    private MotionEvent tabsDown;
+    private RecyclerView tabsScrollTarget;
+    private boolean tabsVerticalGesture;
+    private final int[] tabsRootLocation = new int[2], tabsTargetLocation = new int[2];
 
     private final RecyclerPagerModel.ScrollHost scrollHost = new RecyclerPagerModel.ScrollHost() {
         @Override
@@ -1042,20 +1047,96 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
         }
     }
 
-    /** Stops vertical motion on a new touch; common-row gestures are never forwarded to the pager. */
+    private boolean isTabsHit(float x, float y) {
+        return tabs != null && tabs.getVisibility() == VISIBLE && !transitioning
+                && x >= tabs.getX() && x < tabs.getX() + tabs.getWidth()
+                && y >= tabs.getY() && y < tabs.getY() + tabs.getHeight();
+    }
+
+    private void clearTabsDown() {
+        if (tabsDown != null) {
+            tabsDown.recycle();
+            tabsDown = null;
+        }
+    }
+
+    /** Route directly to the native RecyclerView gesture handler, without
+     * hitting or clicking a row underneath the detached tabs. */
+    private void sendTabsScroll(MotionEvent event) {
+        RecyclerView target = tabsScrollTarget;
+        if (target == null) return;
+        getLocationInWindow(tabsRootLocation);
+        target.getLocationInWindow(tabsTargetLocation);
+        MotionEvent local = MotionEvent.obtain(event);
+        local.offsetLocation(tabsRootLocation[0] - tabsTargetLocation[0],
+                tabsRootLocation[1] - tabsTargetLocation[1]);
+        try {
+            target.onTouchEvent(local);
+        } finally {
+            local.recycle();
+        }
+    }
+
+    /** Tabs retain taps and horizontal gestures; a vertical drag joins the same
+     * nested scrolling/fling pipeline as a drag on the actual transaction list. */
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+        final int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            clearTabsDown();
+            tabsScrollTarget = null;
+            tabsVerticalGesture = false;
             if (debugLoggingEnabled) {
                 debugGestureId++;
                 debugLastBlockedLogTime = 0;
                 debugEvent("TOUCH_DOWN", null, 0, 0, true);
             }
             stopScrolling();
-        } else if (event.getActionMasked() == MotionEvent.ACTION_UP
-                || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-            debugEvent(event.getActionMasked() == MotionEvent.ACTION_UP ? "TOUCH_UP" : "TOUCH_CANCEL", null, 0, 0, true);
+            if (isTabsHit(event.getX(), event.getY())) tabsDown = MotionEvent.obtain(event);
+            boolean handled = super.dispatchTouchEvent(event);
+            return handled || tabsDown != null;
         }
+
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            debugEvent(action == MotionEvent.ACTION_UP ? "TOUCH_UP" : "TOUCH_CANCEL", null, 0, 0, true);
+        }
+        if (tabsVerticalGesture) {
+            sendTabsScroll(event);
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                tabsScrollTarget = null;
+                tabsVerticalGesture = false;
+            }
+            return true;
+        }
+
+        if (tabsDown != null && action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1) {
+            float dx = Math.abs(event.getX() - tabsDown.getX());
+            float dy = Math.abs(event.getY() - tabsDown.getY());
+            int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+            if (dy > slop && dy > dx && !transitioning) {
+                resolveActive();
+                RecyclerView target = activeView != null ? activeView : commonView;
+                if (target != null && target.isAttachedToWindow() && target.getLayoutManager() != null
+                        && target.getLayoutManager().canScrollVertically()) {
+                    MotionEvent cancel = MotionEvent.obtain(event);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(cancel);
+                    cancel.recycle();
+                    tabsVerticalGesture = true;
+                    tabsScrollTarget = target;
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    sendTabsScroll(tabsDown);
+                    clearTabsDown();
+                    sendTabsScroll(event);
+                    return true;
+                }
+                clearTabsDown();
+            } else if (dx > slop && dx >= dy) {
+                clearTabsDown();
+            }
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                || action == MotionEvent.ACTION_POINTER_DOWN) clearTabsDown();
         return super.dispatchTouchEvent(event);
     }
 
@@ -1066,6 +1147,9 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
     }
     @Override
     protected void onDetachedFromWindow() {
+        clearTabsDown();
+        tabsScrollTarget = null;
+        tabsVerticalGesture = false;
         stopScrolling();
         getViewTreeObserver().removeOnPreDrawListener(preDrawListener);
         super.onDetachedFromWindow();
