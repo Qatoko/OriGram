@@ -126,6 +126,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
     private ArrayList<TLGen_ConnectedBot> bots = new ArrayList<>();
     private TLGen_Authorization currentSession;
     private boolean loading;
+    private boolean sessionsLoaded;
     private UndoView undoView;
 //    private RecyclerItemsEnterAnimator itemsEnterAnimator;
     private int ttlDays;
@@ -295,6 +296,10 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         itemAnimator.setDelayAnimations(false);
         listView.setItemAnimator(itemAnimator);
         listView.setOnItemClickListener((view, position) -> {
+            if (position == noOtherSessionsRow) {
+                if (!loading && !sessionsLoaded) loadSessions(false);
+                return;
+            }
             if (position == recentSessionRow) return;
             if (position == ttlRow || position == qrCodeRow) {
                 return; // the dropdown and QR capsule own their clicks
@@ -440,6 +445,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                     final TLGen_Authorization authorization;
                     boolean isCurrentSession = false;
                     if (position == currentSessionRow) {
+                        if (currentSession == null) return;
                         authorization = currentSession;
                         isCurrentSession = true;
                     } else if (position >= otherSessionsStartRow && position < otherSessionsEndRow) {
@@ -649,15 +655,17 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         if (loading) {
             return;
         }
-        if (!silent) {
-            loading = true;
+        loading = true;
+        if (!sessionsLoaded) {
+            updateRows();
+            if (listAdapter != null) listAdapter.notifyDataSetChanged();
         }
         if (currentType == 0) {
             TLMethod_account_getAuthorizations req = new TLMethod_account_getAuthorizations();
             int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 loading = false;
-                int oldItemsCount = listAdapter != null ? listAdapter.getItemCount() : 0;
-                if (error == null) {
+                if (error == null && response instanceof TLGen_account_Authorizations) {
+                    sessionsLoaded = true;
                     sessions.clear();
                     passwordSessions.clear();
                     TLGen_account_Authorizations res = (TLGen_account_Authorizations) response;
@@ -672,12 +680,8 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                         }
                     }
                     ttlDays = res.authorization_ttl_days;
-                    updateRows();
-                    if (delegate != null) {
-                        delegate.sessionsLoaded();
-                    }
                 }
-//                itemsEnterAnimator.showItemsAnimated(oldItemsCount + 1);
+                updateRows();
                 if (listAdapter != null) {
                     listAdapter.notifyDataSetChanged();
                 }
@@ -698,14 +702,14 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             TLMethod_account_getWebAuthorizations req = new TLMethod_account_getWebAuthorizations();
             int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 loading = false;
-                if (error == null) {
+                if (error == null && response instanceof TLGen_account_WebAuthorizations) {
+                    sessionsLoaded = true;
                     sessions.clear();
                     TLGen_account_WebAuthorizations res = (TLGen_account_WebAuthorizations) response;
                     MessagesController.getInstance(currentAccount).putUsers(res.users, false);
                     sessions.addAll(res.authorizations);
-                    updateRows();
                 }
-//                itemsEnterAnimator.showItemsAnimated(0);
+                updateRows();
                 if (listAdapter != null) {
                     listAdapter.notifyDataSetChanged();
                 }
@@ -768,11 +772,12 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             qrCodeRow = rowCount++;
             qrCodeDividerRow = rowCount++;
         }
-        if (loading) {
-            if (currentType == 0) {
+        if (!sessionsLoaded) {
+            if (currentType == TYPE_DEVICES) {
                 currentSessionSectionRow = rowCount++;
                 currentSessionRow = rowCount++;
             }
+            noOtherSessionsRow = rowCount++;
             return;
         }
         if (currentSession != null) {
@@ -835,6 +840,56 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
     private final int VIEW_TYPE_SCANQR = 5;
     private final int VIEW_TYPE_SETTINGS = 6;
     private final int VIEW_TYPE_RECENT_SESSION = 7;
+    private final int VIEW_TYPE_SESSION_STATUS = 8;
+
+    private final class SessionStatusRow extends FrameLayout implements Theme.Colorable {
+        final LinearLayout surface;
+        final android.widget.ProgressBar progress;
+        final TextView label;
+
+        SessionStatusRow(Context context) {
+            super(context);
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            OriGramSettingsCapsules.applyRowInsets(this, false);
+            surface = new LinearLayout(context);
+            surface.setGravity(Gravity.CENTER);
+            surface.setPadding(dp(12), dp(14), dp(12), dp(14));
+            progress = new android.widget.ProgressBar(context);
+            progress.setIndeterminate(true);
+            LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(dp(20), dp(20));
+            progressParams.rightMargin = dp(8);
+            surface.addView(progress, progressParams);
+            label = new TextView(context);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            label.setGravity(Gravity.CENTER);
+            surface.addView(label, new LinearLayout.LayoutParams(-2, -2));
+            addView(surface, new FrameLayout.LayoutParams(-1, -2));
+            updateColors();
+        }
+
+        void bind() {
+            boolean pending = !sessionsLoaded && loading;
+            progress.setVisibility(pending ? View.VISIBLE : View.GONE);
+            label.setText(getString(pending ? (currentType == TYPE_DEVICES ? R.string.OriGramLoadingDevices : R.string.OriGramLoadingWebSessions) : !sessionsLoaded ? R.string.OriGramSessionsLoadFailed : currentType == TYPE_DEVICES ? R.string.OriGramNoOtherDevices : R.string.OriGramNoWebSessions));
+            updateColors();
+        }
+
+        @Override public void updateColors() {
+            int base = OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider());
+            surface.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), base, getThemedColor(Theme.key_listSelector), 0xFF000000));
+            label.setTextColor(getThemedColor(!sessionsLoaded && !loading ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_windowBackgroundWhiteGrayText));
+            progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(getThemedColor(Theme.key_windowBackgroundWhiteBlueText)));
+        }
+
+        @Override public void addColorKeys(HashSet<Integer> keys) {
+            keys.add(Theme.key_windowBackgroundWhite);
+            keys.add(Theme.key_dialogBackground);
+            keys.add(Theme.key_windowBackgroundGray);
+            keys.add(Theme.key_listSelector);
+            keys.add(Theme.key_windowBackgroundWhiteBlueText);
+            keys.add(Theme.key_windowBackgroundWhiteGrayText);
+        }
+    }
 
     private final class SessionCard extends FrameLayout implements Theme.Colorable {
         final OriGramPressMotion.Frame surface;
@@ -938,6 +993,8 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int position = holder.getAdapterPosition();
+            if (position == noOtherSessionsRow) return !loading && !sessionsLoaded;
+            if (position == currentSessionRow && currentSession == null) return false;
             return position == qrCodeRow || position == recentSessionRow || position == terminateAllSessionsRow || position >= otherSessionsStartRow && position < otherSessionsEndRow || position >= botSessionsStartRow && position < botSessionsEndRow || position >= passwordSessionsStartRow && position < passwordSessionsEndRow || position == currentSessionRow || position == ttlRow;
         }
 
@@ -969,6 +1026,9 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                 case VIEW_TYPE_SETTINGS:
                     view = new SessionTtlRow(mContext);
                     break;
+                case VIEW_TYPE_SESSION_STATUS:
+                    view = new SessionStatusRow(mContext);
+                    break;
                 case VIEW_TYPE_RECENT_SESSION:
                     view = new RecentSessionControl(mContext);
                     break;
@@ -983,6 +1043,9 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             switch (holder.getItemViewType()) {
+                case VIEW_TYPE_SESSION_STATUS:
+                    ((SessionStatusRow) holder.itemView).bind();
+                    break;
                 case VIEW_TYPE_RECENT_SESSION:
                     ((RecentSessionControl) holder.itemView).reload();
                     break;
@@ -1000,7 +1063,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                         privacyCell.setText(getString(R.string.TerminateWebSessionInfo));
                     } else if (position == passwordSessionsDetailRow) {
                         privacyCell.setText(getString(R.string.LoginAttemptsInfo));
-                    } else if (position == qrCodeDividerRow || position == ttlDivideRow || position == noOtherSessionsRow) {
+                    } else if (position == qrCodeDividerRow || position == ttlDivideRow) {
                         privacyCell.setText("");
                         privacyCell.setFixedSize(12);
                     }
@@ -1101,10 +1164,11 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
 
         @Override
         public int getItemViewType(int position) {
+            if (position == noOtherSessionsRow) return VIEW_TYPE_SESSION_STATUS;
             if (position == recentSessionRow) return VIEW_TYPE_RECENT_SESSION;
             if (position == terminateAllSessionsRow) {
                 return VIEW_TYPE_TEXT;
-            } else if (position == terminateAllSessionsDetailRow || position == otherSessionsTerminateDetail || position == passwordSessionsDetailRow || position == qrCodeDividerRow || position == ttlDivideRow || position == noOtherSessionsRow) {
+            } else if (position == terminateAllSessionsDetailRow || position == otherSessionsTerminateDetail || position == passwordSessionsDetailRow || position == qrCodeDividerRow || position == ttlDivideRow) {
                 return VIEW_TYPE_INFO;
             } else if (position == currentSessionSectionRow || position == otherSessionsSectionRow || position == passwordSessionsSectionRow || position == ttlHeaderRow) {
                 return VIEW_TYPE_HEADER;

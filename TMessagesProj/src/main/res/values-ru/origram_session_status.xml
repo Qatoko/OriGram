@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="OriGramLoadingDevices">Загрузка устройств…</string>
+    <string name="OriGramLoadingWebSessions">Загрузка подключённых сайтов…</string>
+    <string name="OriGramSessionsLoadFailed">Не удалось загрузить сеансы. Повторить.</string>
+    <string name="OriGramNoOtherDevices">Других активных сеансов нет</string>
+    <string name="OriGramNoWebSessions">Нет подключённых сайтов</string>
+</resources>
