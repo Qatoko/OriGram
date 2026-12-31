@@ -3277,54 +3277,81 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         }
 
         private ColorButton pressedButton;
+        private int pressedColorId;
+        private float touchDownX, touchDownY;
+        private int touchPointer = MotionEvent.INVALID_POINTER_ID;
+
+        private ColorButton colorAt(float x, float y) {
+            if (buttons != null) {
+                for (ColorButton button : buttons) {
+                    if (button.clickBounds.contains(x, y)) return button;
+                }
+            }
+            return null;
+        }
+
+        private void cancelColorPress() {
+            if (pressedButton != null) pressedButton.setPressed(false);
+            pressedButton = null;
+            touchPointer = MotionEvent.INVALID_POINTER_ID;
+        }
+
         @Override
         public boolean dispatchTouchEvent(MotionEvent event) {
-            ColorButton button = null;
-            if (buttons != null) {
-                for (int i = 0; i < buttons.length; ++i) {
-                    if (buttons[i].clickBounds.contains(event.getX(), event.getY())) {
-                        button = buttons[i];
-                        break;
-                    }
-                }
+            final int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                cancelColorPress();
+                if (!isEnabled() || onColorClick == null) return false;
+                pressedButton = colorAt(event.getX(), event.getY());
+                if (pressedButton == null) return false;
+                touchPointer = event.getPointerId(0);
+                touchDownX = event.getX();
+                touchDownY = event.getY();
+                pressedColorId = pressedButton.id;
+                pressedButton.setPressed(true);
+                // Do not block interception: a parent list or sheet may scroll.
+                return true;
             }
-            if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                pressedButton = button;
-                if (button != null) {
-                    button.setPressed(true);
-                }
-                if (getParent() != null) {
-                    getParent().requestDisallowInterceptTouchEvent(true);
-                }
-            } else if (event.getAction() == MotionEvent.ACTION_MOVE) {
-                if (pressedButton != button) {
-                    if (pressedButton != null) {
-                        pressedButton.setPressed(false);
-                    }
-                    if (button != null) {
-                        button.setPressed(true);
-                    }
-                    if (pressedButton != null && button != null) {
-                        if (onColorClick != null) {
-                            onColorClick.run(button.id);
-                        }
-                    }
-                    pressedButton = button;
-                }
-            } else if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
-                if (event.getAction() == MotionEvent.ACTION_UP && pressedButton != null) {
-                    if (onColorClick != null) {
-                        onColorClick.run(pressedButton.id);
-                    }
-                }
-                if (buttons != null) {
-                    for (int i = 0; i < buttons.length; ++i) {
-                        buttons[i].setPressed(false);
-                    }
-                }
-                pressedButton = null;
+            if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN
+                    || action == MotionEvent.ACTION_POINTER_UP || !isEnabled()) {
+                cancelColorPress();
+                return true;
+            }
+            if (pressedButton == null) return true;
+            final int pointer = event.findPointerIndex(touchPointer);
+            if (pointer < 0) {
+                cancelColorPress();
+                return true;
+            }
+            final float x = event.getX(pointer), y = event.getY(pointer);
+            final float dx = x - touchDownX, dy = y - touchDownY;
+            final int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+            if (dx * dx + dy * dy > (float) slop * slop
+                    || colorAt(x, y) != pressedButton || pressedButton.id != pressedColorId) {
+                // Once a gesture becomes a drag, it can never select a color,
+                // even if the finger later returns to its starting circle.
+                cancelColorPress();
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP) {
+                final int id = pressedColorId;
+                cancelColorPress();
+                if (onColorClick != null) onColorClick.run(id);
+                performClick();
             }
             return true;
+        }
+
+        @Override
+        public boolean performClick() {
+            super.performClick();
+            return true;
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            cancelColorPress();
+            super.onDetachedFromWindow();
         }
     }
 
