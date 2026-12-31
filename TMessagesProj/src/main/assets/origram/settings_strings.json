@@ -2,7 +2,7 @@
   "en": {
     "decor_custom_color": "Custom color",
     "decor_color_brightness": "Brightness",
-    "decor_saved_colors": "Saved colors · hold for menu",
+    "decor_saved_colors": "Saved colors",
     "decor_save_color": "Save current color",
     "decor_apply_color": "Apply",
     "snow_palette": "Colors",
@@ -523,7 +523,7 @@
   "ru": {
     "decor_custom_color": "Свой цвет",
     "decor_color_brightness": "Яркость",
-    "decor_saved_colors": "Сохранённые цвета · удерживайте для меню",
+    "decor_saved_colors": "Сохранённые цвета",
     "decor_save_color": "Сохранить текущий цвет",
     "decor_apply_color": "Применить",
     "snow_palette": "Цвета",
