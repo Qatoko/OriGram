@@ -151,7 +151,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         MessageObject readiness = null;
         final boolean unifiedChat = oriGramAppearance && type == 0;
         if (oriGramAppearance && type != TYPE_ORIGRAM_POSTS) {
-            cells = new ChatMessageCell[unifiedChat ? 6 : 3];
+            cells = new ChatMessageCell[unifiedChat ? 5 : 3];
             setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
         }
         if (type == TYPE_ORIGRAM_POSTS) {
@@ -714,8 +714,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 messageObject = oriGramPostSample(currentAccount, 103 + a - 2, outgoingDate + (a - 1) * 60,
                         "", a == 2 ? 5821 : 2345, a == 2 ? 137 : 8, 27, 6, 0, true, a == 3);
             } else if (unifiedChat && a >= 3) {
-                messageObject = a == 3 ? oriGramMediaSample(currentAccount, 201, outgoingDate + 60, false)
-                        : a == 4 ? oriGramMediaSample(currentAccount, 202, outgoingDate + 120, true)
+                messageObject = a == 3 ? oriGramMediaSample(currentAccount, 202, outgoingDate + 120, true, false)
                         : oriGramStickerSample(context, currentAccount, outgoingDate + 180);
             } else {
                 messageObject = oriGramAppearance && type != TYPE_ORIGRAM_POSTS
@@ -780,16 +779,20 @@ public class ThemePreviewMessagesCell extends LinearLayout {
     }
 
     private static MessageObject oriGramMediaSample(int account, int id, int date, boolean spoiler) {
+        return oriGramMediaSample(account, id, date, spoiler, spoiler);
+    }
+
+    private static MessageObject oriGramMediaSample(int account, int id, int date, boolean spoiler, boolean outgoing) {
         TLRPC.TL_message message = new TLRPC.TL_message();
         message.date = date;
         message.dialog_id = 1;
         message.id = id;
         message.flags = 257 | 512;
         message.from_id = new TLGen_Peer_peerUser();
-        message.from_id.user_id = spoiler ? UserConfig.getInstance(account).getClientUserId() : 0;
+        message.from_id.user_id = outgoing ? UserConfig.getInstance(account).getClientUserId() : 0;
         message.peer_id = new TLGen_Peer_peerUser();
-        message.peer_id.user_id = spoiler ? 0 : UserConfig.getInstance(account).getClientUserId();
-        message.out = spoiler;
+        message.peer_id.user_id = outgoing ? 0 : UserConfig.getInstance(account).getClientUserId();
+        message.out = outgoing;
         message.message = "";
         message.media = oriGramPreviewPhoto(id, date, spoiler);
         MessageObject sample = new MessageObject(account, message, true, false);

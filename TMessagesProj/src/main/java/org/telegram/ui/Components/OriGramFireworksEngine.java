@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Point;
 import android.os.SystemClock;
 import android.view.View;
@@ -24,6 +25,7 @@ public final class OriGramFireworksEngine {
     private static final int CAP = 8, PARTICLES = 80;
     private static final Burst[] bursts = new Burst[CAP];
     private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final Path drop = new Path();
     private static final Random random = new Random();
     private static final int[] location = new int[2];
     private static final Point screen = new Point();
@@ -95,6 +97,24 @@ public final class OriGramFireworksEngine {
     private static void advance(long now){
         if(nextAuto==0||now>=nextAuto){launch(now);nextAuto=now+intervalMillis();}
     }
+    // A single filled silhouette: rounded leading head, tapered trailing tip.
+    // Reuse the path and orient it with the particle's instantaneous velocity.
+    private static void drawDrop(Canvas canvas,float x,float y,float vx,float vy,float radius,float tail){
+        float speed=(float)Math.sqrt(vx*vx+vy*vy);
+        if(speed<.001f){vx=0;vy=-1;}else{vx/=speed;vy/=speed;}
+        float nx=-vy,ny=vx;
+        drop.rewind();
+        drop.moveTo(x-vx*tail,y-vy*tail);
+        drop.cubicTo(x-vx*tail*.38f+nx*radius*.85f,y-vy*tail*.38f+ny*radius*.85f,
+                x+nx*radius,y+ny*radius,x+vx*radius,y+vy*radius);
+        drop.cubicTo(x-nx*radius,y-ny*radius,
+                x-vx*tail*.38f-nx*radius*.85f,y-vy*tail*.38f-ny*radius*.85f,
+                x-vx*tail,y-vy*tail);
+        drop.close();
+        paint.setStyle(Paint.Style.FILL);
+        canvas.drawPath(drop,paint);
+    }
+
     static void draw(Canvas canvas, View host, float top,float bottom){
         if(!enabled())return;
         long now=SystemClock.uptimeMillis();advance(now);
@@ -115,9 +135,8 @@ public final class OriGramFireworksEngine {
                 float py=screen.y+(y-screen.y)*(1f-(1f-t)*(1f-t));
                 float px=b.origin*screen.x+(x-b.origin*screen.x)*t;
                 paint.setColor(ink);paint.setAlpha(Math.round(255*b.opacity));
-                paint.setStrokeWidth(AndroidUtilities.dpf2(1.2f));paint.setStrokeCap(Paint.Cap.ROUND);
-                canvas.drawLine(px,py,px-(x-b.origin*screen.x)*.04f,Math.min(screen.y,py+AndroidUtilities.dpf2(15)*(1-t*.6f)),paint);
-                canvas.drawCircle(px,py,AndroidUtilities.dpf2(1.6f),paint);
+                float vx=x-b.origin*screen.x,vy=(y-screen.y)*2f*(1f-t);
+                drawDrop(canvas,px,py,vx,vy,AndroidUtilities.dpf2(2.1f),AndroidUtilities.dpf2(12f-6f*t));
             }else{
                 float t=(age-FLIGHT)/(float)LIFE;
                 float expand=1f-(float)Math.exp(-3.2f*t);
@@ -126,7 +145,10 @@ public final class OriGramFireworksEngine {
                     paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(ink,0xffffffff,(i%7)*.035f));
                     paint.setAlpha(Math.round(255*b.opacity*b.brightness[i]*fade));
                     float px=x+b.dx[i]*size*expand,py=y+b.dy[i]*size*expand+size*.24f*t*t;
-                    canvas.drawCircle(px,py,AndroidUtilities.dpf2(b.radius[i])*(1f-.4f*t),paint);
+                    float rate=3.2f*(float)Math.exp(-3.2f*t);
+                    float vx=b.dx[i]*rate,vy=b.dy[i]*rate+.48f*t;
+                    float r=AndroidUtilities.dpf2(b.radius[i])*(1f-.4f*t);
+                    drawDrop(canvas,px,py,vx,vy,r,r*(2.5f-1.1f*t));
                 }
             }
         }
@@ -141,8 +163,10 @@ public final class OriGramFireworksEngine {
                 paint.setColor(ink);paint.setAlpha(45+(i*29+n*17)%115);
                 double angle=i*2.399963229728653;
                 float radius=size*(n==0?.85f:1.15f)*(.35f+.65f*((i*17)%19)/18f);
-                canvas.drawCircle(width*(n==0?.28f:.73f)+(float)Math.cos(angle)*radius,
-                        height*(n==0?.25f:.60f)+(float)Math.sin(angle)*radius,AndroidUtilities.dpf2(.7f+(i%7)*.17f),paint);
+                float vx=(float)Math.cos(angle),vy=(float)Math.sin(angle);
+                float r=AndroidUtilities.dpf2(.7f+(i%7)*.17f);
+                drawDrop(canvas,width*(n==0?.28f:.73f)+vx*radius,
+                        height*(n==0?.25f:.60f)+vy*radius,vx,vy,r,r*2.1f);
             }
         }
     }
