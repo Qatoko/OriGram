@@ -27,6 +27,8 @@ import androidx.recyclerview.widget.RecyclerView;
  * and keeps everything that follows the list's layout (a sheet over it, a fast scroll) still while {@link #isActive()}.
  */
 public final class GridZoomController implements GridZoomGesture.Callback {
+    public static final int CLASSIC_STEP_DP = 95;
+    public static final int CLASSIC_DURATION_MS = 180;
 
     public interface Host {
         /** A zoom may start around (x, y), in the list's coordinates: a pinch's focus, or the list's middle for animateTo. */
@@ -298,7 +300,7 @@ public final class GridZoomController implements GridZoomGesture.Callback {
     @Override public void onPinchDistance(float distance) {
         if (!classic || state != PINCHING) return;
         // SlopGram 4.325 MediaPickerPinch.kt uses 95 dp of finger-span change per column.
-        float threshold = org.telegram.messenger.AndroidUtilities.dp(95);
+        float threshold = org.telegram.messenger.AndroidUtilities.dp(CLASSIC_STEP_DP);
         if (Math.abs(distance - classicAnchor) < threshold) return;
         int next = classicTarget;
         while (Math.abs(distance - classicAnchor) >= threshold) {
@@ -315,7 +317,7 @@ public final class GridZoomController implements GridZoomGesture.Callback {
         cancelClassicMotion();
         float from = model.getCell(), to = model.getCellSize(next);
         classicMotion = ValueAnimator.ofFloat(from, to);
-        classicMotion.setDuration(180);
+        classicMotion.setDuration(CLASSIC_DURATION_MS);
         classicMotion.setInterpolator(new DecelerateInterpolator());
         classicMotion.addUpdateListener(a -> {
             if (state == PINCHING) update((float) a.getAnimatedValue());
@@ -455,7 +457,7 @@ public final class GridZoomController implements GridZoomGesture.Callback {
             return;
         }
         settle = ValueAnimator.ofFloat(0f, 1f);
-        settle.setDuration(classic ? 180 : (long) Math.min(280, 160 + distance * 300));
+        settle.setDuration(classic ? CLASSIC_DURATION_MS : (long) Math.min(280, 160 + distance * 300));
         settle.setInterpolator(new DecelerateInterpolator(1.5f));
         settle.addUpdateListener(a -> {
             if (state == SETTLING) {

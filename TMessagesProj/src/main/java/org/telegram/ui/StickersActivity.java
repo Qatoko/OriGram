@@ -284,6 +284,8 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         // the list section bitmap (that assumes one column).
         final int gridType = StickerSetCell.GridFactory.gridViewType();
         final int gridHeaderType = StickerGridHeaderFactory.gridViewType();
+        org.telegram.ui.Components.OriGramSettingsGridZoom.install(listView, "packs_" + currentType,
+                position -> listView.getAdapter().getItemViewType(position) == gridType);
         org.telegram.ui.Components.OriGramSettingsCapsules.install(listView, getResourceProvider(),
                 view -> !(view instanceof TextInfoPrivacyCell) && !(view instanceof ShadowSectionCell),
                 type -> type != gridType && type != gridHeaderType && !UniversalAdapter.isShadow(type));

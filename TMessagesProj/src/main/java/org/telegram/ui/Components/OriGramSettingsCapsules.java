@@ -422,7 +422,7 @@ public final class OriGramSettingsCapsules {
     }
 
     /**
-     * A single themed section behind a full-span heading and its three-column
+     * A single themed section behind a full-span heading and its multi-column
      * cards. Draw from visible child bounds, not a bitmap of the entire grid.
      * The predicate includes only the rows belonging to the grid section.
      */
@@ -444,24 +444,31 @@ public final class OriGramSettingsCapsules {
                 if (!(view.getLayoutParams() instanceof androidx.recyclerview.widget.GridLayoutManager.LayoutParams)) return;
                 androidx.recyclerview.widget.GridLayoutManager.LayoutParams lp =
                         (androidx.recyclerview.widget.GridLayoutManager.LayoutParams) view.getLayoutParams();
-                if (lp.getSpanSize() == 3) {
+                if (!(parent.getLayoutManager() instanceof androidx.recyclerview.widget.GridLayoutManager)) return;
+                androidx.recyclerview.widget.GridLayoutManager grid =
+                        (androidx.recyclerview.widget.GridLayoutManager) parent.getLayoutManager();
+                int columns = grid.getSpanCount();
+                int span = lp.getSpanSize(), column = lp.getSpanIndex();
+                if (column < 0 || column >= columns || span < 1 || span > columns) return;
+                if (span == columns) {
                     out.left = out.right = edge;
                 } else {
-                    int column = lp.getSpanIndex();
-                    if (column < 0 || column >= 3) return;
                     int extra = edge + innerInset;
-                    // Equal total insets in each column, symmetric outer edges.
-                    out.left = extra - extra * column / 2;
+                    // Equal total insets across all column counts.
+                    out.left = extra - extra * column / (columns - 1);
                     out.right = extra - out.left;
                 }
-                if (position == 0 || !included.test(position - 1)) out.top = AndroidUtilities.dp(8);
-                // The last grid row has up to three cells; leave space under all of them.
-                int remaining = 0;
-                while (remaining < 3 && position + remaining + 1 < adapter.getItemCount()
-                        && included.test(position + remaining + 1)) remaining++;
-                if (lp.getSpanSize() == 3 ? remaining == 0 : remaining < 3 && lp.getSpanIndex() + remaining < 3) {
-                    out.bottom = AndroidUtilities.dp(8);
+                int first = Math.max(0, position - column);
+                if (first == 0 || !included.test(first - 1)) out.top = AndroidUtilities.dp(8);
+                int capacity = columns - column - span;
+                int next = position + 1;
+                while (capacity > 0 && next < adapter.getItemCount() && included.test(next)) {
+                    int nextSpan = grid.getSpanSizeLookup().getSpanSize(next);
+                    if (nextSpan <= 0 || nextSpan > capacity) break;
+                    capacity -= nextSpan;
+                    next++;
                 }
+                if (next >= adapter.getItemCount() || !included.test(next)) out.bottom = AndroidUtilities.dp(8);
             }
 
             @Override public void onDraw(android.graphics.Canvas canvas,
