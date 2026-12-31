@@ -60,10 +60,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             if (invoked) dropdownOverlay.close(true);
             return false;
         }
-        if (standaloneResetMenu.isOpen()) {
-            if (invoked) standaloneResetMenu.close(true);
-            return false;
-        }
+        if (standaloneResetMenu.handleBack(invoked)) return false;
         return super.onBackPressed(invoked);
     }
 
@@ -82,13 +79,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             @Override public void onItemClick(int id) { if (id == -1) finishFragment(); }
         });
         ScrollView root = new ScrollView(context);
-        root.setFillViewport(true);
-        root.setVerticalScrollBarEnabled(false);
-        root.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
-        LinearLayout content = new LinearLayout(context);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(12), dp(12), dp(12), dp(16));
-        root.addView(content, new ScrollView.LayoutParams(-1, -2));
+        LinearLayout content = OriGramPreviewEditor.standaloneControls(root, getThemedColor(Theme.key_windowBackgroundGray));
         View sample = buildContent(context, content, false);
         content.addView(sample, 0, new LinearLayout.LayoutParams(-1, -2));
         FrameLayout host = new FrameLayout(context);
@@ -616,16 +607,20 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             }
         }
 
+        private void resetButtonMotion() {
+            for (int i = 0; i < buttons.length; i++) {
+                stopButtonMotion(i);
+                buttons[i].setTranslationX(0);
+                buttons[i].setTranslationY(0);
+                buttons[i].setAlpha(1f);
+            }
+        }
+
         private boolean touch(int id, MotionEvent event) {
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 cancelDrag();
-                for (int i = 0; i < buttons.length; i++) {
-                    stopButtonMotion(i);
-                    buttons[i].setTranslationX(0);
-                    buttons[i].setTranslationY(0);
-                    buttons[i].setAlpha(1f);
-                }
+                resetButtonMotion();
                 source = id;
                 rawX = event.getRawX();
                 rawY = event.getRawY();
@@ -715,12 +710,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         @Override protected void onDetachedFromWindow() {
             clearDragState();
             settling = false;
-            for (int i = 0; i < buttons.length; i++) {
-                stopButtonMotion(i);
-                buttons[i].setTranslationX(0);
-                buttons[i].setTranslationY(0);
-                buttons[i].setAlpha(1f);
-            }
+            resetButtonMotion();
             super.onDetachedFromWindow();
         }
     }

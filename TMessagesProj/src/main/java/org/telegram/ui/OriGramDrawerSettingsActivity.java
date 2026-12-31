@@ -228,10 +228,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
     private final org.telegram.ui.Components.OriGramPreviewEditor.ResetMenu standaloneResetMenu = new org.telegram.ui.Components.OriGramPreviewEditor.ResetMenu();
 
     @Override public boolean onBackPressed(boolean invoked) {
-        if (standaloneResetMenu.isOpen()) {
-            if (invoked) standaloneResetMenu.close(true);
-            return false;
-        }
+        if (standaloneResetMenu.handleBack(invoked)) return false;
         return super.onBackPressed(invoked);
     }
 
@@ -340,12 +337,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         editor.setResetAction(getResourceProvider(), this::resetAll);
         editor.setLifecycleActions(this::startEditorUpdates, this::pauseEditorUpdates);
         editor.setOnDispose(() -> {
-            destroyed = true;
-            stopPreviewUpdates();
-            finishMorph();
-            cancelDrawerDrag(false);
-            detachDrawerDrag();
-            follow.reset();
+            disposeEditorUpdates();
             inlineControlHolders.clear();
             appearanceDependency = null;
             inlineControls = null;
@@ -887,6 +879,15 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         refreshPreviewDrafts();
     }
 
+    private void disposeEditorUpdates() {
+        destroyed = true;
+        stopPreviewUpdates();
+        finishMorph();
+        cancelDrawerDrag(false);
+        detachDrawerDrag();
+        follow.reset();
+    }
+
     private void pauseEditorUpdates() {
         stopPreviewUpdates();
         cancelDrawerDrag(false);
@@ -900,12 +901,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
 
     @Override public void onFragmentDestroy() {
         standaloneResetMenu.dispose();
-        destroyed = true;
-        stopPreviewUpdates();
-        finishMorph();
-        cancelDrawerDrag(false);
-        detachDrawerDrag();
-        follow.reset();
+        disposeEditorUpdates();
         super.onFragmentDestroy();
     }
 

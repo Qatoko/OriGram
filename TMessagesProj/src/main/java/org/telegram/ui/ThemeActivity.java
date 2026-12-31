@@ -3301,11 +3301,22 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         final org.telegram.ui.Components.OriGramToggleButton tails, forwardDate, largeReactionEffects, revealTextSpoilers, revealMediaSpoilers, showMediaSize, reverseHistory;
-        private org.telegram.ui.Components.OriGramToggleButton appearanceSwitch(Context context, MessageOption option, int icon) {
-            org.telegram.ui.Components.OriGramToggleButton button = new org.telegram.ui.Components.OriGramToggleButton(context, getResourceProvider(), ogText(option.key));
+        private OriGramToggleButton optionSwitch(Context context, CharSequence label, MessageOption option, int icon,
+                                                 Runnable beforeChange, Runnable afterChange) {
+            OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), label);
             button.setLabelIcon(icon);
             button.setChecked(option.enabled());
             button.setOnClickListener(v -> {
+                if (beforeChange != null) beforeChange.run();
+                option.set(!option.enabled());
+                button.setChecked(option.enabled());
+                afterChange.run();
+            });
+            return button;
+        }
+
+        private org.telegram.ui.Components.OriGramToggleButton appearanceSwitch(Context context, MessageOption option, int icon) {
+            return optionSwitch(context, ogText(option.key), option, icon, () -> {
                 if (option == MessageOption.NO_TAILS || option == MessageOption.FORWARD_DATE
                         || option == MessageOption.REVEAL_TEXT_SPOILERS || option == MessageOption.EDITED_ICON) {
                     beginMessageMetadataTransition(option);
@@ -3314,8 +3325,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 } else if (option == MessageOption.REVEAL_MEDIA_SPOILERS) {
                     beginMediaSpoilerTransition();
                 }
-                option.set(!option.enabled());
-                button.setChecked(option.enabled());
+            }, () -> {
                 refreshChatAppearancePreview();
                 if (option == MessageOption.REVEAL_TEXT_SPOILERS || option == MessageOption.REVEAL_MEDIA_SPOILERS
                         || option == MessageOption.SHOW_MEDIA_SIZE || option == MessageOption.EDITED_ICON
@@ -3325,7 +3335,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     notifyEditedIconChanged();
                 }
             });
-            return button;
         }
         final org.telegram.ui.Components.OriGramSecondsControl seconds;
         final org.telegram.ui.Components.OriGramToggleButton editedIcon;
@@ -3339,24 +3348,19 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private org.telegram.ui.Components.OriGramToggleButton postSwitch(Context context, int label, MessageOption option, int icon) {
-            org.telegram.ui.Components.OriGramToggleButton button = new org.telegram.ui.Components.OriGramToggleButton(context, getResourceProvider(), getString(label));
-            button.setLabelIcon(icon);
-            button.setChecked(option.enabled());
-            button.setOnClickListener(v -> {
+            return optionSwitch(context, getString(label), option, icon, () -> {
                 int mask = option == MessageOption.POST_FORWARD_COUNT ? ChatAppearancePreview.POST_FORWARDS
                         : option == MessageOption.POST_REACTION_TOTAL ? ChatAppearancePreview.POST_TOTAL
                         : option == MessageOption.POST_REACTION_PAID ? ChatAppearancePreview.POST_PAID
                         : ChatAppearancePreview.POST_MULTIPLE;
                 beginPostCounterTransition(mask, false);
-                option.set(!option.enabled());
-                button.setChecked(option.enabled());
+            }, () -> {
                 if (option == MessageOption.POST_REACTION_TOTAL) {
                     postReactionDependency.setExpanded(option.enabled(), true);
                 }
                 refreshChatAppearancePreview();
                 notifyEditedIconChanged();
             });
-            return button;
         }
         final ColorDrawable editorBackground = new ColorDrawable();
         final GradientDrawable panelBackground = new GradientDrawable();
@@ -4241,13 +4245,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private OriGramToggleButton chatUiSwitch(Context context, MessageOption option, int icon) {
-            OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), ogText(option.key));
-            chatUiControls.put(option, button);
-            button.setLabelIcon(icon);
-            button.setChecked(option.enabled());
-            button.setOnClickListener(v -> {
-                option.set(!option.enabled());
-                button.setChecked(option.enabled());
+            OriGramToggleButton button = optionSwitch(context, ogText(option.key), option, icon, null, () -> {
                 if (option == MessageOption.HEADER_SWIPE_HORIZONTAL && headerRecentDependency != null) {
                     headerRecentDependency.setExpanded(option.enabled(), true);
                 }
@@ -4260,6 +4258,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     notifyEditedIconChanged();
                 }
             });
+            chatUiControls.put(option, button);
             pages[chatUiTab(option)].addView(button, LayoutHelper.createLinear(-1, -2));
             return button;
         }

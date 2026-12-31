@@ -18,6 +18,17 @@ public final class OriGramPreviewEditor {
     public static final int TAB_HEIGHT = 42, TAB_RADIUS = 22, ICON_SIZE = 24;
     private static int dp(float v) { return AndroidUtilities.dp(v); }
 
+    public static android.widget.LinearLayout standaloneControls(android.widget.ScrollView root, int color) {
+        root.setFillViewport(true);
+        root.setVerticalScrollBarEnabled(false);
+        root.setBackgroundColor(color);
+        android.widget.LinearLayout content = new android.widget.LinearLayout(root.getContext());
+        content.setOrientation(android.widget.LinearLayout.VERTICAL);
+        content.setPadding(dp(12), dp(12), dp(12), dp(16));
+        root.addView(content, new android.widget.ScrollView.LayoutParams(-1, -2));
+        return content;
+    }
+
     public static GradientDrawable tabSurface(int color) {
         GradientDrawable surface = new GradientDrawable();
         surface.setCornerRadius(dp(TAB_RADIUS));
@@ -1459,22 +1470,30 @@ public final class OriGramPreviewEditor {
     public static final class ResetMenu {
         private org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay overlay;
         public boolean isOpen() { return overlay != null && overlay.getVisibility() == View.VISIBLE; }
-        public void show(android.widget.FrameLayout parent, View button,
-                         org.telegram.ui.ActionBar.Theme.ResourcesProvider provider, String[] keys,
-                         java.util.function.IntConsumer onSelect) {
-            if (isOpen() || parent == null) return;
+
+        public boolean handleBack(boolean invoked) {
+            if (!isOpen()) return false;
+            if (invoked) close(true);
+            return true;
+        }
+
+        private void ensureOverlay(android.widget.FrameLayout parent, View button) {
             if (overlay == null) {
                 overlay = new org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay(button.getContext());
                 parent.addView(overlay, new android.widget.FrameLayout.LayoutParams(-1, -1));
             }
+        }
+        public void show(android.widget.FrameLayout parent, View button,
+                         org.telegram.ui.ActionBar.Theme.ResourcesProvider provider, String[] keys,
+                         java.util.function.IntConsumer onSelect) {
+            if (isOpen() || parent == null) return;
+            ensureOverlay(parent, button);
             showOnOverlay(overlay, button, provider, keys, onSelect);
         }
 
-        /** Shared reset presentation for embedded editors and bottom sheets. */
-        public static void showOnOverlay(org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay menu, View button,
-                         org.telegram.ui.ActionBar.Theme.ResourcesProvider provider, String[] keys,
-                         java.util.function.IntConsumer onSelect) {
-            if (menu == null || menu.getVisibility() == View.VISIBLE) return;
+        private static org.telegram.ui.ActionBar.SimpleButtonMenuHost resetHost(
+                org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay menu, View button,
+                org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
             org.telegram.ui.ActionBar.SimpleButtonMenuHost host = new org.telegram.ui.ActionBar.SimpleButtonMenuHost(menu, null, provider) {
                 @Override public org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable createMenuGlass(View owner) { return null; }
                 @Override public void setMenuGlassFrostedProgress(float progress) {}
@@ -1482,21 +1501,20 @@ public final class OriGramPreviewEditor {
                 @Override public int getMenuAnchorTint() { return org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogBackground, provider); }
             };
             host.setButton(button);
+            return host;
+        }
+
+        /** Shared reset presentation for embedded editors and bottom sheets. */
+        public static void showOnOverlay(org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay menu, View button,
+                         org.telegram.ui.ActionBar.Theme.ResourcesProvider provider, String[] keys,
+                         java.util.function.IntConsumer onSelect) {
+            if (menu == null || menu.getVisibility() == View.VISIBLE) return;
+            org.telegram.ui.ActionBar.SimpleButtonMenuHost host = resetHost(menu, button, provider);
             org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout popup =
                     new org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout(button.getContext(), provider);
             for (int i = 0; i < keys.length; i++) {
                 final int action = i;
-                TextView row = new TextView(button.getContext());
-                row.setText(org.telegram.messenger.OriGramSettingsStrings.ogText(keys[i]));
-                row.setTextSize(15);
-                row.setTypeface(AndroidUtilities.bold());
-                row.setGravity(android.view.Gravity.CENTER);
-                row.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_windowBackgroundWhiteBlackText, provider));
-                row.setMinHeight(dp(48)); row.setMinWidth(dp(190));
-                row.setPadding(dp(14), dp(8), dp(14), dp(8));
-                row.setBackground(org.telegram.ui.ActionBar.Theme.createSelectorDrawable(
-                        org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_listSelector, provider),
-                        org.telegram.ui.ActionBar.Theme.RIPPLE_MASK_ALL));
+                TextView row = resetRow(button, provider, org.telegram.messenger.OriGramSettingsStrings.ogText(keys[i]));
                 row.setOnClickListener(v -> { menu.close(true); onSelect.accept(action); });
                 popup.addView(row, new android.widget.LinearLayout.LayoutParams(-1, -2));
             }
@@ -1517,10 +1535,7 @@ public final class OriGramPreviewEditor {
         public void showControl(android.widget.FrameLayout parent, ResetTarget target,
                                 org.telegram.ui.ActionBar.Theme.ResourcesProvider provider, Runnable section, Runnable all) {
             if (parent == null || isOpen()) return;
-            if (overlay == null) {
-                overlay = new org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay(target.view.getContext());
-                parent.addView(overlay, new android.widget.FrameLayout.LayoutParams(-1, -1));
-            }
+            ensureOverlay(parent, target.view);
             showControlOnOverlay(overlay, target, provider, section, all);
         }
 
@@ -1529,13 +1544,7 @@ public final class OriGramPreviewEditor {
                                 Runnable section, Runnable all) {
             if (menu == null || menu.getVisibility() == View.VISIBLE || !target.view.isAttachedToWindow()) return;
             View button = target.view;
-            org.telegram.ui.ActionBar.SimpleButtonMenuHost host = new org.telegram.ui.ActionBar.SimpleButtonMenuHost(menu, null, provider) {
-                @Override public org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable createMenuGlass(View owner) { return null; }
-                @Override public void setMenuGlassFrostedProgress(float progress) {}
-                @Override public boolean isMenuCentered() { return false; }
-                @Override public int getMenuAnchorTint() { return org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogBackground, provider); }
-            };
-            host.setButton(button);
+            org.telegram.ui.ActionBar.SimpleButtonMenuHost host = resetHost(menu, button, provider);
             org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout popup =
                     new org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout(button.getContext(),
                             org.telegram.messenger.R.drawable.popup_fixed_alert2, provider,

@@ -380,10 +380,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     private final OriGramPreviewEditor.ResetMenu standaloneResetMenu = new OriGramPreviewEditor.ResetMenu();
 
     @Override public boolean onBackPressed(boolean invoked) {
-        if (standaloneResetMenu.isOpen()) {
-            if (invoked) standaloneResetMenu.close(true);
-            return false;
-        }
+        if (standaloneResetMenu.handleBack(invoked)) return false;
         return super.onBackPressed(invoked);
     }
 
@@ -402,13 +399,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         });
 
         ScrollView root = new ScrollView(context);
-        root.setFillViewport(true);
-        root.setVerticalScrollBarEnabled(false);
-        root.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
-        LinearLayout content = new LinearLayout(context);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(12), dp(12), dp(12), dp(16));
-        root.addView(content, new ScrollView.LayoutParams(-1, -2));
+        LinearLayout content = OriGramPreviewEditor.standaloneControls(root, getThemedColor(Theme.key_windowBackgroundGray));
         View sample = buildContent(context, content, false, null);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(12);
