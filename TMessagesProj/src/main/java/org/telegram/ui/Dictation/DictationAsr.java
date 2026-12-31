@@ -401,13 +401,13 @@ public final class DictationAsr {
     /** The server has speech models: without them none of the speech features (dictation, the voice recording's live
      *  transcript, call captions, local transcription, the speech settings) is shown. */
     public static boolean isSupported() {
-        return isAllowed(org.telegram.messenger.UserConfig.selectedAccount) && DictationModels.hasModels();
+        return isLocalTranscriptionAvailable(org.telegram.messenger.UserConfig.selectedAccount);
     }
 
-    /** The speech_to_text app config lets {@code account}'s user have the speech features ("premium" / "enabled"). */
+    /** OriGram's on-device engine is independent of the cloud speech feature flag.
+     *  Model requests still use the real account and the ordinary Telegram API, without overriding its responses. */
     public static boolean isAllowed(int account) {
-        return org.telegram.messenger.UserConfig.isValidAccount(account)
-            && org.telegram.messenger.MessagesController.getInstance(account).speechToTextAllowed();
+        return org.telegram.messenger.UserConfig.isValidAccount(account);
     }
 
     /** user 11-14: the dictation features (dictation, the voice transcript, live captions) are offered — the server has
@@ -428,7 +428,10 @@ public final class DictationAsr {
 
     /** On-device transcription of voice messages. */
     public static boolean isLocalTranscriptionAvailable(int account) {
-        return isAllowed(account) && DictationModels.hasModels();
+        if (!isAllowed(account)) return false;
+        // Keep checking the model catalog, but downloaded language packs also work offline
+        // when the catalog is empty or temporarily unavailable.
+        return DictationModels.hasModels() || anyDownloaded();
     }
 
     /** Premium picks (default off: the server transcribes); without Premium it's always on the device (Cloud-based is

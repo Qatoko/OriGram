@@ -5465,7 +5465,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             messageOptions.put(rowCount++, MessageOption.HIDE_MESSAGE_SUMMARY);
             messageOptions.put(rowCount++, MessageOption.HIDE_IV_SUMMARY);
             hidingSectionRow = rowCount++;
-            if (org.telegram.ui.Dictation.DictationAsr.isSupported()) {
+            // The settings must be reachable before the first model catalog arrives.
+            if (org.telegram.ui.Dictation.DictationAsr.isAllowed(currentAccount)) {
                 speechRow = rowCount++;
                 lastShadowRow = rowCount++;
             }
