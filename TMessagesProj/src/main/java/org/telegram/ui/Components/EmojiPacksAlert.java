@@ -226,18 +226,24 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
         return false;
     }
 
+    private float visibleSheetTop() {
+        return contentView == null || Float.isNaN(contentView.drawnSheetTop)
+                ? Math.max(0, getListTop()) : contentView.drawnSheetTop;
+    }
+
     @Override protected float getOriGramHandleTop() {
-        int top = getListTop();
-        return containerView != null && top > containerView.getPaddingTop() + dp(2) ? top : -dp(100);
+        float top = visibleSheetTop();
+        return containerView != null && top > dp(2) ? top : -dp(100);
     }
 
     @Override protected boolean isTouchOutside(float x, float y) {
-        float top = getOriGramHandleTop();
-        return super.isTouchOutside(x, y) || top >= 0 && y < containerView.getY() + top - dp(2);
+        return super.isTouchOutside(x, y) || containerView != null
+                && y < containerView.getY() + visibleSheetTop() - dp(2);
     }
 
     @Override public OriGramSheetMotion.BackMotion createOriGramBackMotion() {
-        if (ContentPreviewViewer.getInstance().isVisible()) return null;
+        if (ContentPreviewViewer.hasInstance() && ContentPreviewViewer.getInstance().isVisible()) return null;
+        if (popupWindow != null && popupWindow.isShowing()) return null;
         return super.createOriGramBackMotion();
     }
 
@@ -261,10 +267,11 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
     private EmojiPacksAlert(BaseFragment fragment, Context context, Theme.ResourcesProvider resourceProvider, ArrayList<TLGen_InputStickerSet> stickerSets, TLObject parentObject) {
         super(context, false, resourceProvider = fragment != null && fragment.getResourceProvider() != null ? fragment.getResourceProvider() : resourceProvider);
         this.fragment = fragment;
-        if (fragment != null) setOriGramBackHost(fragment.getParentActivity());
+        setOriGramBackHost(fragment != null ? fragment.getParentActivity() : AndroidUtilities.findActivity(context));
         setOriGramDragHandle(true);
         setOriGramCompactHandlePadding(true);
         setOriGramPredictiveBackRequested(true);
+        setBackgroundColorKey(Theme.key_dialogBackground);
         fixNavigationBar();
 
         if (stickerSets != null) {
@@ -602,6 +609,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint sheetHandlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final OriGramSheetMotion.TopRim sheetTopRim = new OriGramSheetMotion.TopRim();
+        private float drawnSheetTop = Float.NaN;
         private final Path path = new Path();
         private Boolean lastOpen = null;
         boolean attached;
@@ -645,6 +653,12 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
         }
 
         @Override
+        public void setTranslationY(float translationY) {
+            super.setTranslationY(translationY);
+            onContainerTranslationYChanged(translationY);
+        }
+
+        @Override
         protected void dispatchDraw(Canvas canvas) {
             if (!attached) {
                 return;
@@ -656,7 +670,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
             float y = lastY = getListTop();
             float pad = 0;
             final float statusBarT = this.statusBarT.set(y <= containerView.getPaddingTop());
-            y = AndroidUtilities.lerp(y, 0, statusBarT);
+            y = drawnSheetTop = Math.max(0f, AndroidUtilities.lerp(y, 0, statusBarT));
 
             if (previewImageReceiver != null) {
                 final float sz = dp(140), p = dp(20);
@@ -684,17 +698,6 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
                 updateLightStatusBar(lastOpen = open);
             }
 
-            // The emoji sheet has a scrolling top edge rather than a fixed sheet container.
-            // Reuse the standard OriGram chrome at that actual edge.
-            final float chromeVisibility = MathUtils.clamp(y / (float) dp(20), 0f, 1f);
-            sheetTopRim.draw(canvas, getPaddingLeft(), y, getWidth() - getPaddingRight(),
-                    r, sheetSurface, chromeVisibility);
-            if (chromeVisibility > .01f) {
-                int handleSave = canvas.saveLayerAlpha(getWidth() / 2f - dp(40), y,
-                        getWidth() / 2f + dp(40), y + dp(14), Math.round(255 * chromeVisibility));
-                drawOriGramSharedHandle(canvas, sheetHandlePaint, getWidth() / 2f, y + dp(5));
-                canvas.restoreToCount(handleSave);
-            }
             y += dp(10);
 
             shadowView.setVisibility(listView.canScrollVertically(1) || removeButtonView.getVisibility() == View.VISIBLE ? View.VISIBLE : View.INVISIBLE);
@@ -771,6 +774,18 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
                 }
             }
             super.dispatchDraw(canvas);
+
+            // Keep the shared chrome above both the custom emoji renderer and
+            // normal children. Its hit target follows this same animated edge.
+            final float chromeVisibility = MathUtils.clamp(drawnSheetTop / (float) dp(20), 0f, 1f);
+            sheetTopRim.draw(canvas, getPaddingLeft(), drawnSheetTop, getWidth() - getPaddingRight(),
+                    r, sheetSurface, chromeVisibility);
+            if (chromeVisibility > .01f) {
+                int handleSave = canvas.saveLayerAlpha(getWidth() / 2f - dp(40), drawnSheetTop,
+                        getWidth() / 2f + dp(40), drawnSheetTop + dp(14), Math.round(255 * chromeVisibility));
+                drawOriGramSharedHandle(canvas, sheetHandlePaint, getWidth() / 2f, drawnSheetTop + dp(5));
+                canvas.restoreToCount(handleSave);
+            }
         }
 
         private AnimatedEmojiSpan[] getAnimatedEmojiSpans() {
