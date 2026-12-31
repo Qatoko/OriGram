@@ -347,6 +347,40 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     private Intent passcodeSaveIntent;
     private boolean passcodeSaveIntentIsNew;
     private boolean passcodeSaveIntentIsRestore;
+    private boolean oriGramUpdateNotificationPending;
+    private int oriGramUpdateNotificationAttempts;
+    private final Runnable oriGramOpenUpdateNotification = this::openOriGramUpdateNotification;
+
+    private void scheduleOriGramUpdateNotification() {
+        AndroidUtilities.cancelRunOnUIThread(oriGramOpenUpdateNotification);
+        if (oriGramUpdateNotificationPending && isResumed && !isFinishing()) {
+            AndroidUtilities.runOnUIThread(oriGramOpenUpdateNotification, 80);
+        }
+    }
+
+    private void openOriGramUpdateNotification() {
+        if (!oriGramUpdateNotificationPending || !isResumed || isFinishing()
+                || SharedConfig.isWaitingForPasscodeEnter) return;
+        // A notification can outlive a canceled transfer or process restart.
+        // Never start a new transfer implicitly in that case.
+        if (!OriGramSystemIconInstaller.isDownloading(UserConfig.selectedAccount)) {
+            oriGramUpdateNotificationPending = false;
+            return;
+        }
+        BaseFragment target = getLastFragmentIncludeMainTabs();
+        if (target == null || target.getParentActivity() != this) {
+            target = actionBarLayout == null ? null : actionBarLayout.getSafeLastFragment();
+        }
+        if (target != null && target.getParentActivity() == this
+                && OriGramSystemIconInstaller.openDownloadFromNotification(target)) {
+            oriGramUpdateNotificationPending = false;
+        } else if (++oriGramUpdateNotificationAttempts < 20) {
+            // Fragment transitions / resume can temporarily reject a dialog.
+            AndroidUtilities.runOnUIThread(oriGramOpenUpdateNotification, 120);
+        } else {
+            oriGramUpdateNotificationPending = false;
+        }
+    }
 
     private boolean tabletFullSize;
     private boolean checkLayoutPending;
@@ -1717,6 +1751,17 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 passcodeSaveIntentIsNew = isNew;
                 passcodeSaveIntentIsRestore = restore;
                 return false;
+            }
+        }
+        if (org.telegram.messenger.OriGramUpdateDownloadService.ACTION_OPEN_UPDATE.equals(action)) {
+            oriGramUpdateNotificationPending = true;
+            oriGramUpdateNotificationAttempts = 0;
+            scheduleOriGramUpdateNotification();
+            // The live transfer has an existing UI; do not rebuild or navigate
+            // the chat stack as though this were an ordinary launch intent.
+            if (isNew || actionBarLayout != null && actionBarLayout.getLastFragment() != null) {
+                intent.setAction(null);
+                return true;
             }
         }
         boolean pushOpened = false;
@@ -7512,6 +7557,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             showUpdateActivity(UserConfig.selectedAccount, SharedConfig.pendingAppUpdate, true);
         }
         checkAppUpdate(false, null);
+        scheduleOriGramUpdateNotification();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             ApplicationLoader.canDrawOverlays = Settings.canDrawOverlays(this);

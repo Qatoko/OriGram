@@ -19,6 +19,7 @@ import org.telegram.ui.Components.ForegroundDetector;
 /** Keeps the explicitly requested APK transfer visible and alive when the UI is paused. */
 public final class OriGramUpdateDownloadService extends Service {
     private static final String CHANNEL = "origram_update_download";
+    public static final String ACTION_OPEN_UPDATE = "org.origram.messenger.OPEN_UPDATE_DOWNLOAD";
     private static final int ID = 0x4f470d02, READY_ID = 0x4f470d03;
     // The installer and Service callbacks are all on the main thread.
     private static OriGramUpdateDownloadService instance;
@@ -48,7 +49,8 @@ public final class OriGramUpdateDownloadService extends Service {
 
     private static Notification notification(boolean ready) {
         Intent open = new Intent(context(), LaunchActivity.class);
-        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        open.setAction(ACTION_OPEN_UPDATE);
+        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pending = PendingIntent.getActivity(context(), ID, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         String heading = title(ready) + (version == null || version.isEmpty() ? "" : " · " + version);

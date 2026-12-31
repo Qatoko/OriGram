@@ -382,6 +382,16 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         active.start();
     }
 
+    /** Reopen the existing transfer or verified APK; never start a second download from a notification. */
+    public static boolean openDownloadFromNotification(BaseFragment fragment) {
+        if (fragment == null || fragment.getParentActivity() == null || fragment.isPaused()
+                || !isDownloading(UserConfig.selectedAccount)) return false;
+        OriGramSystemIconInstaller operation = active;
+        operation.fragment = fragment;
+        operation.reopenDownload();
+        return operation.updateSheet != null && operation.updateSheet.isShowing();
+    }
+
     public static void openAvailableUpdate(BaseFragment fragment, int account, Runnable done) {
         if (active != null && active.backgroundCheck) active.close(true);
         if (fragment == null || fragment.getParentActivity() == null) return;
