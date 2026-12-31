@@ -4,6 +4,12 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.OriGramSettingsStrings.ogText;
 
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.animation.ValueAnimator;
+import org.telegram.ui.Components.CubicBezierInterpolator;
+import org.telegram.ui.Components.OriGramCapsuleSlider;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
@@ -34,8 +40,10 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
     private int[] order;
     private int overrides;
     private boolean capsuleHidden;
-    private OriGramToggleButton capsuleToggle, labelsToggle;
-    private OriGramDropdown buttonsDropdown, selectorDropdown, composeSize, storySize;
+    private OriGramToggleButton labelsToggle;
+    private OriGramDropdown floatingButtonsDropdown;
+    private OriGramDropdown buttonsDropdown, selectorDropdown;
+    private OriGramCapsuleSlider composeSize, storySize;
     private FloatingPreview floatingPreview;
     private int[] optionalIds = new int[0];
     private SimpleActionBarMenuOverlay dropdownOverlay;
@@ -129,13 +137,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
     }
 
     private void registerControlResets(java.util.function.BiConsumer<View, Runnable> register) {
-        register.accept(capsuleToggle, () -> {
-            cancelPreviewDrag();
-            MainTabsActivity.setOriGramCapsuleHidden(false);
-            capsuleHidden = false;
-            refresh(true);
-        });
-        register.accept(labelsToggle, () -> {
+         register.accept(labelsToggle, () -> {
             cancelPreviewDrag();
             MainTabsActivity.setOriGramTabLabelsVisible(true);
             refresh(true);
@@ -150,6 +152,11 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             MainTabsLayout.setOriGramSelectorStyle(0);
             refresh(true);
         });
+        register.accept(floatingButtonsDropdown, () -> {
+            cancelPreviewDrag();
+            OriGramFloatingButtons.resetVisibility();
+            refresh(true);
+        });
         register.accept(composeSize, () -> { OriGramFloatingButtons.setSize(OriGramFloatingButtons.COMPOSE, 48); refresh(true); });
         register.accept(storySize, () -> { OriGramFloatingButtons.setSize(OriGramFloatingButtons.STORY, 48); refresh(true); });
     }
@@ -161,8 +168,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         host.addView(dropdownOverlay, new FrameLayout.LayoutParams(-1, -1));
         buttonsDropdown.setStandaloneOverlay(dropdownOverlay);
         selectorDropdown.setStandaloneOverlay(dropdownOverlay);
-        composeSize.setStandaloneOverlay(dropdownOverlay);
-        storySize.setStandaloneOverlay(dropdownOverlay);
+        floatingButtonsDropdown.setStandaloneOverlay(dropdownOverlay);
     }
 
     private void detachDropdownOverlay() {
@@ -171,8 +177,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         dropdownOverlay = null;
         if (buttonsDropdown != null) buttonsDropdown.setStandaloneOverlay(null);
         if (selectorDropdown != null) selectorDropdown.setStandaloneOverlay(null);
-        if (composeSize != null) composeSize.setStandaloneOverlay(null);
-        if (storySize != null) storySize.setStandaloneOverlay(null);
+        if (floatingButtonsDropdown != null) floatingButtonsDropdown.setStandaloneOverlay(null);
         overlay.close(false);
         if (overlay.getParent() instanceof android.view.ViewGroup)
             ((android.view.ViewGroup) overlay.getParent()).removeView(overlay);
@@ -180,6 +185,8 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
 
     private static int tabTitle(int id) {
         switch (id) {
+            case OriGramMainTabOrder.CHATS: return R.string.MainTabsChats;
+            case OriGramMainTabOrder.PROFILE: return R.string.MainTabsProfile;
             case OriGramMainTabOrder.NEWS: return R.string.NewsTitle;
             case OriGramMainTabOrder.CONTACTS: return R.string.MainTabsContacts;
             case OriGramMainTabOrder.CALLS: return R.string.MainTabsCalls;
@@ -190,6 +197,8 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
 
     private static int tabIcon(int id) {
         switch (id) {
+            case OriGramMainTabOrder.CHATS: return R.drawable.msg_discussion;
+            case OriGramMainTabOrder.PROFILE: return R.drawable.msg_contacts;
             case OriGramMainTabOrder.NEWS: return R.drawable.msg_list;
             case OriGramMainTabOrder.CONTACTS: return R.drawable.msg_contacts;
             case OriGramMainTabOrder.CALLS: return R.drawable.msg_calls_regular;
@@ -199,8 +208,8 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
     }
 
     private void updateOptionalIds() {
-        int[] next = java.util.stream.IntStream.of(OriGramMainTabOrder.NEWS, OriGramMainTabOrder.CONTACTS,
-                OriGramMainTabOrder.CALLS, OriGramMainTabOrder.SETTINGS, OriGramMainTabOrder.SAVED)
+        int[] next = java.util.stream.IntStream.of(OriGramMainTabOrder.CHATS, OriGramMainTabOrder.NEWS, OriGramMainTabOrder.CONTACTS,
+                OriGramMainTabOrder.CALLS, OriGramMainTabOrder.PROFILE, OriGramMainTabOrder.SETTINGS, OriGramMainTabOrder.SAVED)
                 .filter(id -> OriGramMainTabOrder.available(id, news, calls)).toArray();
         boolean changed = !java.util.Arrays.equals(optionalIds, next);
         optionalIds = next;
@@ -229,15 +238,6 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         news = getMessagesController().newsFeedAllowed();
         calls = getMessagesController().callsTabShown();
 
-        capsuleToggle = new OriGramToggleButton(context, getResourceProvider(), ogText("main_tabs_show_capsule"));
-        capsuleToggle.setLabelIcon(R.drawable.origram_control_list);
-        capsuleToggle.setOnClickListener(v -> {
-            cancelPreviewDrag();
-            capsuleHidden = !capsuleHidden;
-            MainTabsActivity.setOriGramCapsuleHidden(capsuleHidden);
-            refresh(true);
-        });
-        content.addView(capsuleToggle, new LinearLayout.LayoutParams(-1, -2));
         labelsToggle = new OriGramToggleButton(context, getResourceProvider(), ogText("main_tabs_labels"));
         labelsToggle.setLabelIcon(R.drawable.origram_control_text);
         labelsToggle.setOnClickListener(v -> {
@@ -246,7 +246,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             refresh(true);
         });
         content.addView(labelsToggle, new LinearLayout.LayoutParams(-1, -2));
-        OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, capsuleToggle, labelsToggle);
+        OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, labelsToggle);
 
         FloatingPreview host = floatingPreview = new FloatingPreview(context, getResourceProvider(), true);
         host.onChanged = () -> refresh(true);
@@ -284,7 +284,13 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             if (i < 0 || i >= optionalIds.length) return;
             int id = optionalIds[i];
             cancelPreviewDrag();
-            overrides = OriGramMainTabOrder.setVisible(overrides, id, !isTabShown(id));
+            int next = OriGramMainTabOrder.setVisible(overrides, id, !isTabShown(id));
+            if (!OriGramMainTabOrder.canChangeVisibility(news, calls, overrides, next,
+                    MainTabsActivity.hasExternalSettingsRoute(currentAccount))) {
+                android.widget.Toast.makeText(context, ogText("main_tabs_last_settings_route"), android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            overrides = next;
             MainTabsActivity.saveOriGramTabVisibilityOverrides(overrides);
             if (isTabShown(id)) selected = id;
             else if (!isTabShown(selected)) selected = OriGramMainTabOrder.CHATS;
@@ -305,29 +311,40 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         content.addView(selectorDropdown, new LinearLayout.LayoutParams(-1, -2));
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, buttonsDropdown, selectorDropdown);
 
-        composeSize = sizeDropdown(context, OriGramFloatingButtons.COMPOSE, "main_tabs_compose_size", R.drawable.filled_fab_compose_32);
-        storySize = sizeDropdown(context, OriGramFloatingButtons.STORY, "main_tabs_story_size", R.drawable.outline_fab_story_24);
+        floatingButtonsDropdown = new OriGramDropdown(context, getResourceProvider(), ogText("main_tabs_floating_visible"),
+                new String[]{org.telegram.messenger.LocaleController.getString(R.string.NewMessageTitle),
+                        org.telegram.messenger.LocaleController.getString(R.string.AddStory)},
+                i -> OriGramFloatingButtons.visible(i), i -> {
+            cancelPreviewDrag();
+            OriGramFloatingButtons.setVisible(i, !OriGramFloatingButtons.visible(i));
+            refresh(true);
+        }, true, null);
+        floatingButtonsDropdown.setChoiceIcons(R.drawable.filled_fab_compose_32, R.drawable.outline_fab_story_24);
+        floatingButtonsDropdown.setShowChoiceChecks(true);
+        floatingButtonsDropdown.setLabelIcon(R.drawable.msg_customize);
+        content.addView(floatingButtonsDropdown, new LinearLayout.LayoutParams(-1, -2));
+        composeSize = sizeSlider(context, OriGramFloatingButtons.COMPOSE, "main_tabs_compose_size", R.drawable.filled_fab_compose_32);
+        storySize = sizeSlider(context, OriGramFloatingButtons.STORY, "main_tabs_story_size", R.drawable.outline_fab_story_24);
         content.addView(composeSize, new LinearLayout.LayoutParams(-1, -2));
         content.addView(storySize, new LinearLayout.LayoutParams(-1, -2));
         OriGramSettingsCapsules.wrap(content, getResourceProvider(),
-                OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("main_tabs_floating_buttons")), composeSize, storySize);
+                OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("main_tabs_floating_buttons")), floatingButtonsDropdown, composeSize, storySize);
 
         refresh(false);
         return host;
     }
 
-    private OriGramDropdown sizeDropdown(Context context, int id, String label, int icon) {
-        String[] sizes = new String[OriGramFloatingButtons.SIZES.length];
-        for (int i = 0; i < sizes.length; i++) sizes[i] = OriGramFloatingButtons.SIZES[i] + " dp";
-        OriGramDropdown dropdown = new OriGramDropdown(context, getResourceProvider(), ogText(label),
-                sizes, i -> OriGramFloatingButtons.size(id) == OriGramFloatingButtons.SIZES[i], i -> {
-            if (i < 0 || i >= sizes.length) return;
+    private OriGramCapsuleSlider sizeSlider(Context context, int id, String label, int icon) {
+        OriGramCapsuleSlider slider = new OriGramCapsuleSlider(context, getResourceProvider(), ogText(label),
+                value -> value + " dp", value -> {
             cancelPreviewDrag();
-            OriGramFloatingButtons.setSize(id, OriGramFloatingButtons.SIZES[i]);
+            OriGramFloatingButtons.setSize(id, value);
             refresh(true);
-        }, false, null);
-        dropdown.setLabelIcon(icon);
-        return dropdown;
+        }, true, true);
+        slider.setLabelIcon(icon);
+        slider.setStepButtonsVisible(false);
+        slider.setState(OriGramFloatingButtons.MIN_SIZE, OriGramFloatingButtons.MAX_SIZE, OriGramFloatingButtons.size(id));
+        return slider;
     }
 
     private static void styleSample(MainTabsLayout sample, FrameLayout host, Theme.ResourcesProvider provider) {
@@ -360,9 +377,9 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             sample.setViewVisible(tab, OriGramMainTabOrder.visible(id, controller.newsFeedAllowed(), controller.callsTabShown(), overrides), false);
             if (id == OriGramMainTabOrder.CHATS) selected = tab;
         }
-        if (selected != null) sample.setTabSelected(selected, false);
-        boolean hidden = MainTabsActivity.isOriGramCapsuleHidden();
-        sample.setAlpha(hidden ? .6f : 1f);
+        if (selected != null && sample.isViewVisible(selected)) sample.setTabSelected(selected, false);
+        boolean hidden = !OriGramMainTabOrder.anyVisible(controller.newsFeedAllowed(), controller.callsTabShown(), overrides);
+        sample.setVisibility(hidden ? View.GONE : View.VISIBLE);
         host.addView(sample, 0, new FrameLayout.LayoutParams(-1, dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS), Gravity.BOTTOM));
         content.addView(host, new LinearLayout.LayoutParams(-1, -2));
         if (hidden) {
@@ -381,7 +398,11 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         animated = animated && preview.isShown() && preview.hasWindowFocus()
                 && (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled());
         MainTabsActivity.applyOriGramTabOrder(preview, tabs, order);
-        if (!isTabShown(selected)) selected = OriGramMainTabOrder.CHATS;
+        capsuleHidden = !OriGramMainTabOrder.anyVisible(news, calls, overrides);
+        if (!isTabShown(selected)) {
+            selected = -1;
+            for (int id : order) if (isTabShown(id)) { selected = id; break; }
+        }
         boolean labels = MainTabsActivity.oriGramTabLabelsVisible();
         labelsToggle.setChecked(labels);
         for (int id : order) {
@@ -392,17 +413,18 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             tabs[id].setImportantForAccessibility(shown ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
                     : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         }
-        preview.setTabSelected(tabs[selected], animated);
+        preview.setTabSelected(selected < 0 ? null : tabs[selected], animated);
         updateOptionalIds();
         buttonsDropdown.refresh();
         selectorDropdown.refresh();
-        composeSize.refresh();
-        storySize.refresh();
+        floatingButtonsDropdown.refresh();
+        composeSize.setEnabled(OriGramFloatingButtons.visible(OriGramFloatingButtons.COMPOSE));
+        storySize.setEnabled(OriGramFloatingButtons.visible(OriGramFloatingButtons.STORY));
+        composeSize.setState(OriGramFloatingButtons.MIN_SIZE, OriGramFloatingButtons.MAX_SIZE, OriGramFloatingButtons.size(OriGramFloatingButtons.COMPOSE));
+        storySize.setState(OriGramFloatingButtons.MIN_SIZE, OriGramFloatingButtons.MAX_SIZE, OriGramFloatingButtons.size(OriGramFloatingButtons.STORY));
         if (floatingPreview != null) floatingPreview.refreshGeometry();
-        capsuleToggle.setChecked(!capsuleHidden);
-        // Hidden in the actual app is not disabled in this editor. Keep the
-        // same measured preview and editable order without changing visibility preferences.
-        float targetAlpha = capsuleHidden ? .6f : 1f;
+        preview.setVisibility(capsuleHidden ? View.GONE : View.VISIBLE);
+        float targetAlpha = 1f;
         preview.animate().cancel();
         if (animated && preview.isLaidOut()) {
             if (preview.getAlpha() != targetAlpha) preview.animate().alpha(targetAlpha)
@@ -430,6 +452,14 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
     private static final class FloatingPreview extends FrameLayout {
         private final FragmentFloatingButton[] buttons = new FragmentFloatingButton[2];
         private final int slop;
+        private final boolean editable;
+        private final Paint marker = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF target = new RectF();
+        private final RectF markerRect = new RectF();
+        private final RectF[] settleFrom = {new RectF(), new RectF()};
+        private boolean destinationLeft, destinationBelow, settling;
+        private ValueAnimator markerAnimator;
+        private final ValueAnimator[] buttonMotion = new ValueAnimator[2];
         private int source = -1;
         private float rawX, rawY;
         private boolean dragging;
@@ -439,8 +469,10 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         FloatingPreview(Context context, Theme.ResourcesProvider provider, boolean editable) {
             super(context);
             slop = ViewConfiguration.get(context).getScaledTouchSlop();
-            // The complete stack fits even at the largest sizes. No real chat data is used.
-            setMinimumHeight(dp(218));
+            this.editable = editable;
+            marker.setColor(Theme.getColor(Theme.key_featuredStickers_addButton, provider));
+            marker.setStrokeWidth(dp(1.5f));
+            marker.setStyle(Paint.Style.STROKE);
             buttons[OriGramFloatingButtons.STORY] = new FragmentFloatingButton(context, provider, true);
             buttons[OriGramFloatingButtons.COMPOSE] = new FragmentFloatingButton(context, provider);
             buttons[OriGramFloatingButtons.STORY].setImageResource(R.drawable.outline_fab_story_24);
@@ -459,16 +491,141 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             refreshGeometry();
         }
 
+        private int capsuleOffset() {
+            return MainTabsActivity.oriGramCapsuleFloatingOffsetDp(true);
+        }
+
         void refreshGeometry() {
-            int capsuleOffset = DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN;
-            for (int i = 0; i < buttons.length; i++)
-                OriGramFloatingButtons.apply(buttons[i], i, capsuleOffset + OriGramFloatingButtons.offset(i));
+            int a = OriGramFloatingButtons.visible(0) ? OriGramFloatingButtons.size(0) : 0;
+            int b = OriGramFloatingButtons.visible(1) ? OriGramFloatingButtons.size(1) : 0;
+            boolean stacked = a > 0 && b > 0 && (editable || OriGramFloatingButtons.left(0) == OriGramFloatingButtons.left(1));
+            int content = stacked ? a + b + OriGramFloatingButtons.GAP : Math.max(a, b);
+            int height = content == 0 ? dp(capsuleOffset() == 0 ? 0 : DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS)
+                    : dp(capsuleOffset() + OriGramFloatingButtons.BOTTOM + content + 4);
+            if (getMinimumHeight() != height) setMinimumHeight(height);
+            for (int i = 0; i < buttons.length; i++) {
+                buttons[i].setVisibility(OriGramFloatingButtons.visible(i) ? View.VISIBLE : View.GONE);
+                OriGramFloatingButtons.apply(buttons[i], i, capsuleOffset() + OriGramFloatingButtons.offset(i));
+            }
+        }
+
+        private RectF slot(int id, boolean left, int offset) {
+            int size = dp(OriGramFloatingButtons.size(id));
+            int inset = dp(OriGramFloatingButtons.CENTER_INSET) - size / 2;
+            int x = left ? inset : getWidth() - inset - size;
+            int bottom = getHeight() - dp(capsuleOffset() + OriGramFloatingButtons.BOTTOM + offset);
+            return new RectF(x, bottom - size, x + size, bottom);
+        }
+
+        private void updateDestination(float cx, float cy, boolean first) {
+            int otherId = 1 - source;
+            boolean left = cx < getWidth() / 2f;
+            boolean sameSide = OriGramFloatingButtons.visible(otherId) && left == OriGramFloatingButtons.left(otherId);
+            float threshold = slot(source, left, 0).centerY()
+                    - dp(OriGramFloatingButtons.size(otherId) + OriGramFloatingButtons.GAP) / 2f;
+            boolean below = !sameSide || cy >= threshold;
+            if (!first && left == destinationLeft && below == destinationBelow) return;
+            destinationLeft = left;
+            destinationBelow = below;
+            int offset = sameSide && !below ? OriGramFloatingButtons.size(otherId) + OriGramFloatingButtons.GAP : 0;
+            target.set(slot(source, left, offset));
+            if (markerAnimator != null) markerAnimator.cancel();
+            if (first) {
+                markerRect.set(target);
+            } else {
+                RectF from = new RectF(markerRect);
+                markerAnimator = ValueAnimator.ofFloat(0f, 1f);
+                markerAnimator.setDuration(180);
+                markerAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                markerAnimator.addUpdateListener(a -> {
+                    float t = (Float) a.getAnimatedValue();
+                    markerRect.set(from.left + (target.left - from.left) * t,
+                            from.top + (target.top - from.top) * t,
+                            from.right + (target.right - from.right) * t,
+                            from.bottom + (target.bottom - from.bottom) * t);
+                    invalidate();
+                });
+                markerAnimator.start();
+                buttons[source].performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            }
+            FragmentFloatingButton other = buttons[otherId];
+            int otherOffset = sameSide && below ? OriGramFloatingButtons.size(source) + OriGramFloatingButtons.GAP : 0;
+            RectF next = slot(otherId, OriGramFloatingButtons.left(otherId), otherOffset);
+            animateButton(otherId, next.left - other.getLeft(), next.top - other.getTop(), 1f, 180);
+            invalidate();
+        }
+
+        @Override protected void dispatchDraw(Canvas canvas) {
+            if (dragging) {
+                marker.setStyle(Paint.Style.FILL);
+                marker.setAlpha(32);
+                canvas.drawOval(markerRect, marker);
+                marker.setStyle(Paint.Style.STROKE);
+                marker.setAlpha(210);
+                canvas.drawOval(markerRect, marker);
+            }
+            super.dispatchDraw(canvas);
+        }
+
+        private void stopButtonMotion(int id) {
+            if (buttonMotion[id] != null) {
+                buttonMotion[id].cancel();
+                buttonMotion[id] = null;
+            }
+        }
+
+        // FragmentFloatingButton keeps internal and additional translationY
+        // separately; use its setter rather than a render-node property animator.
+        private void animateButton(int id, float x, float y, float alpha, int duration) {
+            stopButtonMotion(id);
+            FragmentFloatingButton button = buttons[id];
+            if (android.os.Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) {
+                button.setTranslationX(x);
+                button.setTranslationY(y);
+                button.setAlpha(alpha);
+                return;
+            }
+            float fromX = button.getTranslationX(), fromY = button.getTranslationY(), fromAlpha = button.getAlpha();
+            ValueAnimator motion = ValueAnimator.ofFloat(0f, 1f);
+            buttonMotion[id] = motion;
+            motion.setDuration(duration);
+            motion.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            motion.addUpdateListener(a -> {
+                float t = (Float) a.getAnimatedValue();
+                button.setTranslationX(fromX + (x - fromX) * t);
+                button.setTranslationY(fromY + (y - fromY) * t);
+                button.setAlpha(fromAlpha + (alpha - fromAlpha) * t);
+            });
+            motion.start();
+        }
+
+        private void settleButton(int id) {
+            animateButton(id, 0, 0, 1f, 220);
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            super.onLayout(changed, l, t, r, b);
+            if (settling) {
+                settling = false;
+                for (int i = 0; i < buttons.length; i++) {
+                    FragmentFloatingButton button = buttons[i];
+                    button.setTranslationX(settleFrom[i].left - button.getLeft());
+                    button.setTranslationY(settleFrom[i].top - button.getTop());
+                    settleButton(i);
+                }
+            }
         }
 
         private boolean touch(int id, MotionEvent event) {
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 cancelDrag();
+                for (int i = 0; i < buttons.length; i++) {
+                    stopButtonMotion(i);
+                    buttons[i].setTranslationX(0);
+                    buttons[i].setTranslationY(0);
+                    buttons[i].setAlpha(1f);
+                }
                 source = id;
                 rawX = event.getRawX();
                 rawY = event.getRawY();
@@ -479,6 +636,9 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
                     dragging = true;
                     buttons[id].performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                     buttons[id].setTranslationZ(dp(8));
+                    buttons[id].setAlpha(.82f);
+                    updateDestination(buttons[id].getX() + buttons[id].getWidth() / 2f,
+                            buttons[id].getY() + buttons[id].getHeight() / 2f, true);
                 };
                 postDelayed(hold, ViewConfiguration.getLongPressTimeout());
                 return true;
@@ -498,7 +658,9 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
                 if (dragging) {
                     FragmentFloatingButton button = buttons[id];
                     button.setTranslationX(Math.max(-button.getLeft(), Math.min(getWidth() - button.getRight(), dx)));
-                    button.setTranslationY(Math.max(-button.getTop(), Math.min(getHeight() - dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS) - button.getBottom(), dy)));
+                    button.setTranslationY(Math.max(-button.getTop(), Math.min(getHeight() - dp(capsuleOffset()) - button.getBottom(), dy)));
+                    updateDestination(button.getX() + button.getWidth() / 2f,
+                            button.getY() + button.getHeight() / 2f, false);
                 }
                 return true;
             }
@@ -506,33 +668,43 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
                 boolean moved = dragging;
                 if (moved) {
                     FragmentFloatingButton button = buttons[id];
-                    FragmentFloatingButton other = buttons[1 - id];
-                    float centerX = button.getLeft() + button.getWidth() / 2f + dx;
-                    float centerY = button.getTop() + button.getHeight() / 2f + dy;
-                    OriGramFloatingButtons.move(id, centerX < getWidth() / 2f,
-                            centerY > other.getTop() + other.getHeight() / 2f);
-                }
-                cancelDrag();
-                if (moved) {
+                    updateDestination(button.getX() + button.getWidth() / 2f,
+                            button.getY() + button.getHeight() / 2f, false);
+                    for (int i = 0; i < buttons.length; i++) {
+                        FragmentFloatingButton item = buttons[i];
+                        stopButtonMotion(i);
+                        settleFrom[i].set(item.getX(), item.getY(), item.getX() + item.getWidth(), item.getY() + item.getHeight());
+                    }
+                    OriGramFloatingButtons.move(id, destinationLeft, destinationBelow);
+                    clearDragState();
+                    settling = true;
                     refreshGeometry();
+                    requestLayout();
                     if (onChanged != null) onChanged.run();
+                } else {
+                    cancelDrag();
                 }
                 return true;
             }
             return true;
         }
 
-        void cancelDrag() {
+        private void clearDragState() {
             if (hold != null) { removeCallbacks(hold); hold = null; }
-            if (source >= 0) {
-                FragmentFloatingButton button = buttons[source];
-                button.setTranslationX(0);
-                button.setTranslationY(0);
-                button.setTranslationZ(source == OriGramFloatingButtons.STORY ? 0 : org.telegram.messenger.AndroidUtilities.dpf2(.5f));
-            }
+            if (markerAnimator != null) { markerAnimator.cancel(); markerAnimator = null; }
+            if (source >= 0) buttons[source].setTranslationZ(source == OriGramFloatingButtons.STORY ? 0 : org.telegram.messenger.AndroidUtilities.dpf2(.5f));
             source = -1;
             dragging = false;
+            invalidate();
             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+        }
+
+        void cancelDrag() {
+            boolean active = source >= 0 || settling;
+            clearDragState();
+            settling = false;
+            if (!active) return;
+            for (int i = 0; i < buttons.length; i++) settleButton(i);
         }
 
         @Override public void onWindowFocusChanged(boolean focused) {
@@ -541,7 +713,14 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         }
 
         @Override protected void onDetachedFromWindow() {
-            cancelDrag();
+            clearDragState();
+            settling = false;
+            for (int i = 0; i < buttons.length; i++) {
+                stopButtonMotion(i);
+                buttons[i].setTranslationX(0);
+                buttons[i].setTranslationY(0);
+                buttons[i].setAlpha(1f);
+            }
             super.onDetachedFromWindow();
         }
     }
@@ -683,7 +862,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             finish(false, false);
             // A cancelled fade must not leave the editor in an intermediate state.
             animate().cancel();
-            setAlpha(capsuleHidden ? .6f : 1f);
+            setAlpha(1f);
         }
 
         @Override protected void onDetachedFromWindow() {

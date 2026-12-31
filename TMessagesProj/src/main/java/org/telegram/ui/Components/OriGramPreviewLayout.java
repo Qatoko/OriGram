@@ -52,6 +52,20 @@ public final class OriGramPreviewLayout {
         return androidx.core.graphics.ColorUtils.blendARGB(surface, target, high);
     }
 
+    /** Every editor uses the same opaque panel surface and top-only corners. */
+    public static android.graphics.drawable.GradientDrawable panelSurface(Theme.ResourcesProvider provider) {
+        android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
+        updatePanelSurface(surface, provider);
+        return surface;
+    }
+
+    public static void updatePanelSurface(android.graphics.drawable.GradientDrawable surface,
+                                          Theme.ResourcesProvider provider) {
+        float corner = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
+        surface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
+        surface.setColor(OriGramSettingsCapsules.controlSurfaceColor(provider) | 0xff000000);
+    }
+
     /** Common in-fragment vertical container for a preview and its settings panel. */
     public static class Host extends LinearLayout {
         private final OriGramSheetMotion.HeightMotion previewMotion = new OriGramSheetMotion.HeightMotion();
@@ -94,16 +108,22 @@ public final class OriGramPreviewLayout {
             int next = Math.max(minimumHeight, Math.min(maximumHeight, Math.round(resizePosition)));
             if (manualHeight != next) {
                 manualHeight = next;
+                onPreviewResizeFrame();
                 requestLayout();
+                postInvalidateOnAnimation();
             }
             return Math.max(0f, resizePosition - maximumHeight);
         }
+
+        /** Called for each changed drag height, not only after ACTION_UP. */
+        protected void onPreviewResizeFrame() {}
 
         final void finishPreviewResize(boolean cancelled) {
             if (!resizing) return;
             resizing = false;
             if (cancelled) manualHeight = previousManualHeight;
             else manualHeight = Math.max(minimumHeight, Math.min(maximumHeight, manualHeight));
+            onPreviewResizeFrame();
             requestLayout();
         }
 
@@ -165,11 +185,7 @@ public final class OriGramPreviewLayout {
             preview.setClipToOutline(true);
             addView(preview, LayoutHelper.createLinear(-1, -2, PREVIEW_SIDE_DP, PREVIEW_TOP_DP, PREVIEW_SIDE_DP, PREVIEW_BOTTOM_DP));
             panel = new OriGramPreviewEditor.Panel(context, close, () -> closing);
-            android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
-            float corner = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
-            surface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
-            surface.setColor(OriGramSettingsCapsules.controlSurfaceColor(provider));
-            panel.setBackground(surface);
+            panel.setBackground(panelSurface(provider));
             addView(panel, new LayoutParams(-1, 0, 1f));
             View handle = new View(context) {
                 private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -264,6 +280,12 @@ public final class OriGramPreviewLayout {
             return adaptiveMinimum(natural, split ? 144 : 128);
         }
 
+        @Override protected void onPreviewResizeFrame() {
+            preview.forceLayout();
+            if (preview.getChildCount() != 0) preview.getChildAt(0).forceLayout();
+            preview.postInvalidateOnAnimation();
+        }
+
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             int available = availableHeight(heightSpec, this);
             int chrome = dp(HANDLE_DP + HEADER_DP);
@@ -281,6 +303,15 @@ public final class OriGramPreviewLayout {
             int height = split || !hasManualPreviewHeight() ? viewport : Math.min(viewport, Math.max(0, natural));
             LayoutParams params = (LayoutParams) preview.getLayoutParams();
             int topMargin = dp(PREVIEW_TOP_DP) + viewport - height;
+            if (split && preview.getChildCount() != 0) {
+                View sample = preview.getChildAt(0);
+                ViewGroup.LayoutParams sampleParams = sample.getLayoutParams();
+                int sampleHeight = Math.max(0, height - preview.getPaddingTop() - preview.getPaddingBottom());
+                if (sampleParams.height != sampleHeight) {
+                    sampleParams.height = sampleHeight;
+                    sample.forceLayout();
+                }
+            }
             if (params.height != height || params.topMargin != topMargin) {
                 params.height = height;
                 params.topMargin = topMargin;
@@ -356,7 +387,7 @@ public final class OriGramPreviewLayout {
         private final Runnable resume = this::startAutoScroll;
         private final AccessibilityManager accessibility;
         private ValueAnimator autoScroll;
-        private boolean touching, scheduled, towardBottom = true;
+        private boolean touching, heldByList, scheduled, towardBottom = true;
         private int lastRange = -1;
         private View lastContent;
         private final Rect visibleRect = new Rect();
@@ -490,7 +521,7 @@ public final class OriGramPreviewLayout {
         }
 
         private boolean eligible() {
-            return resume != null && !touching && scrollRange() > 0
+            return resume != null && !touching && !heldByList && scrollRange() > 0
                     && overviewMotionAllowed(this, active, accessibility, visibleRect);
         }
 
@@ -507,6 +538,15 @@ public final class OriGramPreviewLayout {
             removeCallbacks(resume);
             scheduled = true;
             postDelayed(resume, delay);
+        }
+
+        /** Passive children may reject DOWN; the outer list still owns that
+         * touch sequence until the last finger is lifted or it is cancelled. */
+        public void setOverviewHeld(boolean held) {
+            if (heldByList == held) return;
+            heldByList = held;
+            if (held) stopAutoScroll();
+            else schedule(0);
         }
 
         public void pauseAutoScroll() {
@@ -611,7 +651,7 @@ public final class OriGramPreviewLayout {
         @Override public void onWindowFocusChanged(boolean focused) {
             super.onWindowFocusChanged(focused);
             if (!focused) {
-                touching = false;
+                touching = heldByList = false;
                 stopAutoScroll();
             } else schedule(TOUCH_PAUSE_MS);
         }
@@ -622,7 +662,7 @@ public final class OriGramPreviewLayout {
                 observer.removeOnGlobalLayoutListener(layoutObserver);
             }
             observer = null;
-            touching = false;
+            touching = heldByList = false;
             stopAutoScroll();
             lastRange = -1;
             lastContent = null;

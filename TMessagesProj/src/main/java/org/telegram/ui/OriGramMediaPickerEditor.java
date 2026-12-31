@@ -111,12 +111,21 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
 
     private static View createPanel(Context context, Theme.ResourcesProvider provider, SampleGrid grid, boolean expanded) {
         FrameLayout panel = new FrameLayout(context) {
+            private int measuredViewport = -1;
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 if (!expanded && MeasureSpec.getMode(heightSpec) != MeasureSpec.EXACTLY) {
                     int cap = OriGramPreviewLayout.overviewFitHeightLimit(this);
                     if (MeasureSpec.getMode(heightSpec) == MeasureSpec.AT_MOST) cap = Math.min(cap, MeasureSpec.getSize(heightSpec));
                     int height = grid.overviewHeight(MeasureSpec.getSize(widthSpec), cap);
                     heightSpec = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
+                }
+                int viewport = MeasureSpec.getSize(heightSpec);
+                if (measuredViewport != viewport) {
+                    measuredViewport = viewport;
+                    // RecyclerView must consume the new viewport during this
+                    // measure, not wait for a later gallery/gesture update.
+                    grid.forceLayout();
+                    for (int i = 0; i < getChildCount(); i++) getChildAt(i).forceLayout();
                 }
                 super.onMeasure(widthSpec, heightSpec);
             }

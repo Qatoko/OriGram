@@ -2311,7 +2311,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         AppearanceAssetsEditor(Context context) {
             super(context);
-            cover = new android.graphics.drawable.ColorDrawable(getThemedColor(Theme.key_windowBackgroundGray));
+            cover = new android.graphics.drawable.ColorDrawable(OriGramPreviewLayout.previewBackdropColor(getResourceProvider()));
             setBackground(cover);
             setClickable(true);
             preview = new AppearanceAssetsPreview(context);
@@ -2324,11 +2324,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             addView(previewViewport, LayoutHelper.createLinear(-1, -2, OriGramPreviewLayout.PREVIEW_SIDE_DP,
                     OriGramPreviewLayout.PREVIEW_TOP_DP, OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_BOTTOM_DP));
             panel = new OriGramPreviewEditor.Panel(context, () -> closeAppearanceAssets(true), () -> closing);
-            android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
-            float corner = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
-            surface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
-            surface.setColor(OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()));
-            panel.setBackground(surface);
+            panel.setBackground(OriGramPreviewLayout.panelSurface(getResourceProvider()));
             addView(panel, new LinearLayout.LayoutParams(-1, 0, 1f));
             View handle = new View(context) {
                 final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -3373,8 +3369,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     () -> closing);
             panel.setOrientation(VERTICAL);
             panel.setClickable(true);
-            float corner = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
-            panelBackground.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
+            OriGramPreviewLayout.updatePanelSurface(panelBackground, getResourceProvider());
             panel.setBackground(panelBackground);
             addView(panel, new LinearLayout.LayoutParams(-1, -2));
 
@@ -4851,10 +4846,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             resetButton.updateColors();
             for (LinearLayout page : pages) if (page != null) OriGramSettingsCapsules.refreshGroups(page);
             int alpha = editorBackground.getAlpha();
-            editorBackground.setColor(Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()));
+            editorBackground.setColor(OriGramPreviewLayout.previewBackdropColor(getResourceProvider()));
             editorBackground.setAlpha(alpha);
             if (getBackground() != editorBackground) setBackground(editorBackground);
-            panelBackground.setColor(OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()));
+            OriGramPreviewLayout.updatePanelSurface(panelBackground, getResourceProvider());
             previewBackground.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider()));
             if (nameColorEditor != null) nameColorEditor.refreshEmbeddedNameColors();
             if (quickReactionEditor != null) quickReactionEditor.refreshEmbeddedReactionCell();
@@ -5757,7 +5752,55 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         FrameLayout frameLayout = new FrameLayout(context);
         fragmentView = frameLayout;
 
-        listView = new RecyclerListView(context);
+        listView = new RecyclerListView(context) {
+            private View heldOverview;
+            private final android.graphics.Rect heldRect = new android.graphics.Rect();
+
+            private void setHeldOverview(View view) {
+                if (heldOverview == view) return;
+                setHeld(heldOverview, false);
+                heldOverview = view;
+                setHeld(heldOverview, true);
+            }
+
+            private void setHeld(View view, boolean held) {
+                if (view instanceof OriGramPreviewLayout.OverviewViewport)
+                    ((OriGramPreviewLayout.OverviewViewport) view).setOverviewHeld(held);
+                else if (view instanceof org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview)
+                    ((org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview) view).setOverviewHeld(held);
+            }
+
+            @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    setHeldOverview(null);
+                    View row = findChildViewUnder(event.getX(), event.getY());
+                    if (row instanceof PersonalizationPreviewCell) {
+                        View anchor = ((PersonalizationPreviewCell) row).anchor;
+                        if (anchor.getGlobalVisibleRect(heldRect)
+                                && heldRect.contains((int) event.getRawX(), (int) event.getRawY())) {
+                            setHeldOverview(anchor);
+                        }
+                    }
+                }
+                try {
+                    return super.dispatchTouchEvent(event);
+                } finally {
+                    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) setHeldOverview(null);
+                }
+            }
+
+            @Override public void onWindowFocusChanged(boolean focused) {
+                super.onWindowFocusChanged(focused);
+                if (!focused) setHeldOverview(null);
+            }
+
+            @Override protected void onDetachedFromWindow() {
+                setHeldOverview(null);
+                super.onDetachedFromWindow();
+            }
+        };
+        listView.setOnItemLongClickListener((view, position) -> view instanceof PersonalizationPreviewCell);
         if (currentType == THEME_TYPE_LOGIC || currentType == THEME_TYPE_UTILITIES) {
             OriGramSettingsCapsules.install(listView, getResourceProvider(), type -> type != ListAdapter.TYPE_LOGIC_GAP);
         } else {

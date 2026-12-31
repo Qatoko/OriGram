@@ -121,6 +121,10 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         return prefs().getBoolean(STORY_POST_MENU, false);
     }
 
+    static void setStoryPostInMenu(boolean value) {
+        prefs().edit().putBoolean(STORY_POST_MENU, value).apply();
+    }
+
     static boolean archiveInMenu() {
         return prefs().getBoolean(ARCHIVE_MENU, false);
     }

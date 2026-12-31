@@ -10070,11 +10070,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private void updateFloatingButtonVisibility(boolean animated) {
         final boolean isVisible = !(onlySelect && initialDialogsType != 10 || folderId != 0 || communityId != 0 || inPreviewMode || (searching && !onlySelect) || floatingButtonHidden);
 
+        final boolean custom = hasMainTabs && initialDialogsType == DIALOGS_TYPE_DEFAULT
+                && !onlySelect && folderId == 0 && communityId == 0;
         if (floatingButton3 != null) {
-            floatingButton3.setButtonVisible(isVisible, animated);
+            floatingButton3.setButtonVisible(isVisible && (!custom || OriGramFloatingButtons.visible(OriGramFloatingButtons.COMPOSE)), animated);
         }
         if (floatingButtonStories != null) {
-            boolean moved = oriGramStoryPostInMenu();
+            boolean moved = oriGramStoryPostInMenu() || custom && !OriGramFloatingButtons.visible(OriGramFloatingButtons.STORY);
             floatingButtonStories.setButtonVisible(isVisible && !moved, animated);
             if (moved && storyHint != null && storyHint.shown()) {
                 storyHint.hide();
@@ -10101,11 +10103,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (storyHint != null) {
                 if (custom) {
                     boolean left = OriGramFloatingButtons.left(OriGramFloatingButtons.STORY);
-                    int size = OriGramFloatingButtons.size(OriGramFloatingButtons.STORY);
                     storyHint.setDirection(left ? HintView2.DIRECTION_LEFT : HintView2.DIRECTION_RIGHT);
-                    storyHint.setJoint(1, -(16 + size / 2f));
+                    storyHint.setJoint(1, -(OriGramFloatingButtons.CENTER_INSET - 4));
                     FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) storyHint.getLayoutParams();
-                    int margin = dp(56 + size / 2f);
+                    int margin = dp(OriGramFloatingButtons.CENTER_INSET + 36);
                     if (lp.leftMargin != (left ? margin : 0) || lp.rightMargin != (left ? 0 : margin)) {
                         lp.leftMargin = left ? margin : 0;
                         lp.rightMargin = left ? 0 : margin;
@@ -15089,7 +15090,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             });
         }
         if (getMessagesController().callsTabShown()
-                || oriGramCanRememberFolder() && OriGramChatListHeaderSettingsActivity.settingsInMenu()) {
+                || oriGramCanRememberFolder() && (OriGramChatListHeaderSettingsActivity.settingsInMenu()
+                || MainTabsActivity.needsSettingsRecovery(currentAccount))) {
             io.add(R.drawable.msg_settings_old, getString(R.string.Settings), () -> {
                 presentFragment(new SettingsActivity());
             });
