@@ -601,12 +601,20 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 : localized("Свайп вправо", "Swipe right");
     }
 
-    private static String compactActionLabel(String action) {
-        if (GESTURE_NATIVE.equals(action)) return localized("По умолчанию", "Default");
+    // Display the actual native action, while retaining the native execution path.
+    private static String visibleGestureAction(String action, int gesture) {
+        if (!GESTURE_NATIVE.equals(action)) return action;
+        return gesture == GESTURE_DOUBLE_TAP ? GESTURE_REACTION
+                : gesture == GESTURE_LEFT ? "reply" : GESTURE_NATIVE;
+    }
+
+    private static String compactActionLabel(String action, int gesture) {
+        action = visibleGestureAction(action, gesture);
+        if (GESTURE_NATIVE.equals(action)) return localized("Выход из чата", "Back to chats");
         if (GESTURE_NONE.equals(action)) return localized("Отключено", "Disabled");
         if (GESTURE_REACTION.equals(action)) return localized("Реакция", "Reaction");
         for (Entry e : ALL_MESSAGE_ENTRIES) if (e.key.equals(action)) return displayLabel(e, false).toString();
-        return localized("По умолчанию", "Default");
+        return compactActionLabel(GESTURE_NATIVE, gesture);
     }
 
     private static String configuredGesture(boolean own, int gesture) {
@@ -626,7 +634,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
         for (boolean own : new boolean[]{false, true}) {
             if (own) ownColumnStart = labels.size();
             ArrayList<String> available = new ArrayList<>();
-            Collections.addAll(available, GESTURE_NATIVE, GESTURE_NONE, GESTURE_REACTION);
+            if (gesture == GESTURE_RIGHT) available.add(GESTURE_NATIVE);
+            Collections.addAll(available, GESTURE_NONE, GESTURE_REACTION);
             for (Entry e : ALL_MESSAGE_ENTRIES) {
                 if (isGestureSideAllowed(e.key, own)
                         && (canAssign(gestureEntry(e.key, false)) || canAssign(gestureEntry(e.key, true)))) {
@@ -634,7 +643,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 }
             }
             for (String action : available) {
-                labels.add(compactActionLabel(action));
+                labels.add(compactActionLabel(action, gesture));
                 actions.add(action);
                 sides.add(own);
                 icons.add(GESTURE_NATIVE.equals(action) ? R.drawable.ic_ab_back
@@ -645,8 +654,17 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
         OriGramDropdown control = new OriGramDropdown(context, provider, compactGestureLabel(gesture),
                 labels.toArray(new String[0]),
-                i -> actions.get(i).equals(configuredGesture(sides.get(i), gesture)),
-                i -> prefs(false).edit().putString(gesturePreference(gestureSlot(sides.get(i), gesture)), actions.get(i)).apply(),
+                i -> actions.get(i).equals(visibleGestureAction(configuredGesture(sides.get(i), gesture), gesture)),
+                i -> {
+                    String action = actions.get(i);
+                    boolean own = sides.get(i);
+                    if (action.equals(visibleGestureAction(configuredGesture(own, gesture), gesture))) return;
+                    String key = gesturePreference(gestureSlot(own, gesture));
+                    SharedPreferences.Editor editor = prefs(false).edit();
+                    if (action.equals(visibleGestureAction(GESTURE_NATIVE, gesture))) editor.remove(key);
+                    else editor.putString(key, action);
+                    editor.apply();
+                },
                 true, null);
         control.setStandaloneOverlay(overlay);
         control.setMenuMaxHeightDp(360);
@@ -657,8 +675,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
         control.setLabelIcon(gesture == GESTURE_DOUBLE_TAP ? R.drawable.msg_reactions
                 : gesture == GESTURE_LEFT ? R.drawable.msg_arrow_back : R.drawable.msg_arrowright);
         control.setMultipleSummary(count -> {
-            String incoming = compactActionLabel(configuredGesture(false, gesture));
-            String outgoing = compactActionLabel(configuredGesture(true, gesture));
+            String incoming = compactActionLabel(configuredGesture(false, gesture), gesture);
+            String outgoing = compactActionLabel(configuredGesture(true, gesture), gesture);
             return incoming.equals(outgoing) ? incoming : incoming + " / " + outgoing;
         });
         return control;
@@ -3697,7 +3715,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private void assignGesture(String key) {
         if (chatOverflow() || sectionChanging || modeChanging || !gestureMode || selectedGesture < 0) return;
         if (!GESTURE_NATIVE.equals(key) && !GESTURE_NONE.equals(key) && !GESTURE_REACTION.equals(key) && !canAssignToSelectedSide(currentEntry(key))) return;
-        currentPrefs().edit().putString(gesturePreference(selectedGesture), key).apply();
+        SharedPreferences.Editor editor = currentPrefs().edit();
+        if (key.equals(visibleGestureAction(GESTURE_NATIVE, selectedGesture / 2))) editor.remove(gesturePreference(selectedGesture));
+        else editor.putString(gesturePreference(selectedGesture), key);
+        editor.apply();
         selectGestureSlot(-1);
     }
 
@@ -3815,7 +3836,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
         if (selectedGesture >= 0) {
             int slot = selectedGesture;
-            String current = slotAction(slot);
+            String current = visibleGestureAction(slotAction(slot), slot / 2);
             if (chatOverflow() || slot / 2 == GESTURE_RIGHT) {
                 addGestureAction(GESTURE_NATIVE, actionLabel(slot, GESTURE_NATIVE), R.drawable.ic_ab_back,
                         GESTURE_NATIVE.equals(current), () -> assignGesture(GESTURE_NATIVE));
