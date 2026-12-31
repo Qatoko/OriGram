@@ -22,6 +22,7 @@ public class OriGramActionButton extends OriGramPressMotion.Text implements Them
     private final Kind kind;
     private boolean exceptionStyle;
     private boolean accentLabel;
+    private boolean compact;
     private boolean expanded;
     private float expansionProgress;
     private android.animation.ValueAnimator expansionAnimator;
@@ -110,6 +111,15 @@ public class OriGramActionButton extends OriGramPressMotion.Text implements Them
         updateColors();
     }
 
+    /** Compact action inside a pack header; keep the shared surface and press motion. */
+    public void setCompact(boolean value) {
+        if (compact == value) return;
+        compact = value;
+        setMinHeight(dp(value ? 32 : OriGramSettingsCapsules.CONTROL_MIN_HEIGHT_DP));
+        setTextSize(value ? 14 : OriGramSettingsCapsules.CONTROL_TITLE_SP);
+        updateColors();
+    }
+
     /** Highlight a primary action without tinting its shared capsule. */
     public void setAccentLabel(boolean enabled) {
         if (accentLabel == enabled) return;
@@ -188,7 +198,7 @@ public class OriGramActionButton extends OriGramPressMotion.Text implements Them
         }
         int side = dp(sidePaddingDp());
         int vertical = OriGramSettingsCapsules.CONTROL_VERTICAL_PADDING_DP;
-        setPadding(side, dp(kind == Kind.PANEL ? 15 : kind == Kind.COLLECTION ? 18 : vertical), side, dp(vertical));
+        setPadding(side, compact ? 0 : dp(kind == Kind.PANEL ? 15 : kind == Kind.COLLECTION ? 18 : vertical), side, compact ? 0 : dp(vertical));
         invalidate();
     }
 

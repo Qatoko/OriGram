@@ -38,6 +38,7 @@ import org.telegram.ui.ActionBar.ThemeDescription;
 import org.telegram.ui.Components.ForegroundColorSpanThemable;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.ProgressButton;
+import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.RecyclerListView;
 
 import java.util.List;
@@ -106,25 +107,25 @@ public class FeaturedStickerSetInfoCell extends FrameLayout implements Theme.Col
 
         if (canAddRemove) {
             addButton = new ProgressButton(context);
-            ThemeBind.textColor(addButton, Theme.key_featuredStickers_buttonText, resourcesProvider);
+
             addButton.setText(LocaleController.getString(R.string.Add));
             if (supportRtl) {
-                lp = LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, 28, Gravity.TOP | Gravity.END, 0, 16, 14, 0);
+                lp = LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, 32, Gravity.TOP | Gravity.END, 0, 14, 14, 0);
             } else {
-                lp = LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 28, Gravity.TOP | Gravity.RIGHT, 0, 16, 14, 0);
+                lp = LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 32, Gravity.TOP | Gravity.RIGHT, 0, 14, 14, 0);
             }
             addView(addButton, lp);
 
             delButton = new TextView(context);
             delButton.setGravity(Gravity.CENTER);
-            ThemeBind.textColor(delButton, Theme.key_featuredStickers_removeButtonText, resourcesProvider);
+
             delButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             delButton.setTypeface(AndroidUtilities.bold());
             delButton.setText(LocaleController.getString(R.string.StickersRemove));
             if (supportRtl) {
-                lp = LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, 28, Gravity.TOP | Gravity.END, 0, 16, 14, 0);
+                lp = LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, 32, Gravity.TOP | Gravity.END, 0, 14, 14, 0);
             } else {
-                lp = LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 28, Gravity.TOP | Gravity.RIGHT, 0, 16, 14, 0);
+                lp = LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 32, Gravity.TOP | Gravity.RIGHT, 0, 14, 14, 0);
             }
             addView(delButton, lp);
         }
@@ -337,14 +338,21 @@ public class FeaturedStickerSetInfoCell extends FrameLayout implements Theme.Col
     @Override
     public void updateColors() {
         if (canAddRemove && addButton != null) {
-            addButton.setProgressColor(getThemedColor(Theme.key_featuredStickers_buttonProgress));
-            final int color = getThemedColor(Theme.key_featuredStickers_addButton);
-            final int pressedColor = getThemedColor(Theme.key_featuredStickers_addButtonPressed);
+            final int label = OriGramSettingsCapsules.selectionLabelColor(resourcesProvider, true);
+            addButton.setTextColor(label);
+            addButton.setProgressColor(label);
+            delButton.setTextColor(getThemedColor(Theme.key_text_RedBold));
+            final int color = OriGramSettingsCapsules.controlSurfaceColor(resourcesProvider);
+            final int pressedColor = getThemedColor(Theme.key_listSelector);
             if (!addButtonColorsSet || addButtonColor != color || addButtonPressedColor != pressedColor) {
                 addButtonColorsSet = true;
                 addButtonColor = color;
                 addButtonPressedColor = pressedColor;
-                addButton.setBackgroundRoundRect(color, pressedColor);
+                addButton.setBackground(OriGramSettingsCapsules.gridCardBackground(resourcesProvider));
+                delButton.setBackground(OriGramSettingsCapsules.gridCardBackground(resourcesProvider));
+                int pad = AndroidUtilities.dp(OriGramSettingsCapsules.CONTROL_SIDE_PADDING_DP);
+                addButton.setPadding(pad, 0, pad, 0);
+                delButton.setPadding(pad, 0, pad, 0);
             }
             addButton.invalidate();
         }
@@ -383,6 +391,10 @@ public class FeaturedStickerSetInfoCell extends FrameLayout implements Theme.Col
     /** theme editor: colors this view shows (former ThemeDescription keys) */
     @Override
     public void addColorKeys(HashSet<Integer> colors) {
+        colors.add(Theme.key_windowBackgroundGray);
+        colors.add(Theme.key_windowBackgroundWhiteBlackText);
+        colors.add(Theme.key_text_RedBold);
+        colors.add(Theme.key_listSelector);
         colors.add(Theme.key_divider);
         colors.add(Theme.key_featuredStickers_unread);
     }

@@ -1,18 +1,15 @@
 package org.telegram.ui.Components;
 
-import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
-import android.graphics.Color;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Paint;
-import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.view.MotionEvent;
 import android.view.View;
 
 import androidx.annotation.NonNull;
-import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -29,7 +26,6 @@ public class TrendingStickersAlert extends BottomSheet {
 
     private final int topOffset = AndroidUtilities.dp(12);
 
-    private final GradientDrawable shapeDrawable = new GradientDrawable();
     private final AlertContainerView alertContainerView;
     private final TrendingStickersLayout layout;
 
@@ -37,6 +33,10 @@ public class TrendingStickersAlert extends BottomSheet {
 
     public TrendingStickersAlert(@NonNull Context context, BaseFragment parentFragment, TrendingStickersLayout trendingStickersLayout, Theme.ResourcesProvider resourcesProvider) {
         super(context, true, resourcesProvider);
+        setOriGramDragHandle(true);
+        setOriGramCompactHandlePadding(true);
+        setOriGramPredictiveBackRequested(true);
+        fixNavigationBar();
 
         alertContainerView = new AlertContainerView(context);
         alertContainerView.addView(trendingStickersLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -95,6 +95,20 @@ public class TrendingStickersAlert extends BottomSheet {
         return false;
     }
 
+    private float visibleSheetTop() {
+        float fraction = Math.min(1f, Math.max(0f, scrollOffsetY / (topOffset * 2f)));
+        return Math.max(0f, scrollOffsetY + fraction * (AndroidUtilities.statusBarHeight - topOffset));
+    }
+
+    @Override protected float getOriGramHandleTop() {
+        return scrollOffsetY > AndroidUtilities.dp(2) ? visibleSheetTop() : -AndroidUtilities.dp(100);
+    }
+
+    @Override protected boolean isTouchOutside(float x, float y) {
+        return super.isTouchOutside(x, y) || containerView != null
+                && y < containerView.getY() + visibleSheetTop() - AndroidUtilities.dp(2);
+    }
+
     public TrendingStickersLayout getLayout() {
         return layout;
     }
@@ -124,10 +138,10 @@ public class TrendingStickersAlert extends BottomSheet {
 
         private boolean gluedToTop = false;
         private boolean ignoreLayout = false;
-        private boolean statusBarVisible = false;
-        private ValueAnimator statusBarAnimator;
-        private float statusBarAlpha = 0f;
-        private float[] radii = new float[8];
+        private final Paint handlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final OriGramSheetMotion.TopRim topRim = new OriGramSheetMotion.TopRim();
+        private final Path sheetPath = new Path();
+        private final RectF sheetBounds = new RectF();
 
         public AlertContainerView(@NonNull Context context) {
             super(context);
@@ -156,15 +170,6 @@ public class TrendingStickersAlert extends BottomSheet {
         protected void onConfigurationChanged(Configuration newConfig) {
             super.onConfigurationChanged(newConfig);
             AndroidUtilities.runOnUIThread(this::requestLayout, 200);
-        }
-
-        @Override
-        public boolean onInterceptTouchEvent(MotionEvent ev) {
-            if (ev.getAction() == MotionEvent.ACTION_DOWN && scrollOffsetY != 0 && ev.getY() < scrollOffsetY) {
-                dismiss();
-                return true;
-            }
-            return super.onInterceptTouchEvent(ev);
         }
 
         @Override
@@ -213,29 +218,14 @@ public class TrendingStickersAlert extends BottomSheet {
         protected void onDraw(@NonNull Canvas canvas) {
             updateLayout();
             super.onDraw(canvas);
-
-            final float fraction = getFraction();
-            final int offset = (int) (topOffset * (1f - fraction));
-            final int translationY = AndroidUtilities.statusBarHeight - topOffset;
-
-            canvas.save();
-            canvas.translate(0, layout.getTranslationY() + translationY);
-
-            // background with top corners
-            shadowDrawable.setBounds(0, scrollOffsetY - backgroundPaddingTop + offset, getMeasuredWidth(), getMeasuredHeight() + (translationY < 0 ? -translationY : 0));
-            shadowDrawable.draw(canvas);
-
-            // mutable top corners
-            if (fraction > 0f && fraction < 1f) {
-                final float radius = AndroidUtilities.dp(12) * fraction;
-                shapeDrawable.setColor(getThemedColor(Theme.key_dialogBackground));
-                radii[0] = radii[1] = radii[2] = radii[3] = radius;
-                shapeDrawable.setCornerRadii(radii);
-                shapeDrawable.setBounds(backgroundPaddingLeft, scrollOffsetY + offset, getWidth() - backgroundPaddingLeft, scrollOffsetY + offset + AndroidUtilities.dp(24));
-                shapeDrawable.draw(canvas);
-            }
-
-            canvas.restore();
+            final float radius = AndroidUtilities.dpf2(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP) * getFraction();
+            final float top = visibleSheetTop();
+            paint.setColor(getThemedColor(Theme.key_dialogBackground) | 0xff000000);
+            Theme.applyDefaultShadow(paint);
+            sheetBounds.set(backgroundPaddingLeft, top, getWidth() - backgroundPaddingLeft, getHeight() + radius);
+            sheetPath.rewind();
+            sheetPath.addRoundRect(sheetBounds, radius, radius, Path.Direction.CW);
+            canvas.drawPath(sheetPath, paint);
         }
 
         private boolean statusBarOpen;
@@ -244,83 +234,36 @@ public class TrendingStickersAlert extends BottomSheet {
                 statusBarOpen = open;
                 boolean openBgLight = AndroidUtilities.computePerceivedBrightness(getThemedColor(Theme.key_dialogBackground)) > .721f;
                 boolean closedBgLight = AndroidUtilities.computePerceivedBrightness(Theme.blendOver(getThemedColor(Theme.key_actionBarDefault), 0x33000000)) > .721f;
-                boolean isLight = open ? openBgLight : closedBgLight;
-                AndroidUtilities.setLightStatusBar(getWindow(), isLight);
+                AndroidUtilities.setLightStatusBar(getWindow(), open ? openBgLight : closedBgLight);
             }
         }
 
         @Override
         protected void dispatchDraw(Canvas canvas) {
-
             final float fraction = getFraction();
-
-            // status bar
-            setStatusBarVisible(fraction == 0f && !isDismissed(), true);
-            updateLightStatusBar(statusBarAlpha > .5f);
-            if (statusBarAlpha > 0f) {
-                paint.setColor(getThemedColor(Theme.key_dialogBackground));
-                int bottom = (int) Math.max(0, scrollOffsetY + topOffset * (1f - getFraction()) + AndroidUtilities.dp(24) + (layout.getTranslationY() + (AndroidUtilities.statusBarHeight - topOffset)));
-                canvas.drawRect(backgroundPaddingLeft, AndroidUtilities.lerp(bottom, -AndroidUtilities.statusBarHeight, statusBarAlpha), getMeasuredWidth() - backgroundPaddingLeft, bottom, paint);
-            }
-
+            updateLightStatusBar(fraction < .5f && !isDismissed());
             super.dispatchDraw(canvas);
-
-            canvas.save();
-            canvas.translate(0, layout.getTranslationY() + AndroidUtilities.statusBarHeight - topOffset);
-
-            // top icon
-            final int w = AndroidUtilities.dp(36);
-            final int h = AndroidUtilities.dp(4);
-            final int offset = (int) (h * 2f * (1f - fraction));
-            shapeDrawable.setCornerRadius(AndroidUtilities.dp(2));
-            final int sheetScrollUpColor = getThemedColor(Theme.key_sheet_scrollUp);
-            shapeDrawable.setColor(ColorUtils.setAlphaComponent(sheetScrollUpColor, (int) (Color.alpha(sheetScrollUpColor) * fraction)));
-            shapeDrawable.setBounds((getWidth() - w) / 2, scrollOffsetY + AndroidUtilities.dp(10) + offset, (getWidth() + w) / 2, scrollOffsetY + AndroidUtilities.dp(10) + offset + h);
-            shapeDrawable.draw(canvas);
-
-            canvas.restore();
+            final float top = visibleSheetTop();
+            final int surface = getThemedColor(Theme.key_dialogBackground) | 0xff000000;
+            final float radius = AndroidUtilities.dpf2(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP) * fraction;
+            topRim.draw(canvas, backgroundPaddingLeft, top, getWidth() - backgroundPaddingLeft,
+                    radius, surface, fraction);
+            if (fraction > .01f) {
+                int save = canvas.saveLayerAlpha(getWidth() / 2f - AndroidUtilities.dp(40), top,
+                        getWidth() / 2f + AndroidUtilities.dp(40), top + AndroidUtilities.dp(14),
+                        Math.round(fraction * 255));
+                drawOriGramSharedHandle(canvas, handlePaint, getWidth() / 2f, top + AndroidUtilities.dp(5));
+                canvas.restoreToCount(save);
+            }
         }
 
-        @Override
-        public void setTranslationY(float translationY) {
-            layout.setTranslationY(translationY);
-            invalidate();
-        }
-
-        @Override
-        public float getTranslationY() {
-            return layout.getTranslationY();
+        @Override public void setTranslationY(float translationY) {
+            super.setTranslationY(translationY);
+            onContainerTranslationYChanged(translationY);
         }
 
         private float getFraction() {
             return Math.min(1f, Math.max(0f, scrollOffsetY / (topOffset * 2f)));
-        }
-
-        private void setStatusBarVisible(boolean visible, boolean animated) {
-            if (statusBarVisible != visible) {
-                if (statusBarAnimator != null) {
-                    statusBarAnimator.cancel();
-                }
-
-                this.statusBarVisible = visible;
-
-                if (animated) {
-                    if (statusBarAnimator == null) {
-                        statusBarAnimator = ValueAnimator.ofFloat(statusBarAlpha, visible ? 1f : 0f);
-                        statusBarAnimator.addUpdateListener(a -> {
-                            statusBarAlpha = (float) a.getAnimatedValue();
-                            invalidate();
-                        });
-                        statusBarAnimator.setDuration(200);
-                    } else {
-                        statusBarAnimator.setFloatValues(statusBarAlpha, visible ? 1f : 0f);
-                    }
-                    statusBarAnimator.start();
-                } else {
-                    statusBarAlpha = visible ? 1f : 0f;
-                    invalidate();
-                }
-            }
         }
     }
 

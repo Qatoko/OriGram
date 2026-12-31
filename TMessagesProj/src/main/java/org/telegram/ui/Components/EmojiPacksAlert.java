@@ -226,6 +226,30 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
         return false;
     }
 
+    @Override protected float getOriGramHandleTop() {
+        int top = getListTop();
+        return containerView != null && top > containerView.getPaddingTop() + dp(2) ? top : -dp(100);
+    }
+
+    @Override protected boolean isTouchOutside(float x, float y) {
+        float top = getOriGramHandleTop();
+        return super.isTouchOutside(x, y) || top >= 0 && y < containerView.getY() + top - dp(2);
+    }
+
+    @Override public OriGramSheetMotion.BackMotion createOriGramBackMotion() {
+        if (ContentPreviewViewer.getInstance().isVisible()) return null;
+        return super.createOriGramBackMotion();
+    }
+
+    private OriGramActionButton packAction(Context context, boolean remove, boolean compact) {
+        OriGramActionButton action = new OriGramActionButton(context, resourcesProvider,
+                remove ? OriGramActionButton.Kind.DESTRUCTIVE : OriGramActionButton.Kind.ACTION, "");
+        action.setCompact(compact);
+        action.setAccentLabel(!remove);
+        action.setTypeface(AndroidUtilities.bold());
+        return action;
+    }
+
     public EmojiPacksAlert(BaseFragment fragment, Context context, Theme.ResourcesProvider resourceProvider, TLObject parentObject) {
         this(fragment, context, resourceProvider, null, parentObject);
     }
@@ -237,6 +261,9 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
     private EmojiPacksAlert(BaseFragment fragment, Context context, Theme.ResourcesProvider resourceProvider, ArrayList<TLGen_InputStickerSet> stickerSets, TLObject parentObject) {
         super(context, false, resourceProvider = fragment != null && fragment.getResourceProvider() != null ? fragment.getResourceProvider() : resourceProvider);
         this.fragment = fragment;
+        setOriGramDragHandle(true);
+        setOriGramCompactHandlePadding(true);
+        setOriGramPredictiveBackRequested(true);
         fixNavigationBar();
 
         if (stickerSets != null) {
@@ -510,23 +537,13 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
         ThemeBind.backgroundColor(buttonsView, Theme.key_dialogBackground, resourcesProvider);
         containerView.addView(buttonsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 68, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL));
 
-        addButtonView = new TextView(context);
+        addButtonView = packAction(context, false, false);
         addButtonView.setVisibility(View.GONE);
-        ThemeBind.selectorBackground(addButtonView, Theme.AdaptiveRipple.filledRect(getThemedColor(Theme.key_featuredStickers_addButton), 24), ThemeBind.of(Theme.key_featuredStickers_addButton), ThemeBind.adaptiveRipple(Theme.key_featuredStickers_addButton), resourcesProvider);
-        ThemeBind.textColor(addButtonView, Theme.key_featuredStickers_buttonText, resourcesProvider);
-        addButtonView.setTypeface(AndroidUtilities.bold());
-        addButtonView.setGravity(Gravity.CENTER);
-        ScaleStateListAnimator.apply(addButtonView, .02f, 1.2f);
         buttonsView.addView(addButtonView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM, 12, 10, 12, 10));
 
-        removeButtonView = new TextView(context);
+        removeButtonView = packAction(context, true, false);
         removeButtonView.setVisibility(View.GONE);
-        ThemeBind.selectorBackground(removeButtonView, Theme.createRadSelectorDrawable(0x0fffffff & getThemedColor(Theme.key_text_RedBold), 0, 0), null, ThemeBind.alpha(Theme.key_text_RedBold, 0x0f), resourcesProvider);
-        ThemeBind.textColor(removeButtonView, Theme.key_text_RedBold, resourcesProvider);
-        removeButtonView.setTypeface(AndroidUtilities.bold());
-        removeButtonView.setGravity(Gravity.CENTER);
-        removeButtonView.setClickable(true);
-        buttonsView.addView(removeButtonView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.BOTTOM, 0, 0, 0, 19));
+        buttonsView.addView(removeButtonView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM, 12, 10, 12, 10));
 
         premiumButtonView = new PremiumButtonView(context, false, resourcesProvider);
         premiumButtonView.setButton(LocaleController.getString(R.string.UnlockPremiumEmoji), ev -> {
@@ -558,7 +575,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
     private boolean shown = false;
     private void updateShowButton(boolean show) {
         boolean animated = !shown && show;
-        final float removeOffset = (removeButtonView.getVisibility() == View.VISIBLE ? AndroidUtilities.dp(19) : 0);
+        final float removeOffset = 0;
         if (animated) {
             buttonsView.animate().translationY(show ? removeOffset : AndroidUtilities.dp(16)).alpha(show ? 1 : 0).setDuration(250).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
             shadowView.animate().translationY(show ? -(AndroidUtilities.dp(68) - removeOffset) : 0).alpha(show ? 1 : 0).setDuration(250).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
@@ -672,9 +689,12 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
             final float chromeVisibility = MathUtils.clamp(y / (float) dp(20), 0f, 1f);
             sheetTopRim.draw(canvas, getPaddingLeft(), y, getWidth() - getPaddingRight(),
                     r, sheetSurface, chromeVisibility);
-            OriGramSheetMotion.drawHandle(canvas, sheetHandlePaint, getWidth() / 2f,
-                    y + dp(5), getThemedColor(Theme.key_dialogTextGray2),
-                    Math.round(96 * chromeVisibility));
+            if (chromeVisibility > .01f) {
+                int handleSave = canvas.saveLayerAlpha(getWidth() / 2f - dp(40), y,
+                        getWidth() / 2f + dp(40), y + dp(14), Math.round(255 * chromeVisibility));
+                drawOriGramSharedHandle(canvas, sheetHandlePaint, getWidth() / 2f, y + dp(5));
+                canvas.restoreToCount(handleSave);
+            }
             y += dp(10);
 
             shadowView.setVisibility(listView.canScrollVertically(1) || removeButtonView.getVisibility() == View.VISIBLE ? View.VISIBLE : View.INVISIBLE);
@@ -771,13 +791,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
             animatedEmojiDrawables = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW, this, getAnimatedEmojiSpans(), animatedEmojiDrawables);
         }
 
-        @Override
-        public boolean dispatchTouchEvent(MotionEvent event) {
-            if (event.getAction() == MotionEvent.ACTION_DOWN && event.getY() < getListTop() - AndroidUtilities.dp(6)) {
-                dismiss();
-            }
-            return super.dispatchTouchEvent(event);
-        }
+        // Outside touches and handle drags are owned by BottomSheet's shared gesture router.
 
         class EmojiLine {
             ArrayList<EmojiImageView> imageViewEmojis;
@@ -1541,28 +1555,20 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
                     endMarginDp = (unlockButtonView.getMeasuredWidth() + AndroidUtilities.dp(8 + 8)) / AndroidUtilities.density;
                 }
 
-                addButtonView = new TextView(context);
-                addButtonView.setTypeface(AndroidUtilities.bold());
-                ThemeBind.textColor(addButtonView, Theme.key_featuredStickers_buttonText, EmojiPacksAlert.this.resourcesProvider);
-                ThemeBind.selectorBackground(addButtonView, Theme.AdaptiveRipple.filledRect(getThemedColor(Theme.key_featuredStickers_addButton), 14), ThemeBind.of(Theme.key_featuredStickers_addButton), ThemeBind.adaptiveRipple(Theme.key_featuredStickers_addButton), EmojiPacksAlert.this.resourcesProvider);
+                addButtonView = packAction(context, false, true);
                 addButtonView.setText(LocaleController.getString(R.string.Add));
-                addButtonView.setPadding(AndroidUtilities.dp(18), 0, AndroidUtilities.dp(18), 0);
                 addButtonView.setGravity(Gravity.CENTER);
                 addButtonView.setOnClickListener(e -> {
                     installSet(dummyFragment, set, true);
                     toggle(true, true);
                 });
-                addView(addButtonView, LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, 28, Gravity.END | Gravity.TOP, 0, 15.66f, 5.66f, 0));
+                addView(addButtonView, LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, 32, Gravity.END | Gravity.TOP, 0, 12, 5.66f, 0));
 
-                addButtonView.measure(MeasureSpec.makeMeasureSpec(99999, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(28), MeasureSpec.EXACTLY));
+                addButtonView.measure(MeasureSpec.makeMeasureSpec(99999, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(32), MeasureSpec.EXACTLY));
                 endMarginDp = Math.max(endMarginDp, (addButtonView.getMeasuredWidth() + AndroidUtilities.dp(8 + 8)) / AndroidUtilities.density);
 
-                removeButtonView = new TextView(context);
-                removeButtonView.setTypeface(AndroidUtilities.bold());
-                ThemeBind.textColor(removeButtonView, Theme.key_featuredStickers_addButton, EmojiPacksAlert.this.resourcesProvider);
-                ThemeBind.selectorBackground(removeButtonView, Theme.createRadSelectorDrawable(0x0fffffff & getThemedColor(Theme.key_featuredStickers_addButton), 4, 4), null, ThemeBind.alpha(Theme.key_featuredStickers_addButton, 0x0f), EmojiPacksAlert.this.resourcesProvider);
+                removeButtonView = packAction(context, true, true);
                 removeButtonView.setText(LocaleController.getString(R.string.StickersRemove));
-                removeButtonView.setPadding(AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12), 0);
                 removeButtonView.setGravity(Gravity.CENTER);
                 removeButtonView.setOnClickListener(e -> {
                     uninstallSet(dummyFragment, set, true, () -> {
@@ -1571,13 +1577,13 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
                     toggle(false, true);
                 });
                 removeButtonView.setClickable(false);
-                addView(removeButtonView, LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, 28, Gravity.END | Gravity.TOP, 0, 15.66f, 5.66f, 0));
+                addView(removeButtonView, LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, 32, Gravity.END | Gravity.TOP, 0, 12, 5.66f, 0));
 
                 removeButtonView.setScaleX(0);
                 removeButtonView.setScaleY(0);
                 removeButtonView.setAlpha(0);
 
-                removeButtonView.measure(MeasureSpec.makeMeasureSpec(99999, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(28), MeasureSpec.EXACTLY));
+                removeButtonView.measure(MeasureSpec.makeMeasureSpec(99999, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(32), MeasureSpec.EXACTLY));
                 endMarginDp = Math.max(endMarginDp, (removeButtonView.getMeasuredWidth() + AndroidUtilities.dp(8 + 8)) / AndroidUtilities.density);
             } else {
                 endMarginDp = 32;

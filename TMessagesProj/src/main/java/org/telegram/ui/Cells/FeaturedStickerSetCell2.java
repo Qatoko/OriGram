@@ -48,6 +48,7 @@ import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.Premium.PremiumButtonView;
 import org.telegram.ui.Components.ProgressButton;
+import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
@@ -59,7 +60,8 @@ import java.util.HashSet;
 
 public class FeaturedStickerSetCell2 extends FrameLayout implements NotificationCenter.NotificationCenterDelegate, Theme.Colorable {
 
-    private boolean rippleDark = Theme.isCurrentThemeDark();
+    private boolean packActionColorsSet;
+    private int packActionSurface, packActionRipple;
 
     private final int currentAccount = UserConfig.selectedAccount;
 
@@ -113,16 +115,16 @@ public class FeaturedStickerSetCell2 extends FrameLayout implements Notification
 
         addButton = new ProgressButton(context);
         addButton.setText(LocaleController.getString(R.string.Add));
-        ThemeBind.textColor(addButton, Theme.key_featuredStickers_buttonText);
-        addView(addButton, LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, 28, Gravity.TOP | Gravity.END, 0, 18, 14, 0));
+
+        addView(addButton, LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, 32, Gravity.TOP | Gravity.END, 0, 14, 14, 0));
 
         delButton = new TextView(context);
         delButton.setGravity(Gravity.CENTER);
-        ThemeBind.textColor(delButton, Theme.key_featuredStickers_removeButtonText);
+
         delButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         delButton.setTypeface(AndroidUtilities.bold());
         delButton.setText(LocaleController.getString(R.string.StickersRemove));
-        addView(delButton, LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, 28, Gravity.TOP | Gravity.END, 0, 16, 14, 0));
+        addView(delButton, LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, 32, Gravity.TOP | Gravity.END, 0, 14, 14, 0));
 
         unlockButton = new PremiumButtonView(context, AndroidUtilities.dp(4), false, resourcesProvider);
         unlockButton.setIcon(R.raw.unlock_icon);
@@ -424,43 +426,30 @@ public class FeaturedStickerSetCell2 extends FrameLayout implements Notification
         if (addButton == null) {
             return;
         }
-        addButton.setProgressColor(Theme.getColor(Theme.key_featuredStickers_buttonProgress));
-        if (!recolorAddButtonBackground()) {
-            addButton.setBackgroundRoundRect(Theme.getColor(Theme.key_featuredStickers_addButton), Theme.getColor(Theme.key_featuredStickers_addButtonPressed));
-            addButtonBackground = addButton.getBackground();
-        }
-    }
-
-    private Drawable addButtonBackground;
-
-    // recolors the existing AdaptiveRipple background in place (same result as recreating it, without allocating a new one)
-    private boolean recolorAddButtonBackground() {
-        try {
-            final Drawable background = addButton.getBackground();
-            if (background == null || background != addButtonBackground || !(background instanceof android.graphics.drawable.RippleDrawable)) {
-                return false;
-            }
-            final android.graphics.drawable.RippleDrawable ripple = (android.graphics.drawable.RippleDrawable) background;
-            if (ripple.getNumberOfLayers() <= 0 || ripple.getId(0) == android.R.id.mask || !(ripple.getDrawable(0) instanceof android.graphics.drawable.ShapeDrawable)) {
-                return false;
-            }
-            final int color = Theme.getColor(Theme.key_featuredStickers_addButton);
-            final android.graphics.drawable.ShapeDrawable content = (android.graphics.drawable.ShapeDrawable) ripple.getDrawable(0);
-            if (content.getPaint().getColor() != color || rippleDark != Theme.isCurrentThemeDark()) {
-                rippleDark = Theme.isCurrentThemeDark(); // the ripple shade depends on dark / light
-                content.getPaint().setColor(color);
-                ripple.setColor(android.content.res.ColorStateList.valueOf(Theme.AdaptiveRipple.calcRippleColor(color)));
-                ripple.invalidateSelf();
-            }
-            return true;
-        } catch (Exception e) {
-            FileLog.e(e);
-            return false;
+        final int label = OriGramSettingsCapsules.selectionLabelColor(resourcesProvider, true);
+        addButton.setTextColor(label);
+        addButton.setProgressColor(label);
+        delButton.setTextColor(getThemedColor(Theme.key_text_RedBold));
+        final int surface = OriGramSettingsCapsules.controlSurfaceColor(resourcesProvider);
+        final int ripple = getThemedColor(Theme.key_listSelector);
+        if (!packActionColorsSet || surface != packActionSurface || ripple != packActionRipple) {
+            packActionColorsSet = true;
+            packActionSurface = surface;
+            packActionRipple = ripple;
+            addButton.setBackground(OriGramSettingsCapsules.gridCardBackground(resourcesProvider));
+            delButton.setBackground(OriGramSettingsCapsules.gridCardBackground(resourcesProvider));
+            int pad = AndroidUtilities.dp(OriGramSettingsCapsules.CONTROL_SIDE_PADDING_DP);
+            addButton.setPadding(pad, 0, pad, 0);
+            delButton.setPadding(pad, 0, pad, 0);
         }
     }
 
     @Override
     public void addColorKeys(java.util.HashSet<Integer> colors) {
+        colors.add(Theme.key_windowBackgroundGray);
+        colors.add(Theme.key_windowBackgroundWhiteBlackText);
+        colors.add(Theme.key_text_RedBold);
+        colors.add(Theme.key_listSelector);
         colors.add(Theme.key_featuredStickers_buttonProgress);
         colors.add(Theme.key_featuredStickers_addButton);
         colors.add(Theme.key_divider);
