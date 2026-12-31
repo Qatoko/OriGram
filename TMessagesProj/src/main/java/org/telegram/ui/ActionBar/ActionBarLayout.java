@@ -1464,7 +1464,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         if(style==SharedConfig.BACK_BOOK)return drawBookBackChild(canvas,child,drawingTime,width,front,p);
         boolean top=child==front;
         if(top&&p>=.9999f)return false;
-        canvas.translate(-child.getTranslationX(),0f);
         if(style==SharedConfig.BACK_DISSOLVE){
             if(top&&p>.0001f)clipDissolve(canvas,width,getHeight(),p);
         }else if(top){
@@ -1480,6 +1479,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             canvas.translate(direction*offset,0f);
             if(scale!=1f)canvas.scale(scale,scale,child.getLeft()+child.getWidth()*.5f,child.getTop()+child.getHeight()*.5f);
         }
+        // Cancel the physical swipe translation in child space, after scaling.
+        canvas.translate(-child.getTranslationX(),0f);
         return super.drawChild(canvas,child,drawingTime);
     }
     private void beginOriGramPageTransition(boolean open){
@@ -2105,7 +2106,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         final BaseFragment currentFragment = !fragmentsStack.isEmpty() ? fragmentsStack.get(fragmentsStack.size() - 1) : null;
         if (currentFragment == null) return;
 
-        float x = containerView.getX();
         AnimatorSet animatorSet = new AnimatorSet();
         float distToMove;
         boolean overrideTransition = currentFragment.shouldOverrideSlideTransition(false, backAnimation);
