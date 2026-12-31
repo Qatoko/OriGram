@@ -1,17 +1,13 @@
 package org.telegram.utils.settings;
 
+import android.content.SharedPreferences;
+
 import androidx.annotation.Nullable;
 
-public final class StringSetting {
-
-    private final String name;
-    private final String defaultValue;
-    private volatile boolean loaded;
-    private volatile String value;
+public final class StringSetting extends CachedSetting<String> {
 
     private StringSetting(String name, @Nullable String defaultValue) {
-        this.name = name;
-        this.defaultValue = defaultValue;
+        super(name, defaultValue);
     }
 
     static StringSetting of(String name, @Nullable String defaultValue) {
@@ -19,20 +15,18 @@ public final class StringSetting {
     }
 
     public @Nullable String get() {
-        if (!loaded) {
-            synchronized (this) {
-                if (!loaded) {
-                    value = SettingsPreferences.get().getString(name, defaultValue);
-                    loaded = true;
-                }
-            }
-        }
-        return value;
+        return getValue();
     }
 
-    public synchronized void set(@Nullable String value) {
-        this.value = value;
-        loaded = true;
-        SettingsPreferences.get().edit().putString(name, value).apply();
+    public void set(@Nullable String value) {
+        setValue(value);
+    }
+
+    @Override String readValue(SharedPreferences preferences) {
+        return preferences.getString(name, defaultValue);
+    }
+
+    @Override void writeValue(SharedPreferences.Editor editor, String value) {
+        editor.putString(name, value);
     }
 }

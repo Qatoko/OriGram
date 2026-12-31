@@ -1,15 +1,11 @@
 package org.telegram.utils.settings;
 
-public final class LongSetting {
+import android.content.SharedPreferences;
 
-    private final String name;
-    private final long defaultValue;
-    private volatile boolean loaded;
-    private volatile long value;
+public final class LongSetting extends CachedSetting<Long> {
 
     private LongSetting(String name, long defaultValue) {
-        this.name = name;
-        this.defaultValue = defaultValue;
+        super(name, defaultValue);
     }
 
     static LongSetting of(String name, long defaultValue) {
@@ -17,20 +13,18 @@ public final class LongSetting {
     }
 
     public long get() {
-        if (!loaded) {
-            synchronized (this) {
-                if (!loaded) {
-                    value = SettingsPreferences.get().getLong(name, defaultValue);
-                    loaded = true;
-                }
-            }
-        }
-        return value;
+        return getValue();
     }
 
-    public synchronized void set(long value) {
-        this.value = value;
-        loaded = true;
-        SettingsPreferences.get().edit().putLong(name, value).apply();
+    public void set(long value) {
+        setValue(value);
+    }
+
+    @Override Long readValue(SharedPreferences preferences) {
+        return preferences.getLong(name, defaultValue);
+    }
+
+    @Override void writeValue(SharedPreferences.Editor editor, Long value) {
+        editor.putLong(name, value);
     }
 }

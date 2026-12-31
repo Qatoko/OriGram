@@ -1,15 +1,11 @@
 package org.telegram.utils.settings;
 
-public final class IntSetting {
+import android.content.SharedPreferences;
 
-    private final String name;
-    private final int defaultValue;
-    private volatile boolean loaded;
-    private volatile int value;
+public final class IntSetting extends CachedSetting<Integer> {
 
     private IntSetting(String name, int defaultValue) {
-        this.name = name;
-        this.defaultValue = defaultValue;
+        super(name, defaultValue);
     }
 
     static IntSetting of(String name, int defaultValue) {
@@ -17,26 +13,22 @@ public final class IntSetting {
     }
 
     public int get() {
-        if (!loaded) {
-            synchronized (this) {
-                if (!loaded) {
-                    value = SettingsPreferences.get().getInt(name, defaultValue);
-                    loaded = true;
-                }
-            }
-        }
-        return value;
+        return getValue();
     }
 
-    public synchronized void reset() {
-        value = defaultValue;
-        loaded = true;
-        SettingsPreferences.get().edit().remove(name).apply();
+    public void set(int value) {
+        setValue(value);
     }
 
-    public synchronized void set(int value) {
-        this.value = value;
-        loaded = true;
-        SettingsPreferences.get().edit().putInt(name, value).apply();
+    public void reset() {
+        resetValue();
+    }
+
+    @Override Integer readValue(SharedPreferences preferences) {
+        return preferences.getInt(name, defaultValue);
+    }
+
+    @Override void writeValue(SharedPreferences.Editor editor, Integer value) {
+        editor.putInt(name, value);
     }
 }

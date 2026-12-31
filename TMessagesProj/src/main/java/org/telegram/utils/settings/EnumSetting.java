@@ -1,17 +1,13 @@
 package org.telegram.utils.settings;
 
+import android.content.SharedPreferences;
+
 import androidx.annotation.NonNull;
 
-public final class EnumSetting<T extends Enum<T>> {
-
-    private final String name;
-    private final T defaultValue;
-    private volatile boolean loaded;
-    private volatile T value;
+public final class EnumSetting<T extends Enum<T>> extends CachedSetting<T> {
 
     private EnumSetting(String name, @NonNull T defaultValue) {
-        this.name = name;
-        this.defaultValue = defaultValue;
+        super(name, defaultValue);
     }
 
     static <T extends Enum<T>> EnumSetting<T> of(String name, @NonNull T defaultValue) {
@@ -19,32 +15,19 @@ public final class EnumSetting<T extends Enum<T>> {
     }
 
     public @NonNull T get() {
-        if (!loaded) {
-            synchronized (this) {
-                if (!loaded) {
-                    value = readValue();
-                    loaded = true;
-                }
-            }
-        }
-        return value;
+        return getValue();
     }
 
-    public synchronized void reset() {
-        value = defaultValue;
-        loaded = true;
-        SettingsPreferences.get().edit().remove(name).apply();
+    public void reset() {
+        resetValue();
     }
 
-    public synchronized void set(@NonNull T value) {
-        this.value = value;
-        loaded = true;
-        SettingsPreferences.get().edit().putString(name, value.name()).apply();
+    public void set(@NonNull T value) {
+        setValue(value);
     }
 
-    @NonNull
-    private T readValue() {
-        String storedValue = SettingsPreferences.get().getString(name, defaultValue.name());
+    @Override T readValue(SharedPreferences preferences) {
+        String storedValue = preferences.getString(name, defaultValue.name());
         if (storedValue != null) {
             try {
                 return Enum.valueOf(defaultValue.getDeclaringClass(), storedValue);
@@ -52,5 +35,9 @@ public final class EnumSetting<T extends Enum<T>> {
             }
         }
         return defaultValue;
+    }
+
+    @Override void writeValue(SharedPreferences.Editor editor, T value) {
+        editor.putString(name, value.name());
     }
 }

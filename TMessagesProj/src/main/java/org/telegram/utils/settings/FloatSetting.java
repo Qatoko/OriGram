@@ -1,15 +1,11 @@
 package org.telegram.utils.settings;
 
-public final class FloatSetting {
+import android.content.SharedPreferences;
 
-    private final String name;
-    private final float defaultValue;
-    private volatile boolean loaded;
-    private volatile float value;
+public final class FloatSetting extends CachedSetting<Float> {
 
     private FloatSetting(String name, float defaultValue) {
-        this.name = name;
-        this.defaultValue = defaultValue;
+        super(name, defaultValue);
     }
 
     static FloatSetting of(String name, float defaultValue) {
@@ -17,20 +13,18 @@ public final class FloatSetting {
     }
 
     public float get() {
-        if (!loaded) {
-            synchronized (this) {
-                if (!loaded) {
-                    value = SettingsPreferences.get().getFloat(name, defaultValue);
-                    loaded = true;
-                }
-            }
-        }
-        return value;
+        return getValue();
     }
 
-    public synchronized void set(float value) {
-        this.value = value;
-        loaded = true;
-        SettingsPreferences.get().edit().putFloat(name, value).apply();
+    public void set(float value) {
+        setValue(value);
+    }
+
+    @Override Float readValue(SharedPreferences preferences) {
+        return preferences.getFloat(name, defaultValue);
+    }
+
+    @Override void writeValue(SharedPreferences.Editor editor, Float value) {
+        editor.putFloat(name, value);
     }
 }

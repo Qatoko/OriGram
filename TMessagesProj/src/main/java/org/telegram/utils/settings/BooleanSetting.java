@@ -2,17 +2,10 @@ package org.telegram.utils.settings;
 
 import android.content.SharedPreferences;
 
-public final class BooleanSetting {
-
-    private final String name;
-    private final boolean defaultValue;
-    private volatile boolean loaded;
-    private volatile boolean present;
-    private volatile boolean value;
+public final class BooleanSetting extends CachedSetting<Boolean> {
 
     private BooleanSetting(String name, boolean defaultValue) {
-        this.name = name;
-        this.defaultValue = defaultValue;
+        super(name, defaultValue);
     }
 
     static BooleanSetting of(String name, boolean defaultValue) {
@@ -20,52 +13,32 @@ public final class BooleanSetting {
     }
 
     public boolean get() {
-        ensureLoaded();
-        return value;
+        return getValue();
+    }
+
+    public void set(boolean value) {
+        setValue(value);
+    }
+
+    public void reset() {
+        resetValue();
     }
 
     public boolean isSet() {
-        ensureLoaded();
-        return present;
-    }
-
-    public synchronized void set(boolean value) {
-        setLocked(value);
-    }
-
-    public synchronized void reset() {
-        value = defaultValue;
-        present = false;
-        loaded = true;
-        SettingsPreferences.get().edit().remove(name).apply();
+        return isPresent();
     }
 
     public synchronized boolean toggle() {
-        loadLocked();
-        boolean newValue = !value;
-        setLocked(newValue);
-        return newValue;
+        boolean next = !getValue();
+        setValue(next);
+        return next;
     }
 
-    private void ensureLoaded() {
-        if (loaded) return;
-        synchronized (this) {
-            loadLocked();
-        }
+    @Override Boolean readValue(SharedPreferences preferences) {
+        return preferences.getBoolean(name, defaultValue);
     }
 
-    private void loadLocked() {
-        if (loaded) return;
-        SharedPreferences preferences = SettingsPreferences.get();
-        present = preferences.contains(name);
-        value = preferences.getBoolean(name, defaultValue);
-        loaded = true;
-    }
-
-    private void setLocked(boolean value) {
-        this.value = value;
-        present = true;
-        loaded = true;
-        SettingsPreferences.get().edit().putBoolean(name, value).apply();
+    @Override void writeValue(SharedPreferences.Editor editor, Boolean value) {
+        editor.putBoolean(name, value);
     }
 }
