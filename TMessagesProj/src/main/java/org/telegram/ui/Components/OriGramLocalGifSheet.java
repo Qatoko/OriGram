@@ -49,6 +49,10 @@ public final class OriGramLocalGifSheet extends BottomSheet {
 
     public OriGramLocalGifSheet(Context context, int account, Theme.ResourcesProvider provider, Selection selection) {
         super(context, false, provider);
+        setOriGramDragHandle(true);
+        setOriGramCompactHandlePadding(true);
+        setOriGramPredictiveBackRequested(true);
+        fixNavigationBar();
         this.account = account;
         this.owner = UserConfig.getInstance(account).getClientUserId();
         this.provider = provider;

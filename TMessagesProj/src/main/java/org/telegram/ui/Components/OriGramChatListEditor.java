@@ -222,11 +222,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         panel = new OriGramPreviewEditor.Panel(context, close, () -> false);
         panel.setOrientation(VERTICAL);
         panel.setClickable(true);
-        GradientDrawable surface = new GradientDrawable();
-        float corner = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
-        surface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
-        surface.setColor(OriGramSettingsCapsules.controlSurfaceColor(provider));
-        panel.setBackground(surface);
+        panel.setBackground(OriGramPreviewLayout.panelSurface(provider));
         addView(panel, new LayoutParams(-1, -2));
         View handle = new View(context) {
             final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);

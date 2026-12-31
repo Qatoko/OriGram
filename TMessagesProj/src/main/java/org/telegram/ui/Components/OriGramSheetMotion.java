@@ -634,12 +634,12 @@ public final class OriGramSheetMotion {
         private void draw(Canvas canvas, float left, float top, float right,
                           float radius, int surfaceColor, float opacity, boolean nativeShape) {
             if (opacity <= .001f || right <= left) return;
-            final float stroke = Math.max(1f, AndroidUtilities.dpf2(.65f));
+            final float stroke = Math.max(1f, AndroidUtilities.dpf2(.9f));
             final float width = right - left;
             final float r = Math.max(stroke, Math.min(radius, width / 2f));
             final float fade = nativeShape ? r + AndroidUtilities.dp(12) : Math.max(r + stroke, AndroidUtilities.dp(28));
             final boolean light = androidx.core.graphics.ColorUtils.calculateLuminance(surfaceColor | 0xff000000) > .55;
-            final int edge = light ? 0x30000000 : 0x40ffffff;
+            final int edge = light ? 0x46000000 : 0x62ffffff;
             if (width != oldWidth || r != oldRadius || edge != oldColor || nativeShape != oldNativeShape) {
                 oldWidth = width;
                 oldRadius = r;

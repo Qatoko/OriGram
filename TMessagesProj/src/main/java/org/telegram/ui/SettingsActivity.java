@@ -1928,6 +1928,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             @Override public boolean wantsOriGramInteractiveBackground() { return false; }
         };
         sheet.setOriGramDragHandle(true);
+        sheet.setOriGramCompactHandlePadding(true);
         sheet.setOriGramModalHostRequested(true);
         sheet.setOriGramPredictiveBackRequested(true);
         sheet.setApplyTopPadding(false);
@@ -1935,11 +1936,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         LinearLayout content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(12), dp(20), dp(16));
+        content.setPadding(dp(12), dp(4), dp(12), dp(12));
 
         TextView heading = org.telegram.ui.Components.OriGramSettingsCapsules.heading(
                 activity, getResourceProvider(), getString(R.string.SettingsHelp));
-        heading.setTextSize(16);
+        heading.setTextSize(18);
         heading.setTypeface(AndroidUtilities.bold());
         content.addView(heading, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 4, 0, 12));
 

@@ -54,9 +54,30 @@ public final class OriGramPreviewLayout {
 
     /** Every editor uses the same opaque panel surface and top-only corners. */
     public static android.graphics.drawable.GradientDrawable panelSurface(Theme.ResourcesProvider provider) {
-        android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
-        updatePanelSurface(surface, provider);
+        return sheetSurface(OriGramSettingsCapsules.controlSurfaceColor(provider));
+    }
+
+    /** A settings editor and a passive preview use the same upper edge as BottomSheet. */
+    public static android.graphics.drawable.GradientDrawable sheetSurface(int color) {
+        android.graphics.drawable.GradientDrawable surface = new RimSurface();
+        float corner = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
+        surface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
+        surface.setColor(color | 0xff000000);
         return surface;
+    }
+
+    private static final class RimSurface extends android.graphics.drawable.GradientDrawable {
+        private final OriGramSheetMotion.TopRim rim = new OriGramSheetMotion.TopRim();
+        private int surfaceColor;
+        @Override public void setColor(int color) {
+            surfaceColor = color;
+            super.setColor(color);
+        }
+        @Override public void draw(Canvas canvas) {
+            super.draw(canvas);
+            android.graphics.Rect bounds = getBounds();
+            rim.drawNativeSheet(canvas, bounds.left, bounds.top, bounds.right, surfaceColor);
+        }
     }
 
     public static void updatePanelSurface(android.graphics.drawable.GradientDrawable surface,

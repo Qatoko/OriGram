@@ -456,7 +456,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
 
     private void buildEditor(Context context) {
         closing = false;
-        cover = new ColorDrawable(Theme.getColor(Theme.key_windowBackgroundGray, resourceProvider));
+        cover = new ColorDrawable(OriGramPreviewLayout.previewBackdropColor(resourceProvider));
         editorHost = new OriGramPreviewLayout.Host(context) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int available = OriGramPreviewLayout.availableHeight(heightSpec, this);
@@ -494,11 +494,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
 
         editorPanel = new OriGramPreviewEditor.Panel(context, this::dismissEditor, () -> closing);
         editorPanel.setPadding(AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12), 0);
-        GradientDrawable panelSurface = new GradientDrawable();
-        panelSurface.setColor(OriGramSettingsCapsules.controlSurfaceColor(resourceProvider));
-        float corner = AndroidUtilities.dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
-        panelSurface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
-        editorPanel.setBackground(panelSurface);
+        editorPanel.setBackground(OriGramPreviewLayout.panelSurface(resourceProvider));
         View handle = new View(context) {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             @Override protected void onDraw(Canvas canvas) {
@@ -607,7 +603,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         chatCell.setVisibility(chatAllowed ? View.VISIBLE : View.GONE);
         chatCell.icon = !external && !getUserConfig().isPremium() ? R.drawable.permission_locked : R.drawable.msg_groups;
         chatCell.setTextAndValueAndCheck(LocaleController.getString(R.string.ShowTranslateChatButton),
-                chat ? engineName(SharedConfig.translationProvider()) : null, chat, false, false);
+                null, chat, false, false);
         restrictedCell.setVisibility(manual || chat ? View.VISIBLE : View.GONE);
         java.util.HashSet<String> codes = RestrictedLanguagesSelectActivity.getRestrictedLanguages();
         String value = "";
@@ -941,20 +937,16 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             LinearLayout panel = new LinearLayout(context);
             panel.setOrientation(LinearLayout.VERTICAL);
             panel.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(4), AndroidUtilities.dp(12), AndroidUtilities.dp(10));
-            GradientDrawable surface = new GradientDrawable();
-            surface.setColor(Theme.getColor(Theme.key_dialogBackground, resourceProvider));
-            float corner = AndroidUtilities.dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
-            surface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
-            panel.setBackground(surface);
+            panel.setBackground(OriGramPreviewLayout.sheetSurface(Theme.getColor(Theme.key_dialogBackground, resourceProvider)));
             panel.setClipToOutline(true);
-            View handle = new View(context);
-            handle.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(2),
-                    Theme.multAlpha(Theme.getColor(Theme.key_dialogTextGray2, resourceProvider), .55f)));
-            LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(AndroidUtilities.dp(32), AndroidUtilities.dp(4));
-            hp.gravity = Gravity.CENTER_HORIZONTAL;
-            hp.topMargin = AndroidUtilities.dp(3);
-            hp.bottomMargin = AndroidUtilities.dp(7);
-            panel.addView(handle, hp);
+            View handle = new View(context) {
+                private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                @Override protected void onDraw(Canvas canvas) {
+                    OriGramSheetMotion.drawHandle(canvas, paint, getWidth() / 2f, AndroidUtilities.dp(3),
+                            Theme.getColor(Theme.key_dialogTextGray2, resourceProvider), 96);
+                }
+            };
+            panel.addView(handle, new LinearLayout.LayoutParams(-1, AndroidUtilities.dp(14)));
             TextView title = new TextView(context);
             if (titleBinder != null) titleBinder.accept(title);
             else TranslateAlert2.setProviderHeader(title, OriGramTranslationEngine.name(provider), resourceProvider, null);
