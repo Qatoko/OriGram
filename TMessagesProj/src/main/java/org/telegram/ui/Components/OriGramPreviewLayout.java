@@ -52,6 +52,20 @@ public final class OriGramPreviewLayout {
         return androidx.core.graphics.ColorUtils.blendARGB(surface, target, high);
     }
 
+    /** Every editor uses the same opaque panel surface and top-only corners. */
+    public static android.graphics.drawable.GradientDrawable panelSurface(Theme.ResourcesProvider provider) {
+        android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
+        updatePanelSurface(surface, provider);
+        return surface;
+    }
+
+    public static void updatePanelSurface(android.graphics.drawable.GradientDrawable surface,
+                                          Theme.ResourcesProvider provider) {
+        float corner = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
+        surface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
+        surface.setColor(OriGramSettingsCapsules.controlSurfaceColor(provider) | 0xff000000);
+    }
+
     /** Common in-fragment vertical container for a preview and its settings panel. */
     public static class Host extends LinearLayout {
         private final OriGramSheetMotion.HeightMotion previewMotion = new OriGramSheetMotion.HeightMotion();
@@ -171,11 +185,7 @@ public final class OriGramPreviewLayout {
             preview.setClipToOutline(true);
             addView(preview, LayoutHelper.createLinear(-1, -2, PREVIEW_SIDE_DP, PREVIEW_TOP_DP, PREVIEW_SIDE_DP, PREVIEW_BOTTOM_DP));
             panel = new OriGramPreviewEditor.Panel(context, close, () -> closing);
-            android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
-            float corner = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
-            surface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
-            surface.setColor(OriGramSettingsCapsules.controlSurfaceColor(provider));
-            panel.setBackground(surface);
+            panel.setBackground(panelSurface(provider));
             addView(panel, new LayoutParams(-1, 0, 1f));
             View handle = new View(context) {
                 private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);

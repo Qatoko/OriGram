@@ -862,7 +862,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(pixelWidth, pixelHeight, android.graphics.Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(bitmap);
             canvas.scale(scale, pixelHeight / (float) Math.max(1, height));
-            int background = color(Theme.key_actionBarDefaultSubmenuBackground);
+            int background = OriGramSettingsCapsules.controlSurfaceColor(provider);
             int textColor = color(Theme.key_actionBarDefaultSubmenuItem);
             int iconColor = color(Theme.key_actionBarDefaultSubmenuItemIcon);
             float top = reaction && !below ? reactionHeight + 6 : 0;
@@ -953,7 +953,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             if (getWidth() <= 0) return;
-            int currentPalette = java.util.Objects.hash(color(Theme.key_actionBarDefaultSubmenuBackground),
+            int currentPalette = java.util.Objects.hash(OriGramSettingsCapsules.controlSurfaceColor(provider),
                     color(Theme.key_actionBarDefaultSubmenuItem), color(Theme.key_actionBarDefaultSubmenuItemIcon),
                     color(Theme.key_text_RedRegular), org.telegram.messenger.OriGramIconPacks.getSelectedPack());
             int currentRasterWidth = targetRasterWidth();
@@ -1600,10 +1600,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setClickable(true);
         panel.setPadding(dp(12), 0, dp(12), 0);
-        GradientDrawable surface = rounded(OriGramSettingsCapsules.controlSurfaceColor(provider), OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
-        float radius = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
-        surface.setCornerRadii(new float[]{radius, radius, radius, radius, 0, 0, 0, 0});
-        panel.setBackground(surface);
+        panel.setBackground(OriGramPreviewLayout.panelSurface(provider));
         root.addView(panel, new LinearLayout.LayoutParams(-1, -2));
         View handle = new View(context) {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1871,7 +1868,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }, this::onBackPressed);
         Window window = getWindow();
         if (window != null) {
-            int statusColor = color(Theme.key_windowBackgroundGray);
+            int statusColor = OriGramPreviewLayout.previewBackdropColor(provider);
             // The decor remains opaque even when Android enforces a transparent status bar.
             window.setBackgroundDrawable(new ColorDrawable(statusColor));
             window.getDecorView().setBackgroundColor(statusColor);
@@ -2356,7 +2353,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
     private ArrayList<OriGramControlMorph.Tile> capturePreviewTiles() {
         return OriGramControlMorph.capture(preview, previewHost, preview.getLeft(), preview.getTop(),
-                color(Theme.key_actionBarDefaultSubmenuBackground), view ->
+                OriGramSettingsCapsules.controlSurfaceColor(provider), view ->
                         view == preview ? OriGramControlMorph.GROUP
                                  : sectionChanging && view.getTag() instanceof String
                                  && ((String) view.getTag()).startsWith("morph:action:")
@@ -3167,7 +3164,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         item.setColorKeys(tint, selected || tint == Theme.key_text_RedRegular ? tint : Theme.key_actionBarDefaultSubmenuItemIcon);
         row.bindGestures(key, false);
         row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12),
-                color(Theme.key_actionBarDefaultSubmenuBackground), color(Theme.key_listSelector), 0xff000000));
+                OriGramSettingsCapsules.controlSurfaceColor(provider), color(Theme.key_listSelector), 0xff000000));
         row.setOnClickListener(v -> click.run());
         item.setOnClickListener(v -> click.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48));
@@ -3588,7 +3585,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private final class PreviewRow extends CenteredRow implements OriGramControlMorph.ShapedRow {
-        private final GradientDrawable surface = rounded(color(Theme.key_actionBarDefaultSubmenuBackground), 0);
+        private final GradientDrawable surface = rounded(OriGramSettingsCapsules.controlSurfaceColor(provider), 0);
         private float topRadius, bottomRadius;
         private boolean artworkOnly, firstCell = true, lastCell = true;
         private float liftProgress;
@@ -3652,7 +3649,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
         @Override public float morphTopRadius() { return topRadius; }
         @Override public float morphBottomRadius() { return bottomRadius; }
-        @Override public int morphSurface() { return color(Theme.key_actionBarDefaultSubmenuBackground); }
+        @Override public int morphSurface() { return OriGramSettingsCapsules.controlSurfaceColor(provider); }
         @Override public void setMorphArtworkOnly(boolean value) { artworkOnly = value; }
         @Override protected void dispatchDraw(Canvas canvas) {
             if (!artworkOnly) {
@@ -3662,6 +3659,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 float bl = (firstCell ? bottomRadius : 0) * (1f - liftProgress) + radius * liftProgress;
                 float br = (lastCell ? bottomRadius : 0) * (1f - liftProgress) + radius * liftProgress;
                 surface.setCornerRadii(new float[]{tl, tl, tr, tr, br, br, bl, bl});
+                surface.setColor(morphSurface());
                 surface.setBounds(0, 0, getWidth(), getHeight());
                 surface.draw(canvas);
             }
