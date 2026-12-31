@@ -30,8 +30,8 @@ import java.util.function.IntFunction;
 
 /** The shared OriGram discrete capsule, with optional live changes and a secondary marker. */
 public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorable {
-    private static final int RAIL_INSET_DP = 6;
-    private static final int RAIL_BOTTOM_DP = 5;
+    private static final int RAIL_INSET_DP = 14;
+    private static final int RAIL_BOTTOM_DP = 8;
     private static final int RAIL_HEIGHT_DP = 3;
     private final Theme.ResourcesProvider provider;
     private String title;
@@ -47,7 +47,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
     private int renderedIndex;
     private int min, max = 1, index, committed;
     private boolean dragging;
-    private float downX, downY;
+    private float downX, downY, lastDragX, dragFraction;
     private float displayed = Float.NaN, target = Float.NaN, marker = -1f, markerTarget = -1f;
     private ValueAnimator progressAnimator, markerAnimator;
     private final OriGramGestureFollow progressFollow = new OriGramGestureFollow(0f, .0005f, this::setDisplayedProgress);
@@ -351,6 +351,8 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         private final int direction;
         private float pressProgress;
         private ValueAnimator pressAnimator;
+        private float sideDownX, sideDownY;
+        private boolean forwardDrag;
         StepButton(Context context, int direction) {
             super(context);
             this.direction = direction;
@@ -365,6 +367,37 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         }
         void updateDescription() {
             setContentDescription(title + (direction < 0 ? ": −" : ": +"));
+        }
+        /** A tap is still a step; a horizontal drag starting on either side belongs to the rail. */
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                forwardDrag = false;
+                sideDownX = event.getX();
+                sideDownY = event.getY();
+            }
+            if (isEnabled() && !forwardDrag && action == MotionEvent.ACTION_MOVE
+                    && Math.abs(event.getX() - sideDownX) > track.slop
+                    && Math.abs(event.getX() - sideDownX) > Math.abs(event.getY() - sideDownY)) {
+                MotionEvent cancel = MotionEvent.obtain(event);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                super.onTouchEvent(cancel);
+                cancel.recycle();
+                forwardDrag = true;
+                track.beginTracking(sideDownX + getLeft() - track.getLeft(), sideDownY + getTop() - track.getTop());
+            }
+            if (forwardDrag) {
+                MotionEvent local = MotionEvent.obtain(event);
+                local.offsetLocation(getLeft() - track.getLeft(), getTop() - track.getTop());
+                try {
+                    track.onTouchEvent(local);
+                } finally {
+                    local.recycle();
+                }
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) forwardDrag = false;
+                return true;
+            }
+            return super.onTouchEvent(event);
         }
         @Override public CharSequence getAccessibilityClassName() {
             return android.widget.Button.class.getName();
@@ -491,13 +524,22 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         }
 
         private float railInset() {
-            return Math.min(dp(RAIL_INSET_DP), getWidth() / 2f);
+            return Math.min(dp(RAIL_INSET_DP), getWidth() / 4f);
         }
 
-        private void position(float x) {
-            float inset = railInset();
-            float width = getWidth() - 2f * inset;
-            if (width > 0f) preview(OriGramSliderStyle.valueAt(min, max, (x - inset) / width));
+        private void beginTracking(float x, float y) {
+            tracking = true;
+            downX = lastDragX = x;
+            downY = y;
+            dragFraction = OriGramSliderStyle.fraction(min, max, index);
+            dragging = false;
+        }
+
+        private void moveRelative(float x) {
+            float width = getWidth() - 2f * railInset();
+            dragFraction = OriGramSliderStyle.relativeFraction(dragFraction, x - lastDragX, width);
+            lastDragX = x;
+            preview(OriGramSliderStyle.valueAt(min, max, dragFraction));
         }
         private void cancelGesture() {
             if (!tracking) return;
@@ -512,8 +554,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             if (!tracking && event.getActionMasked() != MotionEvent.ACTION_DOWN) return true;
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    tracking = true;
-                    downX = event.getX(); downY = event.getY(); dragging = false;
+                    beginTracking(event.getX(), event.getY());
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     if (!dragging && Math.abs(event.getX() - downX) > slop
@@ -526,12 +567,12 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
                         }
                         getParent().requestDisallowInterceptTouchEvent(true);
                     }
-                    if (dragging) position(event.getX());
+                    if (dragging) moveRelative(event.getX());
                     return true;
                 case MotionEvent.ACTION_UP:
                     tracking = false;
-                    boolean apply = dragging || Math.abs(event.getY() - downY) <= slop;
-                    if (apply) position(event.getX());
+                    boolean apply = dragging;
+                    if (apply) moveRelative(event.getX());
                     else index = committed;
                     if (dragging) finishDragMotion();
                     else render();

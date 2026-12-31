@@ -22,6 +22,13 @@ public final class OriGramSliderStyle {
         return (int) Math.round(min + clamped * ((double) max - min));
     }
 
+    /** Advance an unrounded drag fraction by finger travel; discard overshoot at either end. */
+    public static float relativeFraction(float current, float deltaPx, float travelPx) {
+        double start = Float.isFinite(current) ? Math.max(0d, Math.min(1d, current)) : 0d;
+        if (!Float.isFinite(deltaPx) || !Float.isFinite(travelPx) || travelPx <= 0f) return (float) start;
+        return (float) Math.max(0d, Math.min(1d, start + (double) deltaPx / travelPx));
+    }
+
     /** Fade the indicator only while travelling between zero and the first step. */
     public static float indicatorProgress(int min, int max, float displayed) {
         if (max <= min || !Float.isFinite(displayed)) return 0f;

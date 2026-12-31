@@ -35,6 +35,25 @@ public class OriGramSliderStyleTest {
         assertEquals(1f, OriGramSliderStyle.indicatorProgress(0, 100, 2f), 0f);
     }
 
+    @Test public void relativeMovementDoesNotJumpAndKeepsSubstepTravel() {
+        float p = OriGramSliderStyle.fraction(0, 100, 35);
+        assertEquals(35, OriGramSliderStyle.valueAt(0, 100, OriGramSliderStyle.relativeFraction(p, 0, 200)));
+        for (int i = 0; i < 10; i++) p = OriGramSliderStyle.relativeFraction(p, .2f, 200);
+        assertEquals(36, OriGramSliderStyle.valueAt(0, 100, p));
+        assertEquals(61, OriGramSliderStyle.valueAt(0, 100, OriGramSliderStyle.relativeFraction(p, 50, 200)));
+    }
+
+    @Test public void relativeEndpointsReverseImmediatelyAfterOvershoot() {
+        float p = OriGramSliderStyle.relativeFraction(.8f, 1000, 200);
+        assertEquals(1f, p, 0f);
+        assertEquals(.95f, OriGramSliderStyle.relativeFraction(p, -10, 200), .00001f);
+        p = OriGramSliderStyle.relativeFraction(.2f, -1000, 200);
+        assertEquals(0f, p, 0f);
+        assertEquals(.05f, OriGramSliderStyle.relativeFraction(p, 10, 200), .00001f);
+        assertEquals(.4f, OriGramSliderStyle.relativeFraction(.4f, 10, 0), 0f);
+        assertEquals(.4f, OriGramSliderStyle.relativeFraction(.4f, Float.NaN, 200), 0f);
+    }
+
     @Test public void roundingAndWideRange() {
         assertEquals(15, OriGramSliderStyle.valueAt(10, 20, .5f));
         assertEquals(0, OriGramSliderStyle.valueAt(Integer.MIN_VALUE, Integer.MAX_VALUE, .5f));
