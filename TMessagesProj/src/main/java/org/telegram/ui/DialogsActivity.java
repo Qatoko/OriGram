@@ -721,11 +721,25 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private boolean checkCanWrite;
     private boolean oriGramAvatarPeerSelection;
     private boolean oriGramDrawerPeerSelection;
+    private boolean oriGramBlockPeerSelection;
     private Runnable oriGramAvatarManageAction;
 
     public void setOriGramAvatarManageAction(Runnable action) { oriGramAvatarManageAction = action; }
 
+    public boolean canSelectOriGramBlockPeer(long did) {
+        if (did == 0 || DialogObject.isEncryptedDialog(did)
+                || getMessagesController().blockePeers.indexOfKey(did) >= 0) return false;
+        if (DialogObject.isUserDialog(did)) {
+            TLGen_User user = getMessagesController().getUser(did);
+            return user != null && !user.self && did != getUserConfig().getClientUserId()
+                    && !UserObject.isReplyUser(did) && did != UserObject.VERIFY
+                    && !MessagesController.isSupportUser(user);
+        }
+        return did < 0 && getMessagesController().getChat(-did) != null;
+    }
+
     private boolean canSelectOriGramAvatarPeer(long did) {
+        if (oriGramBlockPeerSelection) return canSelectOriGramBlockPeer(did);
         if (oriGramDrawerPeerSelection)
             return org.telegram.ui.Components.OriGramDrawerChats.canPin(currentAccount, did);
         if (did == 0 || DialogObject.isEncryptedDialog(did)) return false;
@@ -3110,7 +3124,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (arguments != null) {
             onlySelect = arguments.getBoolean("onlySelect", false);
             oriGramDrawerPeerSelection = onlySelect && arguments.getBoolean("oriGramDrawerPeerSelection", false);
-            oriGramAvatarPeerSelection = onlySelect && (oriGramDrawerPeerSelection
+            oriGramBlockPeerSelection = onlySelect && arguments.getBoolean("oriGramBlockPeerSelection", false);
+            oriGramAvatarPeerSelection = onlySelect && (oriGramBlockPeerSelection || oriGramDrawerPeerSelection
                     || arguments.getBoolean("oriGramAvatarPeerSelection", false));
             canSelectTopics = arguments.getBoolean("canSelectTopics", false);
             cantSendToChannels = arguments.getBoolean("cantSendToChannels", false);
@@ -5309,7 +5324,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         } else if (oriGramAvatarPeerSelection) {
             // Local selection only. Never construct a message composer or expose send options.
-            writeButton = new ChatActivityEnterView.SendButton(context, R.drawable.floating_check, resourceProvider) {
+            writeButton = new ChatActivityEnterView.SendButton(context, oriGramBlockPeerSelection ? R.drawable.msg_block : R.drawable.floating_check, resourceProvider) {
                 @Override public boolean isOpen() { return true; }
                 @Override public boolean isInactive() { return false; }
                 @Override public boolean shouldDrawBackground() { return true; }
@@ -5317,7 +5332,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             writeButton.setCircleSize(dp(52), dp(38));
             writeButton.setCirclePadding(dp(7), dp(8));
             writeButton.newCounterPos = true;
-            writeButton.setContentDescription(getString(R.string.Done));
+            writeButton.setContentDescription(getString(oriGramBlockPeerSelection ? R.string.BlockUser : R.string.Done));
             contentView.addView(writeButton, LayoutHelper.createFrame(110, 50, Gravity.RIGHT | Gravity.BOTTOM));
             writeButton.setScrimViewBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
             writeButton.setOnClickListener(v -> {

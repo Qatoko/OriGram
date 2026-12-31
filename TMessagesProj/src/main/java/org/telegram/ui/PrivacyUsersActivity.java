@@ -307,7 +307,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                 alert.redPositive();
             } else if (position == blockUserRow) {
                 if (currentType == TYPE_BLOCKED) {
-                    presentFragment(new DialogOrContactPickerActivity());
+                    openBlockPeerPicker();
                 } else {
                     Bundle args = new Bundle();
                     args.putBoolean(isAlwaysShare ? "isAlwaysShare" : "isNeverShare", true);
@@ -434,6 +434,53 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
 
     private String bulkTitle() {
         return bulkText("Разблокировать всех", "Unblock all");
+    }
+
+    /** Same folder-aware, local-only multi-chat selector as other OriGram peer pickers. */
+    private void openBlockPeerPicker() {
+        if (getParentActivity() == null || bulkLoading || bulkRunning) return;
+        Bundle args = new Bundle();
+        args.putBoolean("onlySelect", true);
+        args.putBoolean("checkCanWrite", false);
+        args.putBoolean("oriGramBlockPeerSelection", true);
+        args.putBoolean("resetDelegate", false);
+        args.putBoolean("canSelectTopics", false);
+        args.putBoolean("allowGlobalSearch", true);
+        args.putInt("dialogsType", DialogsActivity.DIALOGS_TYPE_FORWARD);
+        args.putString("oriGramAvatarSelectionTitle", LocaleController.getString(R.string.BlockUser));
+        DialogsActivity picker = new DialogsActivity(args);
+        picker.setCurrentAccount(currentAccount);
+        picker.setResourceProvider(getResourceProvider());
+        final boolean[] confirming = {false};
+        picker.setDelegate((fragment, dids, message, param, notify, scheduleDate, scheduleRepeatPeriod, topicsFragment) -> {
+            if (confirming[0] || fragment.getParentActivity() == null) return false;
+            java.util.LinkedHashSet<Long> eligible = new java.util.LinkedHashSet<>();
+            for (org.telegram.messenger.MessagesStorage.TopicKey key : dids) {
+                if (picker.canSelectOriGramBlockPeer(key.dialogId)) eligible.add(key.dialogId);
+            }
+            if (eligible.isEmpty()) return false;
+            confirming[0] = true;
+            AlertDialog alert = new AlertDialog.Builder(fragment.getParentActivity(), getResourceProvider())
+                    .setTitle(LocaleController.getString(R.string.BlockUser))
+                    .setMessage(bulkText("Заблокировать выбранные чаты? Количество: ",
+                            "Block the selected chats? Count: ") + eligible.size())
+                    .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                    .setPositiveButton(LocaleController.getString(R.string.BlockContact), (dialog, which) -> {
+                        if (bulkDestroyed) return;
+                        for (long id : eligible) {
+                            if (picker.canSelectOriGramBlockPeer(id)) getMessagesController().blockPeer(id);
+                        }
+                        picker.finishFragment();
+                    }).create();
+            alert.setOnDismissListener(dialog -> confirming[0] = false);
+            if (fragment.showDialog(alert) == null) alert.show();
+            alert.redPositive();
+            return false;
+        });
+        BaseFragment.BottomSheetParams params = new BaseFragment.BottomSheetParams();
+        params.occupyNavigationBar = true;
+        params.allowNestedScroll = false;
+        showAsSheet(picker, params);
     }
 
     private void confirmBulkUnblock() {
@@ -872,7 +919,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                 button.setTextSize(13);
                 button.setOnClickListener(v -> {
                     if (bulkLoading || bulkRunning) return;
-                    if (boundPosition == blockUserRow) presentFragment(new DialogOrContactPickerActivity());
+                    if (boundPosition == blockUserRow) openBlockPeerPicker();
                     else if (boundPosition == unblockAllRow) confirmBulkUnblock();
                 });
                 addView(button, new FrameLayout.LayoutParams(-1, -2));
