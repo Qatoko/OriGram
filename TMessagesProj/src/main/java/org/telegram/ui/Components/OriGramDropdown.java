@@ -590,6 +590,23 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(4);
         popup.addView(heading, params);
+        View divider = new View(getContext()) {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas canvas) {
+                float inset = dp(14), y = getHeight() / 2f;
+                if (getWidth() <= inset * 2f) return;
+                stylePopupDivider(paint);
+                canvas.drawLine(inset, y, getWidth() - inset, y, paint);
+            }
+        };
+        divider.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        popup.addView(divider, new LinearLayout.LayoutParams(-1, dp(7)));
+    }
+
+    private void stylePopupDivider(Paint paint) {
+        paint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider), .24f));
+        paint.setStrokeWidth(dp(1));
+        paint.setStrokeCap(Paint.Cap.ROUND);
     }
 
     public void open() {
@@ -649,11 +666,9 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                     View heading = ((LinearLayout) column).getChildAt(0);
                     float x = getWidth() / 2f;
                     float top = column.getTop() + heading.getBottom() + dp(5);
-                    float bottom = Math.min(getHeight() - dp(12), top + dp(64));
+                    float bottom = getHeight() - dp(12);
                     if (bottom <= top) return;
-                    dividerPaint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider), .24f));
-                    dividerPaint.setStrokeWidth(dp(1));
-                    dividerPaint.setStrokeCap(Paint.Cap.ROUND);
+                    stylePopupDivider(dividerPaint);
                     canvas.drawLine(x, top, x, bottom, dividerPaint);
                 }
             };
