@@ -265,6 +265,33 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
             if (row.title == R.string.OriGramCameraBackgroundDim) row.reset = SharedSettings.roundVideoBackgroundDim::reset;
         }
     }
+    /** Meaningful setting glyphs, shared by the standalone and inline editors. */
+    private static int rowIcon(int title) {
+        if (title == R.string.OriGramCameraSingleTap) return R.drawable.ori_settings_outline_tap;
+        if (title == R.string.OriGramRoundVideoDoubleTap) return R.drawable.ori_settings_outline_double_tap;
+        if (title == R.string.OriGramCameraSwipeUp) return R.drawable.origram_menu_arrow_up;
+        if (title == R.string.OriGramCameraSwipeDown) return R.drawable.origram_menu_arrow_down;
+        if (title == R.string.OriGramCameraSwipeLeft) return R.drawable.origram_control_swipe_left;
+        if (title == R.string.OriGramCameraSwipeRight) return R.drawable.origram_control_swipe_right;
+        if (title == R.string.OriGramCameraHaptics) return R.drawable.ori_native_weather_haptics;
+        if (title == R.string.OriGramCameraCameraButton) return R.drawable.msg_photo_rotate;
+        if (title == R.string.OriGramCameraFlashButton) return R.drawable.ori_settings_outline_flash;
+        if (title == R.string.OriGramCameraResetButton) return R.drawable.msg_zoomout;
+        if (title == R.string.OriGramCameraReverseButtons) return R.drawable.arrows_select;
+        if (title == R.string.OriGramCameraControlPosition) return R.drawable.msg_customize;
+        if (title == R.string.OriGramRoundVideoKeepZoom) return R.drawable.msg_pinnedlist;
+        if (title == R.string.OriGramCameraRememberZoom) return R.drawable.msg_archive;
+        if (title == R.string.OriGramCameraSensitivity) return R.drawable.msg_speed;
+        if (title == R.string.RoundVideoOutputResolution) return R.drawable.ori_native_resize;
+        if (title == R.string.RoundVideoCameraResolution) return R.drawable.msg_camera;
+        if (title == R.string.RoundVideoFrameRate) return R.drawable.msg2_animations;
+        if (title == R.string.RoundVideoBitrate) return R.drawable.msg2_data;
+        if (title == R.string.OriGramCameraInitialCamera) return R.drawable.msg_photo_rotate;
+        if (title == R.string.OriGramCameraCircleSize) return R.drawable.origram_control_roundness;
+        if (title == R.string.OriGramCameraBackgroundDim) return R.drawable.msg_brightness_high;
+        return 0;
+    }
+
     private final class SectionHolder extends RecyclerView.ViewHolder {
         final ArrayList<Runnable> bindings = new ArrayList<>();
         final ArrayList<OriGramDropdown> dropdowns = new ArrayList<>();
@@ -277,6 +304,7 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
                 View control;
                 if (row.checked != null) {
                     OriGramToggleButton toggle = new OriGramToggleButton(context, getResourceProvider(), getString(row.title));
+                    toggle.setLabelIcon(rowIcon(row.title));
                     toggle.setOnClickListener(v -> {
                         if (!row.enabled.get()) return;
                         row.action.run();
@@ -293,6 +321,7 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
                         row.choose.accept(i);
                         refresh();
                     }, false, null);
+                    dropdown.setLabelIcon(rowIcon(row.title));
                     dropdown.setStandaloneOverlay(overlay);
                     dropdowns.add(dropdown);
                     dropdown.setMenuMaxHeightDp(320);
