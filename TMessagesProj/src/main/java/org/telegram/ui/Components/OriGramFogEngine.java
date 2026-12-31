@@ -54,7 +54,7 @@ public final class OriGramFogEngine {
         options[1] = options[2] = options[4] = true;
         shakeSeconds = Math.max(1, Math.min(30, p.getInt("shake_seconds", 5)));
         for (int i = 0; i < values.length; i++) values[i] = Math.max(0, Math.min(100, p.getInt(VALUE_KEYS[i], values[i])));
-        style = Math.max(0, Math.min(2, p.getInt("style", 0)));
+        style = Math.max(0, Math.min(3, p.getInt("style", 0)));
         loaded = true;
         if (options[0]) { fadeTo = 1f; fadeStart = SystemClock.uptimeMillis(); }
     }
@@ -103,7 +103,7 @@ public final class OriGramFogEngine {
     }
     public static int getStyle() { load(); return style; }
     public static void setStyle(int v) {
-        load(); style = Math.max(0, Math.min(2, v));
+        load(); style = Math.max(0, Math.min(3, v));
         prefs().edit().putInt("style", style).apply();
         dirty = true; OriGramSnowEngine.invalidateWeatherHosts();
     }
@@ -297,7 +297,7 @@ public final class OriGramFogEngine {
         }
         float density = values[0] / 100f * visibility(now);
         float bank = options[4] ? Math.max(0f, (float) Math.sin(time * .27f) - .65f) * .55f : 0f;
-        int tint = style == 1 ? 0xb9d7ed : style == 2 ? 0xead8c2 : 0xd8dce1;
+        int tint = style == 3 ? OriGramSnowEngine.decorationAccent() & 0xffffff : style == 1 ? 0xb9d7ed : style == 2 ? 0xead8c2 : 0xd8dce1;
         final boolean flashing = OriGramStormEngine.flash() > .001f;
         for (int y = 0; y < h; y++) {
             float py = y * 48f / w;

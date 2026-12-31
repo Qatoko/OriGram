@@ -1,5 +1,7 @@
 {
   "en": {
+    "snow_palette": "Colors",
+    "snow_natural_color": "Natural",
     "fireworks_enabled": "Fireworks",
     "fireworks_auto": "Automatic launches",
     "fireworks_shake": "Shake to launch",
@@ -513,6 +515,8 @@
     "smooth_section_transitions": "Smooth transitions between sections"
   },
   "ru": {
+    "snow_palette": "Цвета",
+    "snow_natural_color": "Естественный",
     "fireworks_enabled": "Салют",
     "fireworks_auto": "Автоматический запуск",
     "fireworks_shake": "Залп при встряхивании",

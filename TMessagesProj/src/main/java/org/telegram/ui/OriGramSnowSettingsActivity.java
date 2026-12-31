@@ -1160,6 +1160,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             case "weather_over_media": return R.drawable.msg_photos;
             case "snow_regrow_caps": case "fog_restore": return R.drawable.msg_reset;
             case "snow_particle_type": return R.drawable.ori_native_snow_types;
+            case "snow_palette": return R.drawable.msg_palette;
             case "leaf_types": return R.drawable.ori_native_leaf_types;
             case "storm_scorch_style": case "leaf_palette": case "fog_style": return R.drawable.msg_palette;
             case "snow_intensity": case "flood_intensity": case "leaf_density": case "fog_density":
@@ -1393,7 +1394,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 OriGramSnowEngine::getGarlandPalette, OriGramSnowEngine::setGarlandPalette);
         OriGramDropdown pinePalette = addSelector(context, pineColumn, "pine_palette", new String[]{
                 text("pine_natural"), text("pine_blue"), text("pine_snowy"),
-                text("pine_gold"), text("pine_pink"), text("pine_purple")},
+                text("pine_gold"), text("pine_pink"), text("pine_purple"), text("garland_accent")},
                 OriGramSnowEngine::getPinePalette, OriGramSnowEngine::setPinePalette);
         OriGramCapsuleSlider lightsDensity = addDecorDensity(context, lightsColumn, "garland_density",
                 OriGramSnowEngine::getGarlandDensity, OriGramSnowEngine::setGarlandDensity, 5, 40);
@@ -1425,17 +1426,17 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 v -> OriGramSnowEngine.setOverMessages(OriGramSnowEngine.FIREWORKS,v));
         addFireworksToggle(context,layers,"fireworks_over_media",() -> OriGramSnowEngine.overMedia(OriGramSnowEngine.FIREWORKS),
                 v -> OriGramSnowEngine.setOverMedia(OriGramSnowEngine.FIREWORKS,v));
-        String[] keys={"fireworks_period","fireworks_density","fireworks_size","fireworks_opacity","fireworks_volley"};
-        int[] min={2,20,50,20,2},max={30,80,150,100,6};
+        String[] keys={"fireworks_period","fireworks_density","fireworks_volley"};
+        int[] min={2,20,2},max={30,80,6},valueIds={0,1,4};
         for(int i=0;i<keys.length;i++){
-            final int kind=i;
+            final int kind=valueIds[i];
             OriGramCapsuleSlider slider=new OriGramCapsuleSlider(context,getResourceProvider(),text(keys[i]),
                     v -> kind==0 ? v+" "+text("fireworks_seconds") : kind==1||kind==4 ? String.valueOf(v) : v+"%",
                     v -> OriGramFireworksEngine.setValue(kind,v),true,true);
-            slider.setTag(keys[i]);slider.setState(min[i],max[i],OriGramFireworksEngine.getValue(i));
+            slider.setTag(keys[i]);slider.setState(min[i],max[i],OriGramFireworksEngine.getValue(kind));
             panel.addView(slider,new LinearLayout.LayoutParams(-1,-2));
         }
-        addSelector(context,panel,"fireworks_palette",new String[]{text("garland_multicolor"),text("garland_warm"),text("garland_cold")},
+        addSelector(context,panel,"fireworks_palette",new String[]{text("garland_multicolor"),text("garland_warm"),text("garland_cold"),text("garland_accent")},
                 () -> OriGramFireworksEngine.getValue(5),v -> OriGramFireworksEngine.setValue(5,v));
         org.telegram.ui.Components.OriGramActionButton test=new org.telegram.ui.Components.OriGramActionButton(
                 context,getResourceProvider(),org.telegram.ui.Components.OriGramActionButton.Kind.ACTION,text("fireworks_test"));
@@ -1493,7 +1494,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         addFogToggle(context, panel, "weather_fog", 0);
         section(context, panel, "effects_display");
         addWeatherLayerToggles(context, panel, OriGramSnowEngine.FOG);
-        addSelector(context, panel, "fog_style", new String[]{text("fog_neutral"), text("fog_cold"), text("fog_warm")},
+        addSelector(context, panel, "fog_style", new String[]{text("fog_neutral"), text("fog_cold"), text("fog_warm"), text("garland_accent")},
                 OriGramFogEngine::getStyle, OriGramFogEngine::setStyle);
         section(context, panel, "effects_physics");
         String[] labels = {"fog_density", "fog_speed", "fog_restore", "weather_wipe_area"};
@@ -1542,7 +1543,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         LinearLayout.LayoutParams typesParams = new LinearLayout.LayoutParams(-1, -2);
         panel.addView(leafTypes, typesParams);
         addSelector(context, panel, "leaf_palette",
-                new String[]{text("leaf_autumn"), text("leaf_spring"), text("leaf_summer"), text("leaf_mixed")},
+                new String[]{text("leaf_autumn"), text("leaf_spring"), text("leaf_summer"), text("leaf_mixed"), text("garland_accent")},
                 OriGramLeafEngine::getPalette, OriGramLeafEngine::setPalette);
         addWeatherLayerToggles(context, panel, OriGramSnowEngine.LEAVES);
         section(context, panel, "effects_physics");
@@ -1729,6 +1730,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             addSelector(context, panel, "snow_particle_type",
                     new String[]{text("snow_type_circles"), text("snow_type_flakes"), text("snow_type_fireflies")},
                     OriGramSnowEngine::getParticleType, OriGramSnowEngine::setParticleType);
+            addSelector(context,panel,"snow_palette",new String[]{text("snow_natural_color"),text("garland_accent")},
+                    () -> OriGramSnowEngine.getAccentSnow()?1:0,v -> OriGramSnowEngine.setAccentSnow(v==1));
             section(context, panel, "effects_physics");
         }
         Runnable floodRefresh = null;
@@ -1848,6 +1851,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     case "flood_shake_action": OriGramSnowEngine.setShakeAction(1); break;
                     case "snow_cap_growth": OriGramSnowEngine.setCapGrowthSpeed(50); break;
                     case "snow_particle_type": OriGramSnowEngine.setParticleType(1); break;
+                    case "snow_palette": OriGramSnowEngine.setAccentSnow(false); break;
                     case "snow_intensity": OriGramSnowEngine.setIntensity(100); break;
                     case "snow_gesture_strength": OriGramSnowEngine.setGestureStrength(200); break;
                     case "snow_fall_speed": OriGramSnowEngine.setFallSpeed(200); break;
@@ -1930,7 +1934,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
     private static void resetTabSettings(int kind) {
         String[][] keys={
-            {"leaf_motion","flood_shake_action","snow_particle_type","snow_targets","snow_cap_growth","snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
+            {"leaf_motion","flood_shake_action","snow_particle_type","snow_palette","snow_targets","snow_cap_growth","snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
             {"leaf_motion","flood_intensity","flood_max_level","flood_water_level","flood_shake_action","flood_flip_action","weather_audio_rain","weather_audio_water","weather_audio_duck","weather_haptic_water"},
             {"weather_storm","storm_bolts","weather_over_media","storm_frequency","storm_brightness","storm_burn_ui","storm_scorch_duration","storm_scorch_size","storm_scorch_style","weather_audio_thunder","weather_haptic_thunder"},
             {"weather_frost","frost_break","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","frost_break_mode","weather_audio_ice","weather_haptic_ice"},
