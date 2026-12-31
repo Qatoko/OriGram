@@ -151,7 +151,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         MessageObject readiness = null;
         final boolean unifiedChat = oriGramAppearance && type == 0;
         if (oriGramAppearance && type != TYPE_ORIGRAM_POSTS) {
-            cells = new ChatMessageCell[unifiedChat ? 6 : 3];
+            cells = new ChatMessageCell[unifiedChat ? 5 : 3];
             setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
         }
         if (type == TYPE_ORIGRAM_POSTS) {
@@ -417,6 +417,18 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 ready.reactions = new TLGen_MessageReactions_messageReactions();
                 ready.reactions.can_see_list = true;
                 ready.reactions.results.add(confettiCount);
+                if (unifiedChat) {
+                    // Reuse the existing reply for the paid reaction and counter preview.
+                    // All counts are synthetic; no extra row or real channel is needed.
+                    TLRPC.TL_reactionCount paidCount = new TLRPC.TL_reactionCount();
+                    paidCount.reaction = new TLRPC.TL_reactionPaid();
+                    paidCount.count = 12;
+                    ready.reactions.results.add(paidCount);
+                    ready.post = true;
+                    ready.flags |= TLRPC.MESSAGE_FLAG_HAS_VIEWS;
+                    ready.views = 1248;
+                    ready.forwards = 24;
+                }
                 TLGen_MessagePeerReaction myReaction = new TLGen_MessagePeerReaction_messagePeerReaction();
                 myReaction.peer_id = new TLGen_Peer_peerUser();
                 myReaction.peer_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
@@ -713,13 +725,8 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             if (type == TYPE_ORIGRAM_POSTS && a == 2) {
                 messageObject = oriGramPostSample(currentAccount, 103, outgoingDate + 60,
                         "", 5821, 137, 27, 6, 0, true, false);
-            } else if (unifiedChat && a == 3) {
-                // A single real channel-style message demonstrates paid and ordinary
-                // reactions plus the native post counters in the shared preview.
-                messageObject = oriGramPostSample(currentAccount, 103, outgoingDate + 60,
-                        LocaleController.getString(R.string.OriGramPostSampleOne), 1248, 24, 27, 6, 12, false, false);
-            } else if (unifiedChat && a >= 4) {
-                messageObject = a == 4 ? oriGramMediaSample(currentAccount, 202, outgoingDate + 120, true, false)
+            } else if (unifiedChat && a >= 3) {
+                messageObject = a == 3 ? oriGramMediaSample(currentAccount, 202, outgoingDate + 120, true, false)
                         : oriGramStickerSample(context, currentAccount, outgoingDate + 180);
             } else {
                 messageObject = oriGramAppearance && type != TYPE_ORIGRAM_POSTS
