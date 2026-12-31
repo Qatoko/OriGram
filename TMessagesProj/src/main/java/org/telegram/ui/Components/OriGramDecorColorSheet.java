@@ -119,6 +119,33 @@ public final class OriGramDecorColorSheet {
             });
         }refresh.run();
         OriGramActionButton done=new OriGramActionButton(context,provider,OriGramActionButton.Kind.ACTION,text("decor_apply_color"));done.setOnClickListener(v->{if(parseHex(sample.getText().toString())==null){sample.setError("#RRGGBB");sample.requestFocus();AndroidUtilities.showKeyboard(sample);return;}AndroidUtilities.hideKeyboard(sample);apply.accept(Color.HSVToColor(hsv));sheet.dismiss();});
+        done.setOnLongClickListener(v->{
+            if(OriGramDecorColors.savedCount()==0)return false;
+            org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay menu=sheet.getSimpleMenuOverlay();
+            if(menu.getVisibility()==View.VISIBLE)return true;
+            org.telegram.ui.ActionBar.SimpleButtonMenuHost host=new org.telegram.ui.ActionBar.SimpleButtonMenuHost(menu,null,provider){
+                @Override public org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable createMenuGlass(View owner){return null;}
+                @Override public void setMenuGlassFrostedProgress(float progress){}
+                @Override public int getMenuAnchorTint(){return OriGramDecorColors.accent();}
+                @Override public float getMenuAnchorCornerRadius(){return dp(20);}
+            };
+            host.setButton(done);
+            org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout popup=new org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout(context,provider);
+            TextView all=new TextView(context);
+            all.setText(text("decor_use_all_colors"));all.setTextSize(15);
+            all.setTextColor(foreground);all.setGravity(Gravity.CENTER_VERTICAL);
+            all.setMinHeight(dp(48));all.setMinWidth(dp(156));all.setPadding(dp(16),dp(8),dp(16),dp(8));
+            OriGramInlineLabelIcon.apply(all,org.telegram.messenger.R.drawable.msg_palette);
+            all.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector,provider),Theme.RIPPLE_MASK_ALL));
+            all.setOnClickListener(item->{
+                menu.close(true);
+                if(OriGramDecorColors.savedCount()==0)return;
+                AndroidUtilities.hideKeyboard(sample);
+                apply.accept(OriGramDecorColors.APPLY_ALL_SAVED);
+                sheet.dismiss();
+            });
+            popup.addView(all,new LinearLayout.LayoutParams(-1,-2));menu.open(host,popup);return true;
+        });
         LinearLayout.LayoutParams doneParams=new LinearLayout.LayoutParams(-1,-2);doneParams.topMargin=dp(8);content.addView(done,doneParams);
         sheet.setCustomView(scroll);content.requestFocus();sheet.show();
     }

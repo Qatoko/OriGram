@@ -86,7 +86,7 @@ public final class OriGramFireworksEngine {
     private static final class Burst {
         long start, flight, life;
         float x,y,origin,scale,opacity,stretch,gravity,hue,tone;
-        int naturalColor,count,cachedBase,cachedMode,ink;
+        int naturalColor,count,cachedBase,cachedMode,ink,colorSeed;
         boolean colorsReady;
         final float[] dx=new float[PARTICLES],dy=new float[PARTICLES],radius=new float[PARTICLES],
                 brightness=new float[PARTICLES],delay=new float[PARTICLES],decay=new float[PARTICLES],
@@ -101,7 +101,7 @@ public final class OriGramFireworksEngine {
             scale=range(.58f,1.48f);
             opacity=range(.72f,.96f);stretch=range(.85f,1.15f);gravity=range(.25f,.48f);
             hue=range(-9,9);tone=range(-.12f,.18f);
-            naturalColor=NATURAL_COLORS[random.nextInt(NATURAL_COLORS.length)];
+            naturalColor=NATURAL_COLORS[random.nextInt(NATURAL_COLORS.length)];colorSeed=random.nextInt();
             count=Math.min(PARTICLES,Math.round(20+scale*24+range(-5,9)));
             int form=random.nextInt(3);
             float rotation=range(0,6.283185f);
@@ -187,7 +187,7 @@ public final class OriGramFireworksEngine {
             long age=now-b.start;
             if(b.start==0||age<0||age>=b.total())continue;
             float x=b.x*screen.x,y=b.y*screen.y,size=baseSize*b.scale;
-            b.updateColors(mode==OriGramDecorColors.DEFAULT?b.naturalColor:selected,mode);
+            b.updateColors(mode==OriGramDecorColors.DEFAULT?b.naturalColor:OriGramDecorColors.color(OriGramDecorColors.FIREWORKS,b.colorSeed),mode);
             if(age<b.flight){
                 float t=age/(float)b.flight;
                 float origin=b.origin*screen.x, height=y-screen.y;
@@ -246,7 +246,7 @@ public final class OriGramFireworksEngine {
         int selected=OriGramDecorColors.color(OriGramDecorColors.FIREWORKS);
         float[] hsv=new float[3];
         for(int n=0;n<2;n++){
-            int ink=mode==OriGramDecorColors.DEFAULT?NATURAL_COLORS[n]:selected;
+            int ink=mode==OriGramDecorColors.DEFAULT?NATURAL_COLORS[n]:OriGramDecorColors.color(OriGramDecorColors.FIREWORKS,n+217);
             if(mode==OriGramDecorColors.ACCENT){
                 Color.colorToHSV(ink,hsv);hsv[0]=(hsv[0]+(n==0?-7:7)+360)%360;
                 hsv[2]=clamp(hsv[2]+(n==0?.12f:-.10f),.12f,1f);

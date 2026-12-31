@@ -538,13 +538,13 @@ public final class OriGramSnowEngine {
     private static final int[] GARLAND_CHRISTMAS = {0xfffa5359, 0xff57d789, 0xffffcb69};
 
     private static int garlandColor(int index, int accent) {
-        return garlandColor(index, accent, garlandPalette);
+        return garlandColor(index, accent, garlandPalette,OriGramDecorColors.palette(OriGramDecorColors.GARLAND));
     }
 
-    private static int garlandColor(int index, int accent, int palette) {
+    private static int garlandColor(int index, int accent, int palette,int[] saved) {
         switch (palette) {
-            case 1: // Keep the theme's hue, with alternating lightness.
-                return androidx.core.graphics.ColorUtils.blendARGB(accent | 0xff000000, 0xffffffff,
+            case 1: // Stable random swatch per bulb, with a bright core.
+                return androidx.core.graphics.ColorUtils.blendARGB(OriGramDecorColors.pick(saved,index+53,accent) | 0xff000000, 0xffffffff,
                         .08f + (index % 5) * .13f);
             case 2: return GARLAND_MULTI[index % GARLAND_MULTI.length];
             case 3: return GARLAND_FROST[index % GARLAND_FROST.length];
@@ -633,21 +633,26 @@ public final class OriGramSnowEngine {
         private static final class Key {
             final OriGramAvatarShape shape;
             final int size, pixels, radius, pineDensity, pinePalette, lightDensity, lightPalette, accent, pineAccent;
+            final int[] pineSwatches,lightSwatches;
             Key(OriGramAvatarShape shape, int size, int pixels, int radius, int pd, int pp, int ld, int lp, int accent, int pineAccent) {
                 this.shape=shape; this.size=size; this.pixels=pixels; this.radius=radius;
                 pineDensity=pd; pinePalette=pp; lightDensity=ld; lightPalette=lp; this.accent=accent; this.pineAccent=pineAccent;
+                pineSwatches=OriGramDecorColors.palette(OriGramDecorColors.PINE);
+                lightSwatches=OriGramDecorColors.palette(OriGramDecorColors.GARLAND);
             }
             @Override public boolean equals(Object obj) {
                 if (!(obj instanceof Key)) return false;
                 Key k=(Key)obj;
                 return shape==k.shape && size==k.size && pixels==k.pixels && radius==k.radius
                         && pineDensity==k.pineDensity && pinePalette==k.pinePalette
-                        && lightDensity==k.lightDensity && lightPalette==k.lightPalette && accent==k.accent && pineAccent==k.pineAccent;
+                        && lightDensity==k.lightDensity && lightPalette==k.lightPalette && accent==k.accent && pineAccent==k.pineAccent
+                        && pineSwatches==k.pineSwatches && lightSwatches==k.lightSwatches;
             }
             @Override public int hashCode() {
                 int h=System.identityHashCode(shape);
                 h=31*h+size; h=31*h+pixels; h=31*h+radius; h=31*h+pineDensity;
-                h=31*h+pinePalette; h=31*h+lightDensity; h=31*h+lightPalette; return 31*(31*h+accent)+pineAccent;
+                h=31*h+pinePalette; h=31*h+lightDensity; h=31*h+lightPalette;
+                h=31*(31*h+accent)+pineAccent;return 31*(31*h+System.identityHashCode(pineSwatches))+System.identityHashCode(lightSwatches);
             }
         }
         private static final class Batch {
@@ -767,7 +772,7 @@ public final class OriGramSnowEngine {
             final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
             final float[] pos=new float[2],tan=new float[2];
             if(key.pineDensity>0) {
-                final PineShape pine=new PineShape();
+                final PineShape pine=new PineShape(key.pineSwatches.length>0?1:0);
                 final int count=Math.max(1,Math.round(Math.max(12,Math.min(180,Math.round(length/4.4f*key.pineDensity/100f)))*coverage));
                 for(int i=0;i<count;i++){
                     if(!measure.getPosTan(length*i/count,pos,tan))continue;
@@ -777,10 +782,10 @@ public final class OriGramSnowEngine {
                             (2.3f+.8f*pineRandom(i+71))*scale,i);
                 }
                 paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);
-                int[] colors=key.pinePalette==6?makePineColors(key.pineAccent):PINE_COLORS[key.pinePalette];
-                paint.setColor(colors[0]);paint.setAlpha(245);paint.setStrokeWidth(1.25f*scale);c.drawPath(pine.stems,paint);
-                paint.setColor(colors[1]);paint.setAlpha(250);paint.setStrokeWidth(.78f*scale);c.drawPath(pine.needles,paint);
-                paint.setColor(colors[2]);paint.setAlpha(235);paint.setStrokeWidth(.58f*scale);c.drawPath(pine.tips,paint);
+                if(pine.groups!=null){
+                    for(int i=0;i<pine.groups.length;i++)if(pine.groups[i]!=null)
+                        paintAvatarPine(c,paint,pine.groups[i],makePineColors(OriGramDecorColors.pick(key.pineSwatches,i+71,key.pineAccent)),scale);
+                }else paintAvatarPine(c,paint,pine,key.pinePalette==6?makePineColors(key.pineAccent):PINE_COLORS[key.pinePalette],scale);
             }
             if(key.lightDensity>0) {
                 if(key.pineDensity==0){
@@ -791,7 +796,7 @@ public final class OriGramSnowEngine {
                 final int count=Math.max(1,Math.round(Math.max(2,Math.min(72,Math.round(length/11f*key.lightDensity/100f)))*coverage));
                 for(int i=0;i<count;i++){
                     if(!measure.getPosTan(length*(i+.5f)/count,pos,null))continue;
-                    int color=garlandColor(i,key.accent,key.lightPalette);
+                    int color=garlandColor(i,key.accent,key.lightPalette,key.lightSwatches);
                     paint.setColor(color);paint.setAlpha(Math.round(35*GARLAND_BRIGHTNESS));
                     c.drawCircle(pos[0],pos[1],2.8f*Math.min(1f,scale),paint);
                     paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(color,0xffffffff,.30f));
@@ -806,9 +811,30 @@ public final class OriGramSnowEngine {
         }
     }
 
+    private static void paintAvatarPine(Canvas c,Paint paint,PineShape pine,int[] colors,float scale){
+        paint.setColor(colors[0]);paint.setAlpha(245);paint.setStrokeWidth(1.25f*scale);c.drawPath(pine.stems,paint);
+        paint.setColor(colors[1]);paint.setAlpha(250);paint.setStrokeWidth(.78f*scale);c.drawPath(pine.needles,paint);
+        paint.setColor(colors[2]);paint.setAlpha(235);paint.setStrokeWidth(.58f*scale);c.drawPath(pine.tips,paint);
+    }
     private static final class PineShape {
         final Path stems = new Path(), needles = new Path(), tips = new Path();
-        void clear() { stems.rewind(); needles.rewind(); tips.rewind(); }
+        PineShape[] groups;
+        int groupMode;
+        PineShape(){this(-1);}
+        PineShape(int mode){groupMode=mode;}
+        void clear(){
+            stems.rewind();needles.rewind();tips.rewind();
+            if(groups!=null)for(PineShape g:groups)if(g!=null)g.clear();
+            groups=null;groupMode=-1;
+        }
+        PineShape group(int seed){
+            if(groupMode<0)groupMode=OriGramDecorColors.usesSaved(OriGramDecorColors.PINE)?1:0;
+            if(groupMode==0)return this;
+            if(groups==null)groups=new PineShape[OriGramDecorColors.SLOT_COUNT];
+            int i=(int)(pineRandom(seed+123)*groups.length)%groups.length;
+            if(groups[i]==null)groups[i]=new PineShape(0);
+            return groups[i];
+        }
     }
     private static final Paint pinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final PineShape pineStrip = new PineShape();
@@ -827,6 +853,7 @@ public final class OriGramSnowEngine {
 
     private static void pineSprig(PineShape shape, float x, float y, float angle,
                                   float length, float spread, int seed) {
+        shape=shape.group(seed);
         final float ux = (float) Math.cos(angle), uy = (float) Math.sin(angle);
         final float vx = -uy, vy = ux;
         pineLine(shape.stems, x - ux * length * .35f, y - uy * length * .35f,
@@ -872,20 +899,19 @@ public final class OriGramSnowEngine {
         }
         return accentPineColors;
     }
-    private static int cachedGlowAccent;
-    private static android.graphics.PorterDuffColorFilter cachedGlowFilter;
-    static android.graphics.PorterDuffColorFilter accentGlowFilter(){
-        int accent=OriGramDecorColors.color(OriGramDecorColors.SNOW);
-        if(cachedGlowFilter==null||cachedGlowAccent!=accent){
-            cachedGlowAccent=accent;
-            cachedGlowFilter=new android.graphics.PorterDuffColorFilter(accent,android.graphics.PorterDuff.Mode.SRC_IN);
-        }
-        return cachedGlowFilter;
+    private static final android.util.LruCache<Integer,android.graphics.PorterDuffColorFilter> glowFilters=new android.util.LruCache<>(12);
+    static android.graphics.PorterDuffColorFilter accentGlowFilter(){return accentGlowFilter(0);}
+    static android.graphics.PorterDuffColorFilter accentGlowFilter(int seed){
+        int accent=OriGramDecorColors.color(OriGramDecorColors.SNOW,seed);
+        android.graphics.PorterDuffColorFilter filter=glowFilters.get(accent);
+        if(filter==null){filter=new android.graphics.PorterDuffColorFilter(accent,android.graphics.PorterDuff.Mode.SRC_IN);glowFilters.put(accent,filter);}
+        return filter;
     }
     public static boolean getAccentSnow(){load();return accentSnow;}
     public static void setAccentSnow(boolean v){load();accentSnow=v;prefs().edit().putBoolean("accent_snow",v).apply();invalidateWeatherHosts();}
-    public static int snowTint(int original){
-        load();return accentSnow?(original&0xff000000)|(OriGramDecorColors.color(OriGramDecorColors.SNOW)&0xffffff):original;
+    public static int snowTint(int original){return snowTint(original,0);}
+    public static int snowTint(int original,int seed){
+        load();return accentSnow?(original&0xff000000)|(OriGramDecorColors.color(OriGramDecorColors.SNOW,seed)&0xffffff):original;
     }
 
     public static int getPinePalette() { load(); return pinePalette; }
@@ -900,7 +926,14 @@ public final class OriGramSnowEngine {
     }
 
     private static void paintPine(Canvas canvas, PineShape shape, float alpha, float scale, boolean frozen) {
-        int[] colors = pineColors(pinePalette,OriGramDecorColors.color(OriGramDecorColors.PINE));
+        if(shape.groups!=null){
+            for(int i=0;i<shape.groups.length;i++)if(shape.groups[i]!=null)
+                paintPinePaths(canvas,shape.groups[i],alpha,scale,frozen,pineColors(pinePalette,OriGramDecorColors.color(OriGramDecorColors.PINE,i+71)));
+            return;
+        }
+        paintPinePaths(canvas,shape,alpha,scale,frozen,pineColors(pinePalette,OriGramDecorColors.color(OriGramDecorColors.PINE)));
+    }
+    private static void paintPinePaths(Canvas canvas,PineShape shape,float alpha,float scale,boolean frozen,int[] colors){
         float flash = frozen ? 0f : OriGramStormEngine.flash();
         pinePaint.setStyle(Paint.Style.STROKE);
         pinePaint.setStrokeCap(Paint.Cap.ROUND);
@@ -1584,6 +1617,10 @@ public final class OriGramSnowEngine {
         return owner != null && owner.isAttachedToWindow() && owner.isShown();
     }
 
+    public static void invalidateDecorPalette() {
+        pineStripCache.evictAll();wreathCache.evictAll();perimeterPineCache.evictAll();
+        invalidateWatchers();
+    }
     public static void invalidateWeatherHosts() { invalidateWatchers(); }
 
     private static void invalidateWatchers() {
@@ -1942,10 +1979,10 @@ public final class OriGramSnowEngine {
         final float opacity = Math.min(1f, alpha) * capCover * localCover;
         if (opacity > .002f) {
             float flash = OriGramStormEngine.flash();
-            paint.setColor(OriGramStormEngine.litColor(accentSnow?androidx.core.graphics.ColorUtils.blendARGB(OriGramDecorColors.color(OriGramDecorColors.SNOW),0xff000000,.25f):baseColor, flash*.55f));
+            paint.setColor(OriGramStormEngine.litColor(accentSnow?androidx.core.graphics.ColorUtils.blendARGB(OriGramDecorColors.color(OriGramDecorColors.SNOW,System.identityHashCode(local)),0xff000000,.25f):baseColor, flash*.55f));
             paint.setAlpha(Math.round(Math.min(255f, baseAlpha * (1f+flash*.35f)) * opacity));
             canvas.drawPath(base, paint);
-            paint.setColor(OriGramStormEngine.litColor(snowTint(snowColor), flash*.75f));
+            paint.setColor(OriGramStormEngine.litColor(snowTint(snowColor,System.identityHashCode(local)), flash*.75f));
             paint.setAlpha(Math.round(Math.min(255f, snowAlpha * (1f+flash*.45f)) * opacity));
             canvas.drawPath(snow, paint);
         }
@@ -1960,8 +1997,8 @@ public final class OriGramSnowEngine {
         final float width = sheddingBounds.width();
         if (width <= 0f) return;
         final int count = Math.min(12, Math.max(2, Math.round(width / dp(25))));
-        sheddingPaint.setColor(snowTint(0xfff5faff));
         for (int i = 0; i < count; i++) {
+            sheddingPaint.setColor(snowTint(0xfff5faff,i));
             final float t = age - (i % 4) * .035f;
             if (t <= 0f || t >= .62f) continue;
             final float x = sheddingBounds.left + width * (i + .5f) / count;
@@ -2721,7 +2758,7 @@ public final class OriGramSnowEngine {
 
     private void drawParticle(Canvas canvas, float px, float py, float r, int index, float lit, boolean light, float visibility) {
         int alpha = Math.min(255, Math.round(55 + index * 37 % 100 + 125f * lit));
-        paint.setColor(OriGramStormEngine.litColor(snowTint(light ? 0xff8db0ca : 0xfff0f8ff), lit));
+        paint.setColor(OriGramStormEngine.litColor(snowTint(light ? 0xff8db0ca : 0xfff0f8ff,index), lit));
         paint.setAlpha(Math.round(alpha * visibility));
         if (particleType == 1) {
             float size = Math.max(dp(2.4f), r * 2.8f);
@@ -2750,12 +2787,12 @@ public final class OriGramSnowEngine {
             canvas.translate(px, py);
             canvas.scale(size, size);
             paint.setShader(FIREFLY_GLOW);
-            if(accentSnow)paint.setColorFilter(accentGlowFilter());
+            if(accentSnow)paint.setColorFilter(accentGlowFilter(index));
             paint.setAlpha(Math.min(255, Math.round((155f + 70f * lit) * pulse * visibility)));
             canvas.drawCircle(0f, 0f, 1f, paint);
             paint.setShader(null);
             paint.setColorFilter(null);
-            paint.setColor(snowTint(light ? 0xff8eb731 : 0xfffffac2));
+            paint.setColor(snowTint(light ? 0xff8eb731 : 0xfffffac2,index));
             paint.setAlpha(Math.round((light ? 220f : 255f) * pulse * visibility));
             canvas.drawCircle(0f, 0f, .16f, paint);
             canvas.restoreToCount(save);
@@ -3044,9 +3081,9 @@ public final class OriGramSnowEngine {
     private static void drawFrozenCap(Canvas canvas, float x, float y, Path base, Path snow) {
         int save = canvas.save();
         canvas.translate(x,y);
-        frozenPaint.setColor(accentSnow?androidx.core.graphics.ColorUtils.blendARGB(OriGramDecorColors.color(OriGramDecorColors.SNOW),0xff000000,.25f):0xffbfdaea);
+        frozenPaint.setColor(accentSnow?androidx.core.graphics.ColorUtils.blendARGB(OriGramDecorColors.color(OriGramDecorColors.SNOW,Math.round(x*31+y)),0xff000000,.25f):0xffbfdaea);
         canvas.drawPath(base, frozenPaint);
-        frozenPaint.setColor(snowTint(0xfff5faff));
+        frozenPaint.setColor(snowTint(0xfff5faff,Math.round(x*31+y)));
         canvas.drawPath(snow, frozenPaint);
         canvas.restoreToCount(save);
     }

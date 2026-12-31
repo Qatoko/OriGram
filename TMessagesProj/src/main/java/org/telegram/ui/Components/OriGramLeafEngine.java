@@ -162,7 +162,7 @@ public final class OriGramLeafEngine {
     private static final class Leaf{
         float x,y,vx,vy,angle,spin,phase,size,age,restAge,depth,floatAge;
         float moisture, saturationRate, sinkThreshold, immersion, sinkAge, bottomAge, opacityFactor;
-        int type,color,petal,edge;boolean rest,floating,frozen,sinking;
+        int type,color,petal,edge;final int colorSeed=random.nextInt();boolean rest,floating,frozen,sinking;
     }
     private static int color(int type){
         if(palette==4)return OriGramDecorColors.color(OriGramDecorColors.LEAVES);
@@ -433,7 +433,7 @@ public final class OriGramLeafEngine {
             if (alpha <= 0) continue;
             int leafSave=canvas.save();canvas.translate(l.x,l.y);canvas.rotate(l.angle);canvas.scale(scale*flip*.64f,scale*.64f);
             float lit=flashing ? OriGramStormEngine.lightAt(l.x+originX,l.y+originY)*(1f-.52f*l.immersion) : 0f;
-            int baseColor = palette==4?androidx.core.graphics.ColorUtils.blendARGB(OriGramDecorColors.color(OriGramDecorColors.LEAVES),0xff000000,l.immersion*.35f):wetColor(l);
+            int baseColor = palette==4?androidx.core.graphics.ColorUtils.blendARGB(OriGramDecorColors.color(OriGramDecorColors.LEAVES,l.colorSeed),0xff000000,l.immersion*.35f):wetColor(l);
             paint.setStyle(Paint.Style.FILL);paint.setColor(flashing ? OriGramStormEngine.litColor(baseColor,lit*.8f) : baseColor);paint.setAlpha(alpha);canvas.drawPath(l.type==4?petals[l.petal]:shapes[l.type],paint);
             if(l.type!=4){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.045f);paint.setColor(0x664a3824);paint.setAlpha(Math.round(102f*alpha/235f));canvas.drawPath(veins[l.type],paint);}
             canvas.restoreToCount(leafSave);

@@ -285,6 +285,18 @@ public final class OriGramFogEngine {
         driftY = (driftY - impulseY * dt * .7f) % (TILE * 20);
         impulseX *= decay; impulseY *= decay;
     }
+    // Broad, stable patches drift together with the existing fog field.
+    private static int patchTint(int[] palette,float x,float y,int fallback){
+        int ix=(int)Math.floor(x),iy=(int)Math.floor(y);
+        float tx=smooth(x-ix),ty=smooth(y-iy);
+        int a=OriGramDecorColors.pick(palette,ix*73856093^iy*19349663,fallback);
+        int b=OriGramDecorColors.pick(palette,(ix+1)*73856093^iy*19349663,fallback);
+        int c=OriGramDecorColors.pick(palette,ix*73856093^(iy+1)*19349663,fallback);
+        int d=OriGramDecorColors.pick(palette,(ix+1)*73856093^(iy+1)*19349663,fallback);
+        return androidx.core.graphics.ColorUtils.blendARGB(
+                androidx.core.graphics.ColorUtils.blendARGB(a,b,tx),
+                androidx.core.graphics.ColorUtils.blendARGB(c,d,tx),ty);
+    }
     private static void render(long now) {
         if (!dirty && lastFrame != 0 && now - lastFrame < 33) return;
         float dt = lastFrame == 0 ? 0f : Math.min(.10f, (now - lastFrame) / 1000f);
@@ -298,6 +310,7 @@ public final class OriGramFogEngine {
         float density = values[0] / 100f * visibility(now);
         float bank = options[4] ? Math.max(0f, (float) Math.sin(time * .27f) - .65f) * .55f : 0f;
         int tint = style == 3 ? OriGramDecorColors.color(OriGramDecorColors.FOG) & 0xffffff : style == 1 ? 0xb9d7ed : style == 2 ? 0xead8c2 : 0xd8dce1;
+        final int[] palette=OriGramDecorColors.palette(OriGramDecorColors.FOG);
         final boolean flashing = OriGramStormEngine.flash() > .001f;
         for (int y = 0; y < h; y++) {
             float py = y * 48f / w;
@@ -310,7 +323,8 @@ public final class OriGramFogEngine {
                 int i = y * w + x;
                 float lit = flashing ? OriGramStormEngine.lightAt((x+.5f)*screenW/w, (y+.5f)*screenH/h) : 0f;
                 float opacity = density * (0.10f + .72f * cloud + bank * a) * (1f - cleared[i]) * (1f+lit*.85f);
-                int color = flashing ? OriGramStormEngine.litColor(tint, lit*.9f) : tint;
+                int patch=style==3&&palette.length>0?patchTint(palette,(px+driftX*.4f-offsetX*.3f)/12f,(py+driftY*.4f-offsetY*.3f)/12f,tint):tint;
+                int color = flashing ? OriGramStormEngine.litColor(patch, lit*.9f) : patch;
                 pixels[i] = (Math.round(255f * clamp(opacity, 0f, .94f)) << 24) | (color & 0x00ffffff);
             }
         }

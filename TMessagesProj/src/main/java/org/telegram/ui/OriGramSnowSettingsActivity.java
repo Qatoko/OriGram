@@ -1347,7 +1347,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     if(i==OriGramDecorColors.CUSTOM){
                         android.view.View anchor=holder[0];
                         anchor.post(()->{if(anchor.isAttachedToWindow())OriGramDecorColorSheet.show(context,getResourceProvider(),key,color->{
-                            OriGramDecorColors.apply(key,color);set.accept(accentIndex);holder[0].refresh();
+                            if(color==OriGramDecorColors.APPLY_ALL_SAVED)OriGramDecorColors.applyAllSaved(key);
+                            else OriGramDecorColors.apply(key,color);
+                            set.accept(accentIndex);holder[0].refresh();
                         });});
                     }else if(i==OriGramDecorColors.DEFAULT){OriGramDecorColors.useDefault(key);set.accept(defaultIndex);}
                     else{OriGramDecorColors.useAccent(key);set.accept(accentIndex);}
