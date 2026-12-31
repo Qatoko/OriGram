@@ -434,7 +434,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         }
 
         private boolean oriGramShouldDismiss(float translation, float vx, float vy) {
-            final float threshold = OriGramSheetMotion.dismissThreshold(containerView.getHeight());
+            final float threshold = OriGramSheetMotion.dismissThreshold(Math.max(1, containerView.getHeight() - Math.round(getOriGramHandleTop() - backgroundPaddingTop)));
             return OriGramSheetMotion.shouldDismiss(translation, vx, vy, threshold);
         }
 
@@ -526,8 +526,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     boolean handleX = oriGramCompactHandlePadding
                             ? Math.abs(x - containerView.getWidth() / 2f) <= dp(36)
                             : x >= backgroundPaddingLeft && x < containerView.getWidth() - backgroundPaddingLeft;
+                    final float handleTop = getOriGramHandleTop();
                     oriGramHandleGesture = handleX
-                            && y >= backgroundPaddingTop - dp(2) && y <= backgroundPaddingTop + dp(oriGramCompactHandlePadding ? 12 : 28);
+                            && y >= handleTop - dp(2) && y <= handleTop + dp(oriGramCompactHandlePadding ? 12 : 28);
                 }
             }
             if (usesOriGramModalGestures() && !dismissed && containerView != null
@@ -2004,16 +2005,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     if (oriGramDragHandle) {
                         topRim.drawNativeSheet(canvas, backgroundPaddingLeft, backgroundPaddingTop,
                                 getWidth() - backgroundPaddingLeft, internalBackgroundColor);
-                        float accent = oriGramHandleAccent();
-                        int tint = ColorUtils.blendARGB(getThemedColor(Theme.key_dialogTextGray2),
-                                getThemedColor(Theme.key_featuredStickers_addButton), accent);
-                        if (!OriGramSheetMotion.drawPredictiveHandle(canvas, dragHandlePaint, containerView,
-                                getWidth() / 2f, backgroundPaddingTop + dp(5), getThemedColor(Theme.key_dialogTextGray2),
-                                getThemedColor(Theme.key_featuredStickers_addButton), 96)) {
-                            OriGramSheetMotion.drawHandle(canvas, dragHandlePaint, getWidth() / 2f,
-                                    backgroundPaddingTop + dp(5), tint, Math.round(96 + 159 * accent));
-                        }
-                        if (accent != oriGramHandleAccentTo) postInvalidateOnAnimation();
+                        drawOriGramSharedHandle(canvas, dragHandlePaint, getWidth() / 2f, backgroundPaddingTop + dp(5));
                     }
                 }
 
@@ -2431,6 +2423,22 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     public void setTitle(CharSequence value, boolean big) {
         title = value;
         bigTitle = big;
+    }
+
+    /** Custom scrolling panels can expose their actual visible upper edge. */
+    protected float getOriGramHandleTop() {
+        return backgroundPaddingTop;
+    }
+
+    protected final void drawOriGramSharedHandle(Canvas canvas, Paint paint, float center, float top) {
+        float accent = oriGramHandleAccent();
+        int normal = getThemedColor(Theme.key_dialogTextGray2);
+        int active = getThemedColor(Theme.key_featuredStickers_addButton);
+        if (!OriGramSheetMotion.drawPredictiveHandle(canvas, paint, containerView, center, top, normal, active, 96)) {
+            OriGramSheetMotion.drawHandle(canvas, paint, center, top,
+                    ColorUtils.blendARGB(normal, active, accent), Math.round(96 + 159 * accent));
+        }
+        if (accent != oriGramHandleAccentTo && containerView != null) containerView.postInvalidateOnAnimation();
     }
 
     private float oriGramHandleAccent() {

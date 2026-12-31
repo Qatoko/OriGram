@@ -137,6 +137,8 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         super(context, false, resourcesProvider);
 
         backgroundPaddingLeft = 0;
+        setOriGramDragHandle(true);
+        setOriGramCompactHandlePadding(true);
 
         fixNavigationBar();
 
@@ -285,8 +287,17 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                     paint.setUnderlineText(false);
                 }
             }, start, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            view.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
-            view.setHighlightColor(Theme.multAlpha(color, .16f));
+            view.setMovementMethod(new android.text.method.LinkMovementMethod() {
+                @Override public boolean onTouchEvent(TextView widget, android.text.Spannable buffer, MotionEvent event) {
+                    int action = event.getActionMasked();
+                    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) widget.setPressed(false);
+                    boolean handled = super.onTouchEvent(widget, buffer, event);
+                    if (action == MotionEvent.ACTION_DOWN) widget.setPressed(
+                            android.text.Selection.getSelectionStart(buffer) >= 0);
+                    return handled;
+                }
+            });
+            view.setHighlightColor(android.graphics.Color.TRANSPARENT);
         } else {
             view.setMovementMethod(null);
             view.setClickable(false);
@@ -300,47 +311,104 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         setHeaderLink(view, prefix, providerName, Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resources), action);
     }
 
-    /** Header choices use the scrollable language-popup surface without a full-width button. */
+    /** Shared, centered choice artwork for translation menus and panels. */
+    static OriGramPressMotion.Text translationChoice(Context context, Theme.ResourcesProvider resources,
+                                                     CharSequence label, boolean selected) {
+        OriGramPressMotion.Text row = new OriGramPressMotion.Text(context) {
+            @Override protected boolean pressWholeSurface() { return true; }
+        };
+        row.setText(label);
+        row.setTextSize(OriGramSettingsCapsules.CONTROL_TITLE_SP);
+        row.setTypeface(AndroidUtilities.bold());
+        row.setGravity(Gravity.CENTER);
+        row.setMinHeight(dp(48));
+        row.setPadding(dp(12), dp(8), dp(12), dp(8));
+        row.setMaxLines(2);
+        row.setEllipsize(TextUtils.TruncateAt.END);
+        row.setTextColor(OriGramSettingsCapsules.selectionLabelColor(resources, selected));
+        row.setSelected(selected);
+        row.setBackground(Theme.createRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP),
+                OriGramSettingsCapsules.controlSurfaceColor(resources)));
+        return row;
+    }
+
+    private static String choiceTitle(boolean languages) {
+        boolean ru = "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language());
+        return languages ? (ru ? "Язык перевода" : "Target language") : (ru ? "Переводчик" : "Translator");
+    }
+
+    /** Standalone callers also use our standard sheet, never a clipped PopupWindow. */
     public static void openHeaderChoices(View anchor, Theme.ResourcesProvider resources, String[] choices,
                                          java.util.function.IntPredicate selected, java.util.function.IntConsumer choose) {
         if (choices.length == 0 || !anchor.isAttachedToWindow()) return;
         Context context = anchor.getContext();
-        Rect visible = new Rect();
-        anchor.getWindowVisibleDisplayFrame(visible);
-        final int maxHeight = Math.max(dp(80), Math.min(dp(320), visible.height() / 2));
-        ActionBarPopupWindow.ActionBarPopupWindowLayout layout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(context, resources) {
-            @Override protected void onMeasure(int widthSpec, int heightSpec) {
-                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST));
-            }
-        };
-        ActionBarPopupWindow window = new ActionBarPopupWindow(layout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
+        BottomSheet sheet = new BottomSheet(context, false, resources);
+        sheet.setOriGramDragHandle(true);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(context);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(12), dp(4), dp(12), dp(8));
+        scroll.addView(content, new android.widget.ScrollView.LayoutParams(-1, -2));
+        TextView heading = OriGramSettingsCapsules.heading(context, resources, choiceTitle(false));
+        heading.setPadding(0, dp(4), 0, dp(8));
+        content.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        final int[] pending = {-1};
         for (int i = 0; i < choices.length; i++) {
             final int index = i;
-            ActionBarMenuSubItem row = new ActionBarMenuSubItem(context, 2, i == 0, i == choices.length - 1, resources);
-            row.setText(choices[i]);
-            row.setChecked(selected.test(i));
-            row.setMinimumWidth(dp(190));
+            TextView row = translationChoice(context, resources, choices[i], selected.test(i));
             row.setOnClickListener(v -> {
-                window.dismiss();
+                if (pending[0] >= 0) return;
+                pending[0] = index;
+                sheet.dismiss();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.bottomMargin = dp(4);
+            content.addView(row, lp);
+        }
+        sheet.setOriGramNavigationScroll(scroll);
+        sheet.setCustomView(scroll);
+        sheet.setOnDismissListener(dialog -> {
+            if (pending[0] >= 0 && anchor.isAttachedToWindow()) choose.accept(pending[0]);
+        });
+        sheet.show();
+    }
+
+    /** In the translation window, use the same anchored menu morph as settings.
+     * Staying inside this window also preserves protected-content restrictions. */
+    private void openTranslationChoices(View anchor, boolean languages, String[] choices,
+                                        java.util.function.IntPredicate selected, java.util.function.IntConsumer choose) {
+        if (choices.length == 0 || !anchor.isAttachedToWindow() || isDismissed()) return;
+        org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay overlay = getSimpleMenuOverlay();
+        if (overlay.isOpened()) return;
+        org.telegram.ui.ActionBar.SimpleButtonMenuHost host = new org.telegram.ui.ActionBar.SimpleButtonMenuHost(
+                overlay, getSimpleMenuGlass(), resourcesProvider) {
+            @Override public int getMenuMaxHeight() { return dp(languages ? 360 : 320); }
+            @Override public boolean isMenuCentered() { return true; }
+            @Override public boolean isMenuContentFadeByShape() { return true; }
+            @Override public float getMenuAnchorCornerRadius() { return dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP); }
+        };
+        host.setButton(anchor);
+        host.setMenuDown(true);
+        ActionBarPopupWindow.ActionBarPopupWindowLayout popup =
+                new ActionBarPopupWindow.ActionBarPopupWindowLayout(anchor.getContext(), resourcesProvider);
+        TextView heading = OriGramSettingsCapsules.heading(anchor.getContext(), resourcesProvider, choiceTitle(languages));
+        heading.setPadding(dp(12), dp(8), dp(12), dp(6));
+        popup.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        for (int i = 0; i < choices.length; i++) {
+            final int index = i;
+            TextView row = translationChoice(anchor.getContext(), resourcesProvider, choices[i], selected.test(i));
+            row.setMinimumWidth(dp(210));
+            row.setOnClickListener(v -> {
+                if (!overlay.isOpenMenu(host, popup) || isDismissed()) return;
+                overlay.close(true);
                 choose.accept(index);
             });
-            layout.addView(row);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.bottomMargin = dp(4);
+            popup.addView(row, lp);
         }
-        window.setPauseNotifications(true);
-        window.setDismissAnimationDuration(220);
-        window.setOutsideTouchable(true);
-        window.setClippingEnabled(true);
-        window.setAnimationStyle(R.style.PopupContextAnimation);
-        window.setFocusable(true);
-        layout.measure(View.MeasureSpec.makeMeasureSpec(Math.max(dp(190), visible.width()), View.MeasureSpec.AT_MOST),
-                View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST));
-        int[] location = new int[2];
-        anchor.getLocationOnScreen(location);
-        int width = layout.getMeasuredWidth(), height = layout.getMeasuredHeight();
-        int x = Math.max(visible.left, Math.min(visible.right - width, location[0] + (anchor.getWidth() - width) / 2));
-        int below = location[1] + anchor.getHeight();
-        int y = below + height <= visible.bottom ? below : Math.max(visible.top, location[1] - height);
-        window.showAtLocation(anchor, Gravity.TOP | Gravity.LEFT, x, y);
+        overlay.open(host, popup);
     }
 
     private boolean nativeOnly() {
@@ -372,7 +440,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         providerNames = names;
         final boolean selectable = !nativeOnly() && available.size() > 1;
         setProviderHeader(headerView.titleTextView, OriGramTranslationEngine.name(current), resourcesProvider,
-                selectable ? () -> openHeaderChoices(headerView.titleTextView, resourcesProvider, providerNames,
+                selectable ? () -> openTranslationChoices(headerView.titleTextView, false, providerNames,
                         i -> i < providerChoices.length && providerChoices[i] == providerForDisplay(), this::switchProvider) : null);
     }
 
@@ -835,6 +903,16 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
     }
 
     @Override
+    protected float getOriGramHandleTop() {
+        return listView == null ? 0f : Math.max(AndroidUtilities.statusBarHeight, getSheetTop());
+    }
+
+    @Override
+    protected boolean isTouchOutside(float x, float y) {
+        return super.isTouchOutside(x, y) || containerView != null && y < containerView.getY() + getOriGramHandleTop();
+    }
+
+    @Override
     protected boolean canDismissWithSwipe() {
         return listView == null || !listView.canScrollVertically(-1);
     }
@@ -991,13 +1069,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             backgroundView = new View(context);
             ThemeBind.backgroundColor(backgroundView, Theme.key_dialogBackground, TranslateAlert2.this.resourcesProvider);
             addView(backgroundView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 56, Gravity.TOP | Gravity.FILL_HORIZONTAL, 0, 16, 0, 0));
-            View handle = new View(context) {
-                private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                @Override protected void onDraw(Canvas canvas) {
-                    paint.setColor(Theme.multAlpha(getThemedColor(Theme.key_dialogTextGray2), .55f));
-                    canvas.drawRoundRect(getWidth() / 2f - dp(16), dp(5), getWidth() / 2f + dp(16), dp(9), dp(2), dp(2), paint);
-                }
-            };
+            View handle = new View(context);
             handle.setContentDescription(LocaleController.getString(R.string.Close));
             handle.setOnClickListener(v -> dismiss());
             addView(handle, LayoutHelper.createFrame(-1, 18, Gravity.TOP));
@@ -1011,7 +1083,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             backButton.setOnClickListener(e -> dismiss());
             addView(backButton, LayoutHelper.createFrame(54, 54, Gravity.TOP, 1, 1, 1, 1));
 
-            titleTextView = new TextView(context) {
+            titleTextView = new OriGramPressMotion.Text(context) {
                 @Override
                 protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                     super.onMeasure(widthMeasureSpec, heightMeasureSpec);
@@ -1057,11 +1129,16 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             }
 
             toLanguageTextView = new AnimatedTextView(context) {
-                private Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                private LinkSpanDrawable.LinkCollector links = new LinkSpanDrawable.LinkCollector();
+                private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                private final OriGramPressMotion pressMotion = new OriGramPressMotion(this);
 
-                @Override
-                protected void onDraw(Canvas canvas) {
+                @Override public void setPressed(boolean pressed) {
+                    super.setPressed(pressed);
+                    if (pressMotion != null) pressMotion.setPressed(pressed && isEnabled());
+                }
+
+                @Override protected void onDraw(Canvas canvas) {
+                    int save = pressMotion == null ? canvas.save() : pressMotion.begin(canvas, .045f);
                     if (LocaleController.isRTL) {
                         AndroidUtilities.rectTmp.set(getWidth() - width(), (getHeight() - dp(18)) / 2f, getWidth(), (getHeight() + dp(18)) / 2f);
                     } else {
@@ -1069,36 +1146,13 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                     }
                     bgPaint.setColor(Theme.multAlpha(getThemedColor(Theme.key_player_actionBarSubtitle), .1175f));
                     canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(4), dp(4), bgPaint);
-                    if (links.draw(canvas)) {
-                        invalidate();
-                    }
-
                     super.onDraw(canvas);
+                    canvas.restoreToCount(save);
                 }
 
-                @Override
-                public boolean onTouchEvent(MotionEvent event) {
-                    if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                        LinkSpanDrawable link = new LinkSpanDrawable(null, resourcesProvider, event.getX(), event.getY());
-                        link.setColor(Theme.multAlpha(getThemedColor(Theme.key_player_actionBarSubtitle), .1175f));
-                        LinkPath path = link.obtainNewPath();
-                        if (LocaleController.isRTL) {
-                            AndroidUtilities.rectTmp.set(getWidth() - width(), (getHeight() - dp(18)) / 2f, getWidth(), (getHeight() + dp(18)) / 2f);
-                        } else {
-                            AndroidUtilities.rectTmp.set(0, (getHeight() - dp(18)) / 2f, width(), (getHeight() + dp(18)) / 2f);
-                        }
-                        path.addRect(AndroidUtilities.rectTmp, Path.Direction.CW);
-                        links.addLink(link);
-                        invalidate();
-                        return true;
-                    } else if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
-                        if (event.getAction() == MotionEvent.ACTION_UP) {
-                            performClick();
-                        }
-                        links.clear();
-                        invalidate();
-                    }
-                    return super.onTouchEvent(event);
+                @Override protected void onDetachedFromWindow() {
+                    if (pressMotion != null) pressMotion.reset();
+                    super.onDetachedFromWindow();
                 }
             };
             if (LocaleController.isRTL) {
@@ -1134,109 +1188,49 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         }
 
         public void openLanguagesSelect() {
-            ActionBarPopupWindow.ActionBarPopupWindowLayout layout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(getContext()) {
-                @Override
-                protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                    super.onMeasure(widthMeasureSpec,
-                        MeasureSpec.makeMeasureSpec(Math.min((int) (AndroidUtilities.displaySize.y * .33f), MeasureSpec.getSize(heightMeasureSpec)), MeasureSpec.EXACTLY)
-                    );
+            final int provider = nativeOnly() ? SharedConfig.TRANSLATE_TELEGRAM : oriGramEffectiveProvider();
+            final boolean known = OriGramTranslationLanguages.hasKnownCatalog(provider);
+            final ArrayList<String> codes = new ArrayList<>(), names = new ArrayList<>();
+            final java.util.HashSet<String> seen = new java.util.HashSet<>();
+            if (known) {
+                for (TranslateController.Language language : OriGramTranslationLanguages.languages(provider)) {
+                    if (OriGramTranslationLanguages.sameLanguage(provider, language.code, fromLanguage)
+                            || !seen.add(language.code)) continue;
+                    codes.add(language.code);
+                    names.add(language.displayName);
                 }
-            };
-
-            Drawable shadowDrawable2 = ContextCompat.getDrawable(getContext(), R.drawable.popup_fixed_alert).mutate();
-            ThemeBind.drawableColorFilter(this, shadowDrawable2, Theme.key_actionBarDefaultSubmenuBackground, TranslateAlert2.this.resourcesProvider, PorterDuff.Mode.MULTIPLY);
-            layout.setBackground(shadowDrawable2);
-
-            final Runnable[] dismiss = new Runnable[1];
-
-            int provider = oriGramProtectedText || reqRichMessage != null || reqSum
-                    ? SharedConfig.TRANSLATE_TELEGRAM : oriGramEffectiveProvider();
-            if (OriGramTranslationLanguages.hasKnownCatalog(provider)) {
-                ArrayList<TranslateController.Language> choices = OriGramTranslationLanguages.languages(provider);
-                choices.removeIf(language -> OriGramTranslationLanguages.sameLanguage(provider, language.code, fromLanguage));
-                for (int i = 0; i < choices.size(); i++) {
-                    final TranslateController.Language language = choices.get(i);
-                    ActionBarMenuSubItem button = new ActionBarMenuSubItem(getContext(), 2, i == 0, i == choices.size() - 1, resourcesProvider);
-                    button.setText(language.displayName);
-                    button.setChecked(OriGramTranslationLanguages.sameLanguage(provider, toLanguage, language.code));
-                    button.setOnClickListener(e -> {
-                        if (dismiss[0] != null) dismiss[0].run();
-                        if (OriGramTranslationLanguages.sameLanguage(provider, toLanguage, language.code)) return;
-                        if (adapter.mMainView == textViewContainer || adapter.mMainView == richPreviewView) prevToLanguage = toLanguage;
-                        toLanguage = language.code;
-                        toLanguageTextView.setText(language.displayName);
-                        adapter.updateMainView(loadingTextView);
+            } else {
+                for (LocaleController.LocaleInfo locale : TranslateController.getLocales()) {
+                    String code = locale.pluralLangCode;
+                    if (TextUtils.isEmpty(code) || TextUtils.equals(code, fromLanguage)
+                            || !"remote".equals(locale.pathToFile) || !seen.add(code)) continue;
+                    codes.add(code);
+                    names.add(capitalFirst(languageName(code)));
+                }
+            }
+            // Distinct regional/script variants must not look like duplicate choices.
+            java.util.HashMap<String, Integer> counts = new java.util.HashMap<>();
+            for (String name : names) counts.put(name, counts.getOrDefault(name, 0) + 1);
+            for (int i = 0; i < names.size(); i++) {
+                String name = names.get(i);
+                if (name == null || name.isEmpty()) names.set(i, codes.get(i));
+                else if (counts.get(name) > 1) names.set(i, name + " (" + codes.get(i) + ")");
+            }
+            openTranslationChoices(toLanguageTextView, true, names.toArray(new String[0]),
+                    i -> known ? OriGramTranslationLanguages.sameLanguage(provider, toLanguage, codes.get(i))
+                            : TextUtils.equals(toLanguage, codes.get(i)), i -> {
+                        String code = codes.get(i);
+                        if (known ? OriGramTranslationLanguages.sameLanguage(provider, toLanguage, code)
+                                : TextUtils.equals(toLanguage, code)) return;
+                        if (adapter.mMainView == textViewContainer || adapter.mMainView == richPreviewView)
+                            prevToLanguage = toLanguage;
+                        toLanguage = code;
+                        toLanguageTextView.setText(capitalFirst(languageName(code)));
+                        adapter.updateMainView(reqRichMessage != null ? richLoadingPreviewView : loadingTextView);
                         setToLanguage(toLanguage);
                         refreshProviderDropdown();
                         translate();
                     });
-                    layout.addView(button);
-                }
-            } else {
-            List<String> systemAllLanguages = null;
-//            if ("system".equals(MessagesController.getInstance(currentAccount).translationsManualEnabled)) {
-//                systemAllLanguages = TranslateLanguage.getAllLanguages();
-//            }
-            ArrayList<LocaleController.LocaleInfo> locales = TranslateController.getLocales();
-            boolean first = true;
-            for (int i = 0; i < locales.size(); ++i) {
-                LocaleController.LocaleInfo localeInfo = locales.get(i);
-
-                if (
-                    localeInfo.pluralLangCode.equals(fromLanguage) ||
-                    !"remote".equals(localeInfo.pathToFile)
-                ) {
-                    continue;
-                }
-                if (
-                    !TextUtils.equals(toLanguage, localeInfo.pluralLangCode) &&
-                    systemAllLanguages != null && !systemAllLanguages.contains(localeInfo.pluralLangCode)
-                ) {
-                    continue;
-                }
-
-                ActionBarMenuSubItem button = new ActionBarMenuSubItem(getContext(), 2, first, i == locales.size() - 1, resourcesProvider);
-                button.setText(capitalFirst(languageName(localeInfo.pluralLangCode)));
-                button.setChecked(TextUtils.equals(toLanguage, localeInfo.pluralLangCode));
-                button.setOnClickListener(e -> {
-                    if (dismiss[0] != null) {
-                        dismiss[0].run();
-                    }
-
-                    if (TextUtils.equals(toLanguage, localeInfo.pluralLangCode)) {
-                        return;
-                    }
-
-                    if (adapter.mMainView == textViewContainer || adapter.mMainView == richPreviewView) {
-                        prevToLanguage = toLanguage;
-                    }
-                    toLanguageTextView.setText(capitalFirst(languageName(toLanguage = localeInfo.pluralLangCode)));
-                    adapter.updateMainView(reqRichMessage != null ? richLoadingPreviewView : loadingTextView);
-                    setToLanguage(toLanguage);
-                    refreshProviderDropdown();
-                    translate();
-                });
-                layout.addView(button);
-
-                first = false;
-            }
-
-            }
-
-            ActionBarPopupWindow window = new ActionBarPopupWindow(layout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
-            dismiss[0] = () -> window.dismiss();
-            window.setPauseNotifications(true);
-            window.setDismissAnimationDuration(220);
-            window.setOutsideTouchable(true);
-            window.setClippingEnabled(true);
-            window.setAnimationStyle(R.style.PopupContextAnimation);
-            window.setFocusable(true);
-            int[] location = new int[2];
-            toLanguageTextView.getLocationInWindow(location);
-            layout.measure(MeasureSpec.makeMeasureSpec(AndroidUtilities.displaySize.x, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(AndroidUtilities.displaySize.y, MeasureSpec.AT_MOST));
-            int height = layout.getMeasuredHeight();
-            int y = location[1] > AndroidUtilities.displaySize.y * .9f - height ? location[1] - height + dp(8) : location[1] + toLanguageTextView.getMeasuredHeight() - dp(8);
-            window.showAtLocation(containerView, Gravity.TOP | Gravity.LEFT, location[0] - dp(8), y);
         }
 
         @Override
@@ -1281,6 +1275,8 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
 
         private Path bgPath = new Path();
         private Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final OriGramSheetMotion.TopRim topRim = new OriGramSheetMotion.TopRim();
+        private final Paint sharedHandlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         @Override
         public boolean dispatchTouchEvent(MotionEvent ev) {
@@ -1314,6 +1310,9 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             canvas.drawPath(bgPath, bgPaint);
 
             super.dispatchDraw(canvas);
+            if (R > 0) topRim.draw(canvas, 0, top, getWidth(), R, bgPaint.getColor(), 1f);
+            drawOriGramSharedHandle(canvas, sharedHandlePaint, getWidth() / 2f,
+                    Math.max(AndroidUtilities.statusBarHeight, top) + dp(5));
         }
 
         @Override

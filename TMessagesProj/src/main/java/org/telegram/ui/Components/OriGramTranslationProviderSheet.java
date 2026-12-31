@@ -94,7 +94,8 @@ public final class OriGramTranslationProviderSheet {
             boolean supported = available.test(provider);
             TextView row = menuRow(context, resources, OriGramTranslationEngine.name(provider));
             if (provider == SharedConfig.translationProvider()) {
-                row.setTextColor(Theme.getColor(Theme.key_featuredStickers_addButton, resources));
+                row.setTextColor(OriGramSettingsCapsules.selectionLabelColor(resources, true));
+                row.setSelected(true);
             }
             row.setAlpha(supported ? 1f : .45f);
             row.setOnClickListener(v -> {
@@ -122,15 +123,8 @@ public final class OriGramTranslationProviderSheet {
     }
 
     private static TextView menuRow(Context context, Theme.ResourcesProvider resources, CharSequence label) {
-        TextView row = new TextView(context);
-        row.setText(label);
-        row.setTextSize(15);
-        row.setGravity(Gravity.CENTER);
+        TextView row = TranslateAlert2.translationChoice(context, resources, label, false);
         row.setMinWidth(AndroidUtilities.dp(190));
-        row.setMinHeight(AndroidUtilities.dp(48));
-        row.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(8), AndroidUtilities.dp(14), AndroidUtilities.dp(8));
-        row.setTextColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resources));
-        row.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, resources), Theme.RIPPLE_MASK_ALL));
         return row;
     }
 
@@ -164,14 +158,12 @@ public final class OriGramTranslationProviderSheet {
         hint.setPadding(AndroidUtilities.dp(20), 0, AndroidUtilities.dp(20), AndroidUtilities.dp(8));
         content.addView(hint, new LinearLayout.LayoutParams(-1, -2));
 
-        BottomSheet.BottomSheetCell[] rows = new BottomSheet.BottomSheetCell[PROVIDERS.length];
         int[] pending = {0};
         int[] defaultPending = {-1};
         for (int i = 0; i < PROVIDERS.length; i++) {
             final int provider = PROVIDERS[i];
-            BottomSheet.BottomSheetCell row = rows[i] = new BottomSheet.BottomSheetCell(context, 0, resources);
-            row.setTextAndIcon(OriGramTranslationEngine.name(provider), 0);
-            row.setChecked(provider == SharedConfig.translationProvider());
+            TextView row = TranslateAlert2.translationChoice(context, resources,
+                    OriGramTranslationEngine.name(provider), provider == SharedConfig.translationProvider());
             row.setAlpha(available.test(provider) ? 1f : .45f);
             row.setOnClickListener(v -> {
                 if (pending[0] != 0 || defaultPending[0] >= 0) return;
@@ -190,8 +182,12 @@ public final class OriGramTranslationProviderSheet {
                 sheet.dismiss();
                 return true;
             });
-            content.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.leftMargin = lp.rightMargin = AndroidUtilities.dp(12);
+            lp.bottomMargin = AndroidUtilities.dp(4);
+            content.addView(row, lp);
         }
+        sheet.setOriGramNavigationScroll(scroll);
         sheet.setCustomView(scroll);
         fragment.showDialog(sheet, dialog -> {
             int nextDefault = defaultPending[0];
