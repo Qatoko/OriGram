@@ -273,7 +273,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private boolean oriGramInteractiveBackground;
     private boolean oriGramInteractiveAttached;
     private boolean oriGramModalAttached;
-    private org.telegram.ui.MainTabsActivity oriGramCapsuleBlockerHost;
     private BottomSheet oriGramModalParent, oriGramModalChild;
     private boolean oriGramModalHostRequested;
     private BaseFragment oriGramWindowHost;
@@ -1725,9 +1724,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             @Override
             protected void onAttachedToWindow() {
                 super.onAttachedToWindow();
-                if (attachedFragment != null && !oriGramInteractiveBackground && !oriGramInteractiveAttached) {
-                    oriGramCapsuleBlockerHost = org.telegram.ui.MainTabsActivity.blockCapsuleForSheet(attachedFragment, this);
-                }
                 Bulletin.addDelegate(this, new Bulletin.Delegate() {
                     @Override
                     public int getTopOffset(int tag) {
@@ -1744,10 +1740,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             @Override
             protected void onDetachedFromWindow() {
                 super.onDetachedFromWindow();
-                if (oriGramCapsuleBlockerHost != null) {
-                    oriGramCapsuleBlockerHost.unblockCapsuleForSheet(this);
-                    oriGramCapsuleBlockerHost = null;
-                }
                 org.telegram.ui.Components.OriGramSnowEngine.releaseWeatherOverlay(this);
                 Bulletin.removeDelegate(this);
             }
@@ -2581,6 +2573,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         if (Build.VERSION.SDK_INT < 34 || AndroidUtilities.isTablet() || focusable
                 || !oriGramDragHandle || oriGramInteractiveBackground || attachedFragment != null
                 || host == null || host.getLayoutContainer() == null) return false;
+        // A pager-local container is below the floating navigation capsule.
+        // Fall through to the same full-screen dialog layer as Help rather than
+        // hiding navigation or reparenting a live fragment's sheet.
+        if (org.telegram.ui.MainTabsActivity.needsWindowForModalSheet(host)) return false;
         if (parent == null ? host.hasShownSheet() :
                 !parent.oriGramModalAttached || parent.attachedFragment != host || !parent.isShowing()
                         || parent.oriGramModalChild != null || host.getLastSheet() != parent) return false;
