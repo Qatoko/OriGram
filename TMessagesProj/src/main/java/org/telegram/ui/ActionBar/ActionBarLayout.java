@@ -1956,10 +1956,19 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         layoutToIgnore = containerViewBack;
     }
 
+    private boolean canInterruptOpeningForBack() {
+        BaseFragment top = getLastFragment();
+        return transitionAnimationInProgress && !transitionAnimationPreviewMode && !inPreviewMode
+                && onOpenAnimationEndRunnable != null && onCloseAnimationEndRunnable == null
+                && fragmentsStack.size() > 1 && top != null && top == newFragment
+                && top.canInterruptOpeningTransition();
+    }
+
     @Override
     public void onBackPressed() {
         clearOriGramHeaderDrag();
-        if (transitionAnimationPreviewMode || startedTracking || checkTransitionAnimation() || fragmentsStack.isEmpty()) {
+        if (transitionAnimationPreviewMode || startedTracking
+                || checkTransitionAnimation() && !canInterruptOpeningForBack() || fragmentsStack.isEmpty()) {
             return;
         }
         if (GroupCallPip.onBackPressed()) {
@@ -2922,8 +2931,15 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         if (fragment != null && fragment.closeLastFragment()) {
             return;
         }
-        if (delegate != null && !delegate.needCloseLastFragment(this) || checkTransitionAnimation() || fragmentsStack.isEmpty()) {
+        if (delegate != null && !delegate.needCloseLastFragment(this) || fragmentsStack.isEmpty()) {
             return;
+        }
+        if (checkTransitionAnimation()) {
+            if (!canInterruptOpeningForBack()) return;
+            fragment.onInterruptOpeningTransition();
+            // Finish stack bookkeeping, not the custom artwork's reveal.
+            // The fragment preserves its frame while its opening animator is canceled.
+            onAnimationEndCheck(true);
         }
         if (parentActivity.getCurrentFocus() != null) {
             AndroidUtilities.hideKeyboard(parentActivity.getCurrentFocus());

@@ -1074,6 +1074,12 @@ public abstract class BaseFragment {
         return null;
     }
 
+    /** Opt in when the custom opening can be stopped and closed from its current frame. */
+    public boolean canInterruptOpeningTransition() { return false; }
+
+    /** Called before the layout settles the opening lifecycle and starts closing. */
+    public void onInterruptOpeningTransition() {}
+
     public void onLowMemory() {
 
     }

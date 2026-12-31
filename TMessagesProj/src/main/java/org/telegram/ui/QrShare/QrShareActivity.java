@@ -467,6 +467,28 @@ public class QrShareActivity extends BaseFragment {
     private static final long OPEN_MS = 860;
     /** The open has finished: a later createView (the views rebuilt in place) shows the screen as it is. */
     private boolean opened;
+    private boolean interruptedOpening;
+    private float transitionReveal;
+    private Runnable pendingTransitionStart;
+    private android.animation.AnimatorSet qrTransition;
+
+    @Override
+    public boolean canInterruptOpeningTransition() {
+        return view != null && !AndroidUtilities.isTablet() && qrTransition != null && !opened;
+    }
+
+    @Override
+    public void onInterruptOpeningTransition() {
+        interruptedOpening = true;
+        if (pendingTransitionStart != null) {
+            AndroidUtilities.cancelRunOnUIThread(pendingTransitionStart);
+            pendingTransitionStart = null;
+        }
+        // Invalidate the opening listener before ActionBarLayout cancels it.
+        qrTransition = null;
+        unlockTransition();
+        if (frame != null) frame.removeCallbacks(preloadEmojiRunnable);
+    }
 
     /**
      * The views are dropped to be rebuilt by createView (LaunchActivity does it after the passcode's unlock, and on a
@@ -806,6 +828,7 @@ public class QrShareActivity extends BaseFragment {
     @Override
     public void onTransitionAnimationEnd(boolean isOpen, boolean backward) {
         super.onTransitionAnimationEnd(isOpen, backward);
+        if (isOpen && interruptedOpening) return;
         if (isOpen) opened = true;
         if (isOpen && view != null) view.setReveal(1f); // opened without the custom transition: shown as it is
         if (isOpen && !backward && frame != null) {
@@ -823,26 +846,42 @@ public class QrShareActivity extends BaseFragment {
         // tablets: the screen is not full-screen there (a dialog-like layer), the slide-up looks abrupt; the default
         // transition instead
         if (view == null || AndroidUtilities.isTablet()) return null;
-        view.setRevealOpening(isOpen);
-        view.setReveal(isOpen ? 0f : 1f);
-        final android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(isOpen ? 0f : 1f, isOpen ? 1f : 0f);
-        va.addUpdateListener(a -> view.setReveal((float) a.getAnimatedValue()));
+        final boolean reverseOpening = !isOpen && interruptedOpening;
+        final float from = isOpen ? 0f : reverseOpening ? transitionReveal : 1f;
+        final float to = isOpen ? 1f : 0f;
+        // Reversing uses exactly the same reveal curve and alpha as opening,
+        // so the first closing frame is identical to the last opening frame.
+        view.setRevealOpening(isOpen || reverseOpening);
+        transitionReveal = from;
+        view.setReveal(from);
+        final android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(from, to);
+        va.addUpdateListener(a -> {
+            transitionReveal = (float) a.getAnimatedValue();
+            if (view != null) view.setReveal(transitionReveal);
+        });
         final android.animation.AnimatorSet set = new android.animation.AnimatorSet();
+        qrTransition = set;
         set.playTogether(va);
-        set.setDuration(isOpen ? OPEN_MS : 200); // open: the spring settles by ~0.6 s; close: 200 ms ease-in
-        set.setInterpolator(new android.view.animation.LinearInterpolator()); // the view eases it
+        set.setDuration(isOpen ? OPEN_MS : reverseOpening
+                ? Math.max(1L, Math.min(240L, Math.round(OPEN_MS * from))) : 200L);
+        set.setInterpolator(new android.view.animation.LinearInterpolator());
         set.addListener(new android.animation.AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(android.animation.Animator animation) {
+                if (qrTransition != set) return;
+                qrTransition = null;
                 unlockTransition();
-                view.setReveal(isOpen ? 1f : 0f);
+                if (view != null) view.setReveal(to);
                 callback.run();
             }
         });
-        org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+        pendingTransitionStart = () -> {
+            pendingTransitionStart = null;
+            if (qrTransition != set || view == null || isFinished) return;
             lockTransition();
             set.start();
-        });
+        };
+        org.telegram.messenger.AndroidUtilities.runOnUIThread(pendingTransitionStart);
         return set;
     }
 
@@ -1150,6 +1189,11 @@ public class QrShareActivity extends BaseFragment {
     @Override
     public void onFragmentDestroy() {
         super.onFragmentDestroy();
+        if (pendingTransitionStart != null) {
+            AndroidUtilities.cancelRunOnUIThread(pendingTransitionStart);
+            pendingTransitionStart = null;
+        }
+        qrTransition = null;
         unlockTransition(); // a transition cut short
         unlockPortrait();
         if (frame != null) frame.removeCallbacks(preloadEmojiRunnable);
