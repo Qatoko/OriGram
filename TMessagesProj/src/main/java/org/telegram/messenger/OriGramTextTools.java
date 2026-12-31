@@ -8,8 +8,8 @@ import java.util.regex.Pattern;
 public final class OriGramTextTools {
     private OriGramTextTools() {}
 
-    /** Settings demonstration: strong overlapping marks, plus ordinary writing. */
-    public static final String ZALGO_SAMPLE = "O\u0301\u0323\u0336\u0338\u0334\u0308\u0305\u0332riG\u0301\u0323\u0336\u0338\u0334\u0308\u0305\u0332raM\u0301\u0323\u0336\u0338\u0334\u0308\u0305\u0332 · café · 👩‍💻";
+    /** Settings demonstration: only text affected by the distorted-text filter. */
+    public static final String ZALGO_SAMPLE = "O\u0301\u0323\u0336\u0338\u0334\u0308\u0305\u0332riG\u0301\u0323\u0336\u0338\u0334\u0308\u0305\u0332raM\u0301\u0323\u0336\u0338\u0334\u0308\u0305\u0332";
 
     private static final Pattern TRACKER = Pattern.compile(
             "utm_(source|medium|campaign|term|content|id|source_platform|creative_format|marketing_tactic)|gclid|dclid|fbclid|msclkid|yclid|gbraid|wbraid|mc_cid|mc_eid");

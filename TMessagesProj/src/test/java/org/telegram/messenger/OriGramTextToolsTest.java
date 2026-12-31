@@ -78,6 +78,12 @@ public class OriGramTextToolsTest {
     }
 
     @Test public void settingsSampleDemonstratesThreeExcessiveRuns() {
+        StringBuilder plain = new StringBuilder();
+        for (int i = 0; i < ZALGO_SAMPLE.length(); i++) {
+            char c = ZALGO_SAMPLE.charAt(i);
+            if (!decorative(c)) plain.append(c);
+        }
+        assertEquals("OriGraM", plain.toString());
         int start = 0, runs = 0;
         while ((start = nextRun(ZALGO_SAMPLE, start)) >= 0) {
             int end = start;
