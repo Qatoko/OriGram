@@ -3775,7 +3775,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 showItemOptions();
             });
             optionsItem.setOnLongClickListener(v -> {
-                if (oriGramCanRememberFolder()) {
+                if (oriGramUsesSharedListHeader()) {
                     if (isPaused || searching || searchIsShowed || origramSwitchingFolders()
                             || actionBar == null || actionBar.isActionModeShowed()
                             || getParentLayout() == null || getParentLayout().isTransitionAnimationInProgress()) return true;
@@ -3788,7 +3788,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 showItemOptions();
                 return true;
             });
-            if (oriGramCanRememberFolder()) {
+            if (oriGramUsesSharedListHeader()) {
                 androidx.core.view.ViewCompat.replaceAccessibilityAction(optionsItem,
                         androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK,
                         org.telegram.messenger.OriGramSettingsStrings.ogText("list_header_edit_action"),
@@ -3857,6 +3857,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
             if (folderId != 0) {
                 actionBar.setTitle(getString(R.string.ArchivedChats));
+                oriGramRefreshListHeader();
             } else if (communityId != 0) {
                 actionBar.setTitle(DialogObject.getName(community));
                 actionBar.setAdditionalTextLeft(dp(28));
@@ -7325,10 +7326,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         editor.putBoolean("enabled", enabled).apply();
     }
 
-    private boolean oriGramCanRememberFolder() {
+    private boolean oriGramUsesSharedListHeader() {
         return initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect && !inPreviewMode
-                && folderId == 0 && communityId == 0 && TextUtils.isEmpty(searchString)
+                && communityId == 0 && TextUtils.isEmpty(searchString)
                 && getUserConfig().getClientUserId() != 0;
+    }
+
+    private boolean oriGramCanRememberFolder() {
+        return oriGramUsesSharedListHeader() && folderId == 0;
     }
 
     private String oriGramLastFolderKey() {
@@ -7336,17 +7341,18 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void oriGramApplyHeaderButtonOrder() {
-        if (!oriGramCanRememberFolder() || actionBar == null || actionBar.menu == null) return;
+        if (!oriGramUsesSharedListHeader() || actionBar == null || actionBar.menu == null) return;
         OriGramChatListHeaderSettingsActivity.applyButtonOrder(actionBar.menu, passcodeItem, downloadsItem, optionsItem);
     }
 
-    /** Only the main chat list; selection, archive and topic screens retain native titles. */
+    /** Shared chat-space header; selection and community screens retain native titles. */
     private void oriGramRefreshListHeader() {
-        if (!oriGramCanRememberFolder() || actionBar == null || statusDrawable == null) return;
+        if (!oriGramUsesSharedListHeader() || actionBar == null) return;
         actionBar.setCenterTitleAndGlass(OriGramChatListHeaderSettingsActivity.isCentered());
         actionBar.setOriGramRegularTitle(OriGramChatListHeaderSettingsActivity.regularTitle());
-        CharSequence title = "OriGram";
-        if (OriGramChatListHeaderSettingsActivity.usesFolderTitle()) {
+        CharSequence title = folderId != 0 ? getString(R.string.ArchivedChats) : "OriGram";
+        boolean folderTitle = OriGramChatListHeaderSettingsActivity.usesFolderTitle();
+        if (folderId == 0 && folderTitle) {
             title = getString(R.string.FilterAllChats);
             ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
             if (filterTabsView != null && viewPages != null && viewPages.length > 0 && viewPages[0] != null) {
@@ -7360,7 +7366,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         }
         actionBar.setOriGramBaseTitle(title);
+        actionBar.setOriGramBaseTitleDrawable(folderId == 0 && !folderTitle ? statusDrawable : null);
         if (dialogStoriesCell != null) {
+            dialogStoriesCell.setOriGramAccountStatusVisible(folderId == 0 && !folderTitle);
             dialogStoriesCell.setOriGramHeaderPresentation(title, OriGramChatListHeaderSettingsActivity.isCentered(),
                     OriGramChatListHeaderSettingsActivity.showStoryCount(), OriGramChatListHeaderSettingsActivity.compactStories(),
                     OriGramChatListHeaderSettingsActivity.storiesOnRight());
@@ -15021,13 +15029,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         if (isArchive()) {
             io.add(R.drawable.msg_customize, getString(R.string.ArchiveSettings), () -> presentFragment(new ArchiveSettingsActivity()));
-            io.add(R.drawable.msg_help, getString(R.string.HowDoesItWork), this::showArchiveHelp);
-            io.show();
-            io.setTranslationY(-dp(64));
-            return;
+            io.addGap();
         }
 
-        if (oriGramCanRememberFolder() && OriGramChatListHeaderSettingsActivity.downloadsInMenu()) {
+        if (oriGramUsesSharedListHeader() && OriGramChatListHeaderSettingsActivity.downloadsInMenu()) {
             io.add(R.drawable.msg_download, getString(R.string.DownloadsTabs), () -> {
                 showSearch(true, true, true);
                 fragmentSearchFieldWatcher.toggleSearch(true);
@@ -15096,16 +15101,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         }
-        if (oriGramCanRememberFolder() && OriGramChatListHeaderSettingsActivity.appearanceInMenu()) {
+        if (oriGramUsesSharedListHeader() && OriGramChatListHeaderSettingsActivity.appearanceInMenu()) {
             io.add(R.drawable.msg_theme, SettingsActivity.oriGramPersonalizationTitle(), () -> {
-                if (!oriGramCanRememberFolder() || currentAccount != UserConfig.selectedAccount) return;
+                if (!oriGramUsesSharedListHeader() || currentAccount != UserConfig.selectedAccount) return;
                 ThemeActivity appearance = SettingsActivity.oriGramPersonalizationFragment();
                 appearance.setCurrentAccount(currentAccount);
                 presentFragment(appearance);
             });
         }
         if (getMessagesController().callsTabShown()
-                || oriGramCanRememberFolder() && (OriGramChatListHeaderSettingsActivity.settingsInMenu()
+                || oriGramUsesSharedListHeader() && (OriGramChatListHeaderSettingsActivity.settingsInMenu()
                 || MainTabsActivity.needsSettingsRecovery(currentAccount))) {
             io.add(R.drawable.msg_settings_old, getString(R.string.Settings), () -> {
                 presentFragment(new SettingsActivity());
@@ -15459,7 +15464,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void checkUi_itemDownloadsVisibility() {
-        final boolean always = oriGramCanRememberFolder() && OriGramChatListHeaderSettingsActivity.alwaysShowDownloads();
+        final boolean always = oriGramUsesSharedListHeader() && OriGramChatListHeaderSettingsActivity.alwaysShowDownloads();
         if (downloadsItem != null && downloadProgressIcon != null) {
             final boolean idle = always && !downloadsItemVisible;
             downloadsItem.getIconView().setVisibility(idle ? View.VISIBLE : View.GONE);

@@ -496,6 +496,14 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
     }
 
     /** Keep the collapsed stories header consistent with the normal chat-list header. */
+    private boolean oriGramAccountStatusVisible = true;
+
+    public void setOriGramAccountStatusVisible(boolean visible) {
+        if (oriGramAccountStatusVisible == visible) return;
+        oriGramAccountStatusVisible = visible;
+        checkUi_titleVisibility();
+    }
+
     public void setOriGramHeaderPresentation(CharSequence title, boolean centered, boolean showCount, boolean compactStories, boolean storiesOnRight) {
         if (type != TYPE_DIALOGS) return;
         CharSequence base = TextUtils.isEmpty(title) ? getString(R.string.AppName) : title;
@@ -2362,7 +2370,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         }
         if (emojiStatusView != null) {
             emojiStatusView.setAlpha(logoAlpha);
-            emojiStatusView.setVisibility(logoAlpha > 0 ? VISIBLE : GONE);
+            emojiStatusView.setVisibility(oriGramAccountStatusVisible && logoAlpha > 0 ? VISIBLE : GONE);
         }
         if (subtitleOverlayContainer != null) {
             subtitleOverlayContainer.setAlpha(progress);

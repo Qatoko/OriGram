@@ -770,6 +770,28 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
     }
 
+    /** Change only the normal header decoration, preserving connection overlays. */
+    public void setOriGramBaseTitleDrawable(Drawable drawable) {
+        if (lastRightDrawable == drawable) return;
+        Drawable previous = lastRightDrawable;
+        lastRightDrawable = drawable;
+        if (previous instanceof AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) {
+            ((AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) previous).setParentView(null);
+        }
+        if (!titleOverlayShown) {
+            for (SimpleTextView view : titleTextView) {
+                if (view == null) continue;
+                view.setRightDrawable(drawable);
+                view.setRightDrawableOnClick(rightDrawableOnClickListener);
+            }
+            if (attached && drawable instanceof AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable && titleTextView[0] != null) {
+                ((AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) drawable).setParentView(titleTextView[0]);
+            }
+            requestLayout();
+            invalidate();
+        }
+    }
+
     public void setRightDrawableOnClick(OnClickListener onClickListener) {
         rightDrawableOnClickListener = onClickListener;
         if (titleTextView[0] != null) {
