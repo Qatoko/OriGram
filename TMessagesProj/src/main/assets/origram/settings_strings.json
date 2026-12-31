@@ -2,7 +2,8 @@
   "en": {
     "predictive_back_style": "Back gesture animation",
     "predictive_back_classic": "Classic",
-    "predictive_back_no_preview": "Without preview",
+    "predictive_back_preview": "Transition preview",
+    "predictive_back_preview_info": "Show the previous screen while performing the back gesture",
     "decor_custom_color": "Custom color",
     "decor_color_brightness": "Brightness",
     "decor_saved_colors": "Saved colors",
@@ -526,7 +527,8 @@
   "ru": {
     "predictive_back_style": "Анимация жеста назад",
     "predictive_back_classic": "Классическая",
-    "predictive_back_no_preview": "Без предпросмотра",
+    "predictive_back_preview": "Предпросмотр перехода",
+    "predictive_back_preview_info": "Показывать предыдущий экран во время жеста назад",
     "decor_custom_color": "Свой цвет",
     "decor_color_brightness": "Яркость",
     "decor_saved_colors": "Сохранённые цвета",

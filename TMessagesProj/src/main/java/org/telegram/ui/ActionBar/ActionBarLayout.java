@@ -1335,6 +1335,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         // Material 3: both live pages share the same scale during the gesture.
         // On commit the destination expands, the outgoing page fades and slides away.
         if (predictiveBackInProgress && predictiveBackStyle == SharedConfig.BACK_MATERIAL
+                && (predictiveBackPreviewEnabled || predictiveBackHasProgress)
                 && !isSheet && (child == containerView || child == containerViewBack) && width > 0) {
             float progress = Utilities.clamp01(innerTranslationX / Math.max(1f, containerView.getMeasuredWidth()));
             float gesture = materialBackCommitProgress >= 0f
@@ -1818,6 +1819,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private boolean predictiveBackLeft;
     // Snapshot the style at gesture start; changing preferences never changes an in-flight transition.
     private int predictiveBackStyle = SharedConfig.BACK_TELEGRAM;
+    private boolean predictiveBackPreviewEnabled = true;
     private float materialBackCommitStart;
     private float materialBackCommitProgress = -1f;
     public boolean onBackStarted(float touchX, float touchY) {
@@ -1864,7 +1866,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         predictiveBackHasProgress = false;
         materialBackCommitProgress = -1f;
         predictiveBackStyle = SharedConfig.getOriGramBackStyle();
-        if (predictiveBackStyle == SharedConfig.BACK_NO_PREVIEW) return false;
+        predictiveBackPreviewEnabled = SharedConfig.isOriGramBackPreviewEnabled();
         predictiveBackInProgress = true;
         predictiveInput = true;
         predictiveBackLeft = touchX < AndroidUtilities.displaySize.x / 2f;
@@ -1882,7 +1884,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             oriGramBackMotion.progress(t);
             return;
         }
-        if (!predictiveInput) return;
+        if (!predictiveInput || !predictiveBackPreviewEnabled) return;
         final float progress = Utilities.clamp01(t);
         final float dx;
         if (predictiveBackStyle == SharedConfig.BACK_CLASSIC) {
@@ -1909,6 +1911,12 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         }
         if (!predictiveInput) return;
         predictiveInput = false;
+        if (!predictiveBackPreviewEnabled) {
+            // Nothing moved, so cancellation needs no visible animation.
+            predictiveBackInProgress = false;
+            onSlideAnimationEnd(true);
+            return;
+        }
         animateBackEndAnimation(true);
     }
 
@@ -1924,6 +1932,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             return;
         }
         predictiveInput = false;
+        // The independent preview switch never changes the chosen commit style.
+        if (!predictiveBackPreviewEnabled) predictiveBackHasProgress = true;
         animateBackEndAnimation(false);
     }
 
