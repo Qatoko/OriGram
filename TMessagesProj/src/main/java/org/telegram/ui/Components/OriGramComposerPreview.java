@@ -182,12 +182,13 @@ public final class OriGramComposerPreview extends FrameLayout {
     @Override protected void onDetachedFromWindow() {
         dismissMediaSample();
         if (composer != null) composer.onDestroy();
-        if (host != null) removeView(host);
+        final SizeNotifierFrameLayout oldHost = host;
         composer = null;
         island = null;
         host = null;
         surface = null;
         drafts.clear();
         super.onDetachedFromWindow();
+        if (oldHost != null && oldHost.getParent() == this) removeView(oldHost);
     }
 }

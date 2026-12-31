@@ -995,7 +995,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private void beginChatGeometryTransition(boolean font) {
         ChatAppearanceEditor editor = chatAppearanceEditor;
-        if (editor == null || editor.closing || editor.bodyMorph != null) return;
+        if (editor == null || editor.closing || editor.standaloneChatUi || editor.bodyMorph != null) return;
         ChatAppearancePreview visible = editor.selectedTab == ChatAppearanceEditor.POSTS_TAB
                 ? editor.postPreview : editor.preview;
         boolean inPosts = editor.selectedTab == ChatAppearanceEditor.POSTS_TAB;
@@ -2910,15 +2910,29 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         FrameLayout root = (FrameLayout) fragmentView;
         int startY = previewRowY(root, sourceRow);
         PreviewSettingsBackground background = new PreviewSettingsBackground(root);
-        previewSettingsBackground = background;
         int listIndex = root.indexOfChild(listView);
-        chatAppearanceEditor = new ChatAppearanceEditor(root.getContext(), initialTab, sourceRow);
-        ChatAppearanceEditor editor = chatAppearanceEditor;
-        editor.updateInsets();
-        editor.editorBackground.setAlpha(0);
-        root.addView(editor, listIndex + 1, LayoutHelper.createFrame(-1, -1));
-        background.coverHeader(editor);
-        editor.animateOpen(startY, background);
+        ChatAppearanceEditor editor = null;
+        try {
+            editor = new ChatAppearanceEditor(root.getContext(), initialTab, sourceRow);
+            chatAppearanceEditor = editor;
+            previewSettingsBackground = background;
+            editor.updateInsets();
+            editor.editorBackground.setAlpha(0);
+            root.addView(editor, listIndex + 1, LayoutHelper.createFrame(-1, -1));
+            background.coverHeader(editor);
+            editor.animateOpen(startY, background);
+        } catch (RuntimeException error) {
+            FileLog.e(error);
+            if (editor != null) {
+                editor.closing = true;
+                editor.destroyQuickReactionEditor();
+                if (editor.getParent() == root) root.removeView(editor);
+            }
+            chatAppearanceEditor = null;
+            background.finish();
+            listView.setAlpha(1f);
+            if (simpleActionBar != null) simpleActionBar.setAlpha(1f);
+        }
     }
 
     private void restoreChatAppearanceBackground(ChatAppearanceEditor editor) {
@@ -2936,9 +2950,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         editor.closing = true;
         editor.flushStickerNotification();
         editor.cancelPreviewScrollRestore();
-        editor.preview.finishGeometryTransition();
-        editor.postPreview.finishGeometryTransition();
+        if (editor.preview != null) editor.preview.finishGeometryTransition();
+        if (editor.postPreview != null) editor.postPreview.finishGeometryTransition();
         for (ChatAppearancePreview sample : new ChatAppearancePreview[]{editor.preview, editor.postPreview}) {
+            if (sample == null) continue;
             for (ChatMessageCell cell : sample.getCells()) {
                 if (cell != null && cell.getMessageObject() != null && cell.getMessageObject().type == MessageObject.TYPE_PHOTO)
                     cell.setOriGramMediaSizePreviewEnabled(MessageOption.SHOW_MEDIA_SIZE.enabled(), false);
@@ -3223,7 +3238,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private boolean lastMediaPreviewSize = MessageOption.SHOW_MEDIA_SIZE.enabled();
 
         private void beginMediaSpoilerTransition() {
-            if (closing || (selectedTab != 0 && selectedTab != POSTS_TAB) || bodyMorph != null) return;
+            if (standaloneChatUi || closing || (selectedTab != 0 && selectedTab != POSTS_TAB) || bodyMorph != null) return;
             ChatAppearancePreview visible = selectedTab == POSTS_TAB ? postPreview : preview;
             Rect affected = new Rect();
             for (ChatMessageCell cell : visible.getCells()) {
@@ -3245,6 +3260,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             lastMediaPreviewSize = size;
             if (sizeChanged) {
                 for (ChatAppearancePreview sample : new ChatAppearancePreview[]{preview, postPreview}) {
+                    if (sample == null) continue;
                     if (!revealChanged) sample.finishGeometryTransition();
                     for (ChatMessageCell cell : sample.getCells()) {
                         if (cell != null && cell.getMessageObject() != null
@@ -3268,7 +3284,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void beginStickerSettingTransition(boolean size) {
-            if (closing || selectedTab != 0 || bodyMorph != null) return;
+            if (preview == null || closing || selectedTab != 0 || bodyMorph != null) return;
             org.telegram.ui.Components.OriGramCapsuleSlider slider = size ? stickerSize : stickerRadius;
             if (slider == null || slider.isDragging()) {
                 preview.finishGeometryTransition();
@@ -3287,13 +3303,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void onStickerSettingChanged() {
-            preview.refreshAppearance();
+            if (preview != null) preview.refreshAppearance();
             AndroidUtilities.cancelRunOnUIThread(notifyStickerChange);
             stickerNotificationPending = true;
             AndroidUtilities.runOnUIThread(notifyStickerChange, 120);
         }
         private void beginMessageMetadataTransition(MessageOption option) {
-            if (!closing && (selectedTab == 0 || selectedTab == POSTS_TAB) && bodyMorph == null) {
+            if (!standaloneChatUi && !closing && (selectedTab == 0 || selectedTab == POSTS_TAB) && bodyMorph == null) {
                 (selectedTab == POSTS_TAB ? postPreview : preview).beginMetadataTransition(option);
             }
         }
@@ -3331,7 +3347,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final OriGramSettingsCapsules.Dependency postReactionDependency;
 
         private void beginPostCounterTransition(int mask, boolean reset) {
-            if (closing || selectedTab != POSTS_TAB || bodyMorph != null) return;
+            if (postPreview == null || closing || selectedTab != POSTS_TAB || bodyMorph != null) return;
             int current = postPreview.postCounterOptions();
             postPreview.beginPostCounterTransition(reset ? current & ~mask : current ^ mask);
         }
@@ -3371,6 +3387,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         @Override protected void onDetachedFromWindow() {
             flushStickerNotification();
             cancelPreviewScrollRestore();
+            if (closing) destroyQuickReactionEditor();
             resetMenuOverlay.dispose();
             cancelTabTransition();
             if (tabColorAnimator != null) {
@@ -3409,25 +3426,35 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             previewBackground.setCornerRadius(dp(16));
             previewViewport.setBackground(previewBackground);
             previewViewport.setClickable(true);
-            preview = new ChatAppearancePreview(context);
-            postPreview = new ChatAppearancePreview(context, true);
-            preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            // Standalone header/composer editors must not allocate hidden message
+            // trees or initialize unrelated native preview components.
+            preview = standaloneChatUi ? null : new ChatAppearancePreview(context);
+            postPreview = standaloneChatUi ? null : new ChatAppearancePreview(context, true);
             messagePreviewContent = new LinearLayout(context);
             messagePreviewContent.setOrientation(VERTICAL);
-            messagePreviewContent.addView(preview, LayoutHelper.createLinear(-1, -2));
-            previewViewport.addView(messagePreviewContent, new ScrollView.LayoutParams(-1, -2));
+            if (preview != null) {
+                preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                messagePreviewContent.addView(preview, LayoutHelper.createLinear(-1, -2));
+                previewViewport.addView(messagePreviewContent, new ScrollView.LayoutParams(-1, -2));
+            }
             headerPreviewContent = new LinearLayout(context);
             headerPreviewContent.setOrientation(VERTICAL);
             composerPreviewContent = new LinearLayout(context);
             composerPreviewContent.setOrientation(VERTICAL);
-            userHeaderPreview = previewHeader(context, "OriGram", 0);
-            channelHeaderPreview = previewHeader(context, "OriGram News", 1);
-            userHeaderGesture = new HeaderGestureSample(context, userHeaderPreview, "OriGram", 0);
-            channelHeaderGesture = new HeaderGestureSample(context, channelHeaderPreview, "OriGram News", 1);
-            headerPreviewContent.addView(userHeaderGesture, LayoutHelper.createLinear(-1, 56));
-            headerPreviewContent.addView(channelHeaderGesture, LayoutHelper.createLinear(-1, 56));
-            composerPreview = new org.telegram.ui.Components.OriGramComposerPreview(context, getResourceProvider());
-            composerPreviewContent.addView(composerPreview, LayoutHelper.createLinear(-1,
+            if (initialTab == HEADER_TAB) {
+                userHeaderPreview = previewHeader(context, "OriGram", 0);
+                channelHeaderPreview = previewHeader(context, "OriGram News", 1);
+                userHeaderGesture = new HeaderGestureSample(context, userHeaderPreview, "OriGram", 0);
+                channelHeaderGesture = new HeaderGestureSample(context, channelHeaderPreview, "OriGram News", 1);
+                headerPreviewContent.addView(userHeaderGesture, LayoutHelper.createLinear(-1, 56));
+                headerPreviewContent.addView(channelHeaderGesture, LayoutHelper.createLinear(-1, 56));
+            } else {
+                userHeaderPreview = channelHeaderPreview = null;
+                userHeaderGesture = channelHeaderGesture = null;
+            }
+            composerPreview = initialTab == COMPOSER_TAB
+                    ? new org.telegram.ui.Components.OriGramComposerPreview(context, getResourceProvider()) : null;
+            if (composerPreview != null) composerPreviewContent.addView(composerPreview, LayoutHelper.createLinear(-1,
                     162 + org.telegram.ui.Components.OriGramComposerPreview.DRAFT_PREVIEW_HEIGHT_DP));
             previewArea.addView(previewViewport, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL,
                     OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_TOP_DP,
@@ -3704,12 +3731,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             content.addView(showMediaSize, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             reverseHistory = appearanceSwitch(context, MessageOption.REVERSE_MESSAGE_HISTORY, R.drawable.origram_control_list);
             content.addView(reverseHistory, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
-            quickReactionEditor = new ReactionsDoubleTapManageActivity();
-            quickReactionEditor.setCurrentAccount(currentAccount);
-            quickReactionEditor.setParentLayout(parentLayout);
-            quickReactionCell = quickReactionEditor.createEmbeddedReactionCell(context, ThemeActivity.this);
-            pages[3].addView(quickReactionCell, LayoutHelper.createLinear(-1, -2));
-            OriGramSettingsCapsules.wrap(pages[3], getResourceProvider(), null, quickReactionCell);
+            if (!standaloneChatUi) {
+                quickReactionEditor = new ReactionsDoubleTapManageActivity();
+                quickReactionEditor.setCurrentAccount(currentAccount);
+                quickReactionEditor.setParentLayout(parentLayout);
+                quickReactionCell = quickReactionEditor.createEmbeddedReactionCell(context, ThemeActivity.this);
+                pages[3].addView(quickReactionCell, LayoutHelper.createLinear(-1, -2));
+                OriGramSettingsCapsules.wrap(pages[3], getResourceProvider(), null, quickReactionCell);
+            }
             messageMenuSetting = OriGramMessageMenuEditor.compactMenu(context, getResourceProvider(), false, getSimpleMenuOverlay());
             pages[3].addView(messageMenuSetting, LayoutHelper.createLinear(-1, -2));
             OriGramSettingsCapsules.wrap(pages[3], getResourceProvider(), null, messageMenuSetting);
@@ -4215,8 +4244,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void refreshChatUiPreview() {
-            if (composerPreview == null) return;
-            composerPreview.refreshOptions();
+            if (composerPreview != null) composerPreview.refreshOptions();
+            if (userHeaderPreview == null || channelHeaderPreview == null) return;
             userHeaderPreview.refreshOriGramTitleAppearance();
             channelHeaderPreview.refreshOriGramTitleAppearance();
             userHeaderPreview.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
@@ -4314,7 +4343,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             composerTextSize = new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(),
                     ogText("composer_text_size"), value -> Integer.toString(value), value -> {
                 SharedConfig.setOriGramComposerTextSize(value);
-                composerPreview.refreshOptions();
+                if (composerPreview != null) composerPreview.refreshOptions();
             }, true, true);
             composerTextSize.setLabelIcon(R.drawable.origram_control_text);
             composerTextSize.setState(SharedConfig.ORIGRAM_COMPOSER_TEXT_MIN, SharedConfig.ORIGRAM_COMPOSER_TEXT_MAX,
@@ -4990,7 +5019,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             stickerSize.updateColors();
             stickerRadius.setState(0, 32, SharedConfig.oriGramStickerRadius());
             stickerRadius.updateColors();
-            preview.refreshAppearance();
+            if (preview != null) preview.refreshAppearance();
             postForwards.setChecked(MessageOption.POST_FORWARD_COUNT.enabled());
             postForwards.updateColors();
             postReactions.setChecked(MessageOption.POST_REACTION_TOTAL.enabled());
