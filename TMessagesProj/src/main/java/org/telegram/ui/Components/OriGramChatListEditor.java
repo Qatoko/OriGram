@@ -1427,7 +1427,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private ArrayList<OriGramControlMorph.Tile> captureTiles() {
         return OriGramControlMorph.captureScroll(controlsScroll, capsuleSurface(), view -> {
             if (view instanceof OriGramSettingsCapsules.Group) return OriGramControlMorph.ARTWORK;
-            if (view instanceof OriGramToggleButton || view instanceof OriGramCapsuleSlider
+            if (view instanceof OriGramToggleButton) return OriGramControlMorph.LABEL_CAPSULE;
+            if (view instanceof OriGramActionButton || view instanceof OriGramCapsuleSlider
                     || view instanceof OriGramDropdown
                     || (view instanceof LinearLayout && view.getBackground() != null))
                 return OriGramControlMorph.CAPSULE;
@@ -1443,7 +1444,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         restoreControlsNow();
         ArrayList<OriGramControlMorph.Tile> from = OriGramPressMotion.canAnimate(this) ? captureTiles() : null;
         int generation = ++bodyGeneration;
-        if (from != null && !from.isEmpty()) bodyMorph = new OriGramControlMorph.Motion(from);
+        if (from != null && !from.isEmpty()) {
+            bodyMorph = new OriGramControlMorph.Motion(from);
+            bodyMorph.setSectionRows(true);
+        }
         selected = tab;
         avatarEditType=editType;
         if(editType<0)java.util.Arrays.fill(avatarEditors,null);

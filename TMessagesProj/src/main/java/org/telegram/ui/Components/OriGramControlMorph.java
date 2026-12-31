@@ -453,6 +453,12 @@ public final class OriGramControlMorph {
         private boolean orderedSlots;
         private boolean menuRows;
         private boolean sequentialLabelChanges;
+        private boolean sectionRows;
+        private final ArrayList<SectionBand> sectionBands = new ArrayList<>();
+        private final RectF sectionFrame = new RectF(), sectionCell = new RectF();
+
+        /** Settings tabs align whole visual rows, not unrelated nearby controls. */
+        public void setSectionRows(boolean value) { sectionRows = value; }
         private String detachedMenuSurfaceKey;
         private final RectF joinedMenuFrom = new RectF(), joinedMenuTo = new RectF();
         private int joinedMenuFromColor, joinedMenuToColor;
@@ -496,6 +502,11 @@ public final class OriGramControlMorph {
             menuSlots.clear();
             reorderedMenuRows = false;
             singleColumnMenu = singleColumn(from) && singleColumn(to);
+            sectionBands.clear();
+            if (sectionRows && flyingKey == null) {
+                buildSectionBands();
+                return;
+            }
             if (menuRows && flyingKey == null) {
                 // Keep the ordered insertion/removal slots for moved actions too.
                 // Joining them creates intersecting trajectories: the transparent
@@ -660,8 +671,59 @@ public final class OriGramControlMorph {
             canvas.drawBitmap(label.image, null, labelRect, labelPaint);
         }
 
+        /** Title and value keep their original baseline spacing and one shared
+         * opacity/scale. Clamping their individual bitmaps would stack them
+         * on the same baseline in a short intermediate capsule. */
+        private void drawLabelGroup(Canvas canvas, Tile tile, RectF bounds, float opacity) {
+            if (tile == null || tile.labels == null || opacity <= 0f || bounds.isEmpty()) return;
+            float halfWidth = 0f, halfHeight = 0f;
+            for (Label label : tile.labels) if (label != null) {
+                halfWidth = Math.max(halfWidth, Math.abs(label.x) + label.image.getWidth() / 2f);
+                halfHeight = Math.max(halfHeight, Math.abs(label.y) + label.image.getHeight() / 2f);
+            }
+            if (halfWidth <= 0f || halfHeight <= 0f) return;
+            float scale = Math.min(1f, Math.min(bounds.width() / (2f * halfWidth), bounds.height() / (2f * halfHeight)));
+            int save = canvas.save();
+            canvas.clipRect(bounds);
+            canvas.scale(scale, scale, bounds.centerX(), bounds.centerY());
+            for (Label label : tile.labels) if (label != null) {
+                int alpha = Math.round(255f * opacity * tile.alpha * label.alpha);
+                if (alpha <= 0) continue;
+                labelPaint.setAlpha(alpha);
+                float x = bounds.centerX() + label.x, y = bounds.centerY() + label.y;
+                float hw = label.image.getWidth() / 2f, hh = label.image.getHeight() / 2f;
+                labelRect.set(x - hw, y - hh, x + hw, y + hh);
+                canvas.drawBitmap(label.image, null, labelRect, labelPaint);
+            }
+            canvas.restoreToCount(save);
+        }
+
+        private boolean sameSectionLabels(Tile a, Tile b) {
+            if (a.labels == null || b.labels == null || a.labels.length != b.labels.length || a.alpha != b.alpha) return false;
+            for (int i = 0; i < a.labels.length; i++) {
+                Label old = a.labels[i], next = b.labels[i];
+                if (old == null && next == null) continue;
+                if (old == null || next == null || unchangedLabels.get(old) != next
+                        || old.x != next.x || old.y != next.y || old.alpha != next.alpha) return false;
+            }
+            return true;
+        }
+
         private void drawLabels(Canvas canvas, Tile old, Tile next, RectF bounds, float t) {
             if ((old == null || old.labels == null) && (next == null || next.labels == null)) return;
+            if (sectionRows) {
+                if (old != null && next != null) {
+                    if (sameSectionLabels(old, next)) {
+                        drawLabelGroup(canvas, old, bounds, 1f);
+                        return;
+                    }
+                    if (t < .5f) drawLabelGroup(canvas, old, bounds, sectionOutgoing(t));
+                    else drawLabelGroup(canvas, next, bounds, sectionIncoming(t));
+                } else {
+                    drawLabelGroup(canvas, old != null ? old : next, bounds, old != null ? 1f - t : t);
+                }
+                return;
+            }
             int count = Math.max(old == null || old.labels == null ? 0 : old.labels.length,
                     next == null || next.labels == null ? 0 : next.labels.length);
             for (int i = 0; i < count; i++) {
@@ -711,6 +773,10 @@ public final class OriGramControlMorph {
                 return;
             }
             float t = ease(progress);
+            if (sectionRows && flyingKey == null) {
+                drawSectionBands(canvas, t);
+                return;
+            }
             if (menuRows && flyingKey == null) {
                 drawMenuSlots(canvas, t);
                 return;
@@ -793,6 +859,105 @@ public final class OriGramControlMorph {
             for (ArrayList<Tile> band : bands)
                 band.sort((x, y) -> Float.compare(x.bounds.left, y.bounds.left));
             return bands;
+        }
+
+        private static final class SectionBand {
+            final ArrayList<Tile> old, next;
+            final RectF start, end;
+            SectionBand(ArrayList<Tile> old, ArrayList<Tile> next, RectF start, RectF end) {
+                this.old = old; this.next = next; this.start = start; this.end = end;
+            }
+        }
+
+        private RectF bandBounds(ArrayList<Tile> band) {
+            RectF result = new RectF();
+            for (Tile tile : band) result.union(tile.bounds);
+            return result;
+        }
+
+        private RectF collapsedSectionBand(ArrayList<ArrayList<Tile>> bands, RectF other) {
+            float y = bands.isEmpty() ? other.top : bandBounds(bands.get(bands.size() - 1)).bottom;
+            return new RectF(other.left, y, other.right, y);
+        }
+
+        private void buildSectionBands() {
+            ArrayList<ArrayList<Tile>> old = menuBands(from), next = menuBands(to);
+            int count = Math.max(old.size(), next.size());
+            for (int i = 0; i < count; i++) {
+                ArrayList<Tile> a = i < old.size() ? old.get(i) : null;
+                ArrayList<Tile> b = i < next.size() ? next.get(i) : null;
+                RectF start = a == null ? null : bandBounds(a);
+                RectF end = b == null ? null : bandBounds(b);
+                if (start == null) start = collapsedSectionBand(old, end);
+                if (end == null) end = collapsedSectionBand(next, start);
+                sectionBands.add(new SectionBand(a, b, start, end));
+                if (a != null && b != null) {
+                    for (int j = 0; j < Math.min(a.size(), b.size()); j++) addPair(a.get(j), b.get(j));
+                }
+            }
+        }
+
+        // A brief, non-overlapping handoff avoids unreadable double exposure.
+        // The capsule geometry continues to morph for the whole transition.
+        private float sectionOutgoing(float t) { return ease((.5f - t) / .32f); }
+        private float sectionIncoming(float t) { return ease((t - .5f) / .32f); }
+
+        private void drawSectionBands(Canvas canvas, float t) {
+            for (SectionBand band : sectionBands) {
+                sectionFrame.set(mix(band.start.left, band.end.left, t),
+                        mix(band.start.top, band.end.top, t),
+                        mix(band.start.right, band.end.right, t),
+                        mix(band.start.bottom, band.end.bottom, t));
+                if (sectionFrame.isEmpty()) continue;
+                int save = canvas.save();
+                canvas.clipRect(sectionFrame);
+                if (band.old != null && band.next != null) {
+                    int count = Math.max(band.old.size(), band.next.size());
+                    for (int i = 0; i < count; i++) {
+                        Tile a = i < band.old.size() ? band.old.get(i) : null;
+                        Tile b = i < band.next.size() ? band.next.get(i) : null;
+                        if (a != null && b != null) {
+                            drawPair(canvas, a, b, t);
+                        } else {
+                            // Extra cells grow from or collapse into the band's
+                            // right edge as the preceding cell changes width.
+                            // The interpolated cell boundaries cannot intersect.
+                            RectF start = a == null ? band.start : a.bounds;
+                            RectF end = b == null ? band.end : b.bounds;
+                            sectionCell.set(mix(a == null ? start.right : start.left, b == null ? end.right : end.left, t),
+                                    mix(start.top, end.top, t), mix(start.right, end.right, t),
+                                    mix(start.bottom, end.bottom, t));
+                            drawSectionCell(canvas, a != null ? a : b, sectionCell, a != null ? 1f - t : t);
+                        }
+                    }
+                } else {
+                    if (band.old != null) drawSectionSide(canvas, band.old, band.start, sectionFrame, 1f - t);
+                    if (band.next != null) drawSectionSide(canvas, band.next, band.end, sectionFrame, t);
+                }
+                canvas.restoreToCount(save);
+            }
+        }
+
+        private void drawSectionSide(Canvas canvas, ArrayList<Tile> tiles, RectF source, RectF target, float opacity) {
+            if (source.isEmpty() || opacity <= 0f) return;
+            for (Tile tile : tiles) {
+                sectionCell.set(
+                        target.left + (tile.bounds.left - source.left) * target.width() / source.width(),
+                        target.top + (tile.bounds.top - source.top) * target.height() / source.height(),
+                        target.left + (tile.bounds.right - source.left) * target.width() / source.width(),
+                        target.top + (tile.bounds.bottom - source.top) * target.height() / source.height());
+                drawSectionCell(canvas, tile, sectionCell, opacity);
+            }
+        }
+
+        private void drawSectionCell(Canvas canvas, Tile tile, RectF bounds, float opacity) {
+            if (bounds.isEmpty() || opacity <= 0f) return;
+            int save = canvas.save();
+            canvas.clipRect(bounds);
+            if (tile.shaped || tile.capsule)
+                rowSurface(canvas, bounds, tile.topRadius, tile.bottomRadius, tile.surface, tile.alpha * opacity);
+            drawMenuSingleArtwork(canvas, tile, bounds, opacity);
+            canvas.restoreToCount(save);
         }
 
         private int sharedBandActions(ArrayList<Tile> a, ArrayList<Tile> b) {
@@ -996,7 +1161,9 @@ public final class OriGramControlMorph {
                     bounds.centerX() + tile.bounds.width() / 2f,
                     bounds.centerY() + tile.bounds.height() / 2f);
             image(canvas, tile, natural, visible);
-            if (tile.labels != null) {
+            if (sectionRows) {
+                drawLabelGroup(canvas, tile, natural, visible);
+            } else if (tile.labels != null) {
                 for (Label label : tile.labels) {
                     if (label != null) drawLabel(canvas, label, natural, label.x, label.y,
                             visible, tile.alpha);
@@ -1385,10 +1552,15 @@ public final class OriGramControlMorph {
                 canvas.restoreToCount(save);
                 return;
             }
-            if (orderedSlots) canvas.clipRect(rect);
+            if (orderedSlots || sectionRows) canvas.clipRect(rect);
             if (old != null && next != null && unchangedArtwork.get(old) == next) {
                 // Stable labels and icons travel as one opaque element rather than double-exposing.
                 image(canvas, old, rect, 1f);
+            } else if (old != null && next != null && sectionRows) {
+                // Some custom controls still carry their text in the artwork.
+                // Keep their handoff in phase with split titles and values.
+                if (t < .5f) image(canvas, old, rect, sectionOutgoing(t));
+                else image(canvas, next, rect, sectionIncoming(t));
             } else if (old != null && next != null) {
                 // Crossfade the artwork over the entire motion, without the near-empty
                 // midpoint of a sequential fade. Add premultiplied samples on an
