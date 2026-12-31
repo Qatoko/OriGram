@@ -442,11 +442,36 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     }
 
     private void resetKeys(String... keys) {
+        resetPreferences(keys);
+    }
+
+    private void resetHeader() {
+        resetPreferences(new String[]{CENTER, FOLDER, REGULAR_TITLE, ORDER, DOWNLOADS,
+                STORY_COUNT, COMPACT_STORIES, STORIES_RIGHT, DRAFTS_MENU}, ADDITIONAL_MENU_KEYS);
+    }
+
+    private void resetPreferences(String[]... groups) {
         cancelHeaderInteraction();
         SharedPreferences.Editor edit = prefs().edit();
-        for (String key : keys) edit.remove(key);
+        for (String[] keys : groups) {
+            for (String key : keys) edit.remove(key);
+        }
         edit.apply();
         refresh();
+    }
+
+    private void toggleHeaderPreference(String key, boolean showStories) {
+        SharedPreferences preferences = prefs();
+        preferences.edit().putBoolean(key, !preferences.getBoolean(key, false)).apply();
+        if (showStories) previewStories = true;
+        refresh();
+    }
+
+    private OriGramToggleButton headerToggle(Context context, String label, String key, int icon, boolean showStories) {
+        OriGramToggleButton toggle = new OriGramToggleButton(context, getResourceProvider(), ogText(label));
+        toggle.setLabelIcon(icon);
+        toggle.setOnClickListener(v -> toggleHeaderPreference(key, showStories));
+        return toggle;
     }
 
     private View buildContent(Context context, LinearLayout content, boolean inline,
@@ -510,33 +535,11 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
             }
         });
 
-        center = new OriGramToggleButton(context, getResourceProvider(), ogText("list_header_center"));
-        center.setOnClickListener(v -> {
-            prefs().edit().putBoolean(CENTER, !isCentered()).apply();
-            refresh();
-        });
-        folder = new OriGramToggleButton(context, getResourceProvider(), ogText("list_header_folder"));
-        folder.setOnClickListener(v -> {
-            prefs().edit().putBoolean(FOLDER, !usesFolderTitle()).apply();
-            refresh();
-        });
-        downloads = new OriGramToggleButton(context, getResourceProvider(), ogText("list_header_downloads_always"));
-        downloads.setOnClickListener(v -> {
-            prefs().edit().putBoolean(DOWNLOADS, !alwaysShowDownloads()).apply();
-            refresh();
-        });
-        storyCount = new OriGramToggleButton(context, getResourceProvider(), ogText("list_header_story_count"));
-        storyCount.setOnClickListener(v -> {
-            prefs().edit().putBoolean(STORY_COUNT, !showStoryCount()).apply();
-            previewStories = true;
-            refresh();
-        });
-        storiesRight = new OriGramToggleButton(context, getResourceProvider(), ogText("list_header_stories_right"));
-        storiesRight.setOnClickListener(v -> {
-            prefs().edit().putBoolean(STORIES_RIGHT, !storiesOnRight()).apply();
-            previewStories = true;
-            refresh();
-        });
+        center = headerToggle(context, "list_header_center", CENTER, R.drawable.origram_control_text, false);
+        folder = headerToggle(context, "list_header_folder", FOLDER, R.drawable.msg_folders, false);
+        downloads = headerToggle(context, "list_header_downloads_always", DOWNLOADS, R.drawable.msg_download, false);
+        storyCount = headerToggle(context, "list_header_story_count", STORY_COUNT, R.drawable.msg_stories_timer, true);
+        storiesRight = headerToggle(context, "list_header_stories_right", STORIES_RIGHT, R.drawable.origram_control_swipe_right, true);
         additionalMenu = new OriGramDropdown(context, getResourceProvider(),
                 ogText("list_header_menu_sample"), new String[]{
                 getString(R.string.DownloadsTabs), ogText("list_header_open_stories"),
@@ -545,28 +548,15 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
                 getString(R.string.Settings)},
                 i -> prefs().getBoolean(ADDITIONAL_MENU_KEYS[i], false), i -> {
                     String key = ADDITIONAL_MENU_KEYS[i];
-                    prefs().edit().putBoolean(key, !prefs().getBoolean(key, false)).apply();
-                    if (STORIES_MENU.equals(key)) previewStories = true;
-                    refresh();
+                    toggleHeaderPreference(key, STORIES_MENU.equals(key));
                 }, true, null);
         additionalMenu.setLabelIcon(R.drawable.ic_ab_other);
         additionalMenu.setChoiceIcons(R.drawable.msg_download, R.drawable.msg_stories_timer,
                 R.drawable.msg_stories_add, R.drawable.msg_archive, R.drawable.msg_theme,
                 R.drawable.msg_settings_old);
-        center.setLabelIcon(R.drawable.origram_control_text);
-        folder.setLabelIcon(R.drawable.msg_folders);
-        downloads.setLabelIcon(R.drawable.msg_download);
-        storyCount.setLabelIcon(R.drawable.msg_stories_timer);
-        storiesRight.setLabelIcon(R.drawable.origram_control_swipe_right);
         if (inline) additionalMenu.setStandaloneOverlay(overlay);
         reset = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("list_header_reset"));
-        reset.setOnClickListener(v -> {
-            cancelHeaderInteraction();
-            prefs().edit().remove(CENTER).remove(FOLDER).remove(REGULAR_TITLE).remove(ORDER).remove(DOWNLOADS).remove(DOWNLOADS_MENU)
-                    .remove(STORY_COUNT).remove(STORIES_MENU).remove(COMPACT_STORIES).remove(STORIES_RIGHT).remove(STORY_POST_MENU)
-                    .remove(ARCHIVE_MENU).remove(SETTINGS_MENU).remove(DRAFTS_MENU).remove(APPEARANCE_MENU).apply();
-            refresh();
-        });
+        reset.setOnClickListener(v -> resetHeader());
         // Editing modes are controls, not text inserted into the simulated chat header.
         modeTabs = new OriGramPreviewEditor.TabStrip(context,
                 () -> OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()));
@@ -698,8 +688,16 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         storyCount.setChecked(showStoryCount());
         storiesRight.setChecked(storiesOnRight());
         additionalMenu.refresh();
-        reset.setEnabled(centered || folderTitle || alwaysShowDownloads() || downloadsInMenu() || showStoryCount() || storiesInMenu() || storiesOnRight() || storyPostInMenu() || archiveInMenu() || settingsInMenu() || appearanceInMenu()
-                || !java.util.Arrays.equals(order, OriGramListHeaderOrder.parse("")));
+        boolean menuCustomized = false;
+        SharedPreferences preferences = prefs();
+        for (String key : ADDITIONAL_MENU_KEYS) {
+            if (preferences.getBoolean(key, false)) {
+                menuCustomized = true;
+                break;
+            }
+        }
+        reset.setEnabled(centered || folderTitle || alwaysShowDownloads() || showStoryCount() || storiesOnRight()
+                || menuCustomized || !java.util.Arrays.equals(order, OriGramListHeaderOrder.parse("")));
     }
 
     /** Use the real popup renderer, but never execute account or navigation actions. */

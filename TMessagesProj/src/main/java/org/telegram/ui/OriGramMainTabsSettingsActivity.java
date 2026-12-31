@@ -148,8 +148,8 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             OriGramFloatingButtons.resetVisibility();
             refresh(true);
         });
-        register.accept(composeSize, () -> { OriGramFloatingButtons.setSize(OriGramFloatingButtons.COMPOSE, 48); refresh(true); });
-        register.accept(storySize, () -> { OriGramFloatingButtons.setSize(OriGramFloatingButtons.STORY, 48); refresh(true); });
+        register.accept(composeSize, () -> { OriGramFloatingButtons.resetSize(OriGramFloatingButtons.COMPOSE); refresh(true); });
+        register.accept(storySize, () -> { OriGramFloatingButtons.resetSize(OriGramFloatingButtons.STORY); refresh(true); });
     }
 
     private void attachDropdownOverlay(FrameLayout host) {

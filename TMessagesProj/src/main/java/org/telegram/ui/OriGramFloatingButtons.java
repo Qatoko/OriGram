@@ -13,7 +13,7 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 /** Shared physical slots for the native chat-list floating buttons and their live editor. */
 final class OriGramFloatingButtons {
     static final int COMPOSE = 0, STORY = 1;
-    static final int MIN_SIZE = 40, MAX_SIZE = 64;
+    static final int MIN_SIZE = 40, DEFAULT_SIZE = 48, MAX_SIZE = 64;
     static final int[] SIZES = {40, 48, 56, 64};
     static final int CENTER_INSET = 44, BOTTOM = 14, GAP = 4;
     private static final String PREFIX = "origram_chat_fab_";
@@ -42,13 +42,17 @@ final class OriGramFloatingButtons {
     }
 
     static int size(int id) {
-        int value = prefs().getInt(sizeKey(id), 48);
+        int value = prefs().getInt(sizeKey(id), DEFAULT_SIZE);
         return Math.max(MIN_SIZE, Math.min(MAX_SIZE, value));
     }
 
     static void setSize(int id, int value) {
         int clamped = Math.max(MIN_SIZE, Math.min(MAX_SIZE, value));
         if (size(id) != clamped) prefs().edit().putInt(sizeKey(id), clamped).apply();
+    }
+
+    static void resetSize(int id) {
+        prefs().edit().remove(sizeKey(id)).apply();
     }
 
     static boolean left(int id) {
@@ -73,7 +77,7 @@ final class OriGramFloatingButtons {
     }
 
     static boolean customized() {
-        return size(COMPOSE) != 48 || size(STORY) != 48
+        return size(COMPOSE) != DEFAULT_SIZE || size(STORY) != DEFAULT_SIZE
                 || left(COMPOSE) != LocaleController.isRTL || left(STORY) != LocaleController.isRTL
                 || storyBelow() || !prefs().getBoolean(visibleKey(COMPOSE), true)
                 || !prefs().getBoolean(visibleKey(STORY), true);
