@@ -45,6 +45,7 @@ import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
 import org.telegram.ui.Components.EmptyStubSpan;
 import org.telegram.ui.Components.StaticLayoutEx;
+import org.telegram.ui.Components.OriGramTitleTransition;
 import org.telegram.ui.Components.spoilers.SpoilerEffect;
 
 import java.util.ArrayList;
@@ -55,6 +56,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
 
     private float layoutX, layoutY;
     private Layout layout;
+    private OriGramTitleTransition oriGramTitleTransition;
     private Layout firstLineLayout;
     private Layout fullLayout;
     private Layout partLayout;
@@ -199,6 +201,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         attachedToWindow = false;
+        if (oriGramTitleTransition != null) oriGramTitleTransition.cancel();
         AnimatedEmojiSpan.release(this, emojiStack);
         wasLayout = false;
     }
@@ -708,10 +711,26 @@ public class SimpleTextView extends View implements Drawable.Callback {
         return setText(value, false);
     }
 
+    /** Animate only callers that explicitly opt in; native title overlays stay unchanged. */
+    public boolean setOriGramAnimatedText(CharSequence value) {
+        if (TextUtils.equals(text, value)) return false;
+        Layout oldLayout = layout;
+        if (oriGramTitleTransition == null) oriGramTitleTransition = new OriGramTitleTransition();
+        // Keep the old layout before recreating the normal text and its hitboxes.
+        oriGramTitleTransition.start(this, oldLayout,
+                (gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.CENTER_HORIZONTAL);
+        text = value;
+        currentScrollDelay = SCROLL_DELAY_MS;
+        recreateLayoutMaybe();
+        invalidate();
+        return true;
+    }
+
     public boolean setText(CharSequence value, boolean force) {
         if (text == null && value == null || !force && text != null && text.equals(value)) {
             return false;
         }
+        if (oriGramTitleTransition != null && !TextUtils.equals(text, value)) oriGramTitleTransition.cancel();
         text = value;
         currentScrollDelay = SCROLL_DELAY_MS;
         recreateLayoutMaybe();
@@ -1009,7 +1028,10 @@ public class SimpleTextView extends View implements Drawable.Callback {
                 layoutX += offsetX + layoutOffsetX + textOffsetX - scrollingOffset;
                 layoutY += offsetY;
             }
+            int titleTransitionSave = oriGramTitleTransition == null ? -1
+                    : oriGramTitleTransition.beginDraw(canvas, layout, 0, 0);
             drawLayout(canvas);
+            if (oriGramTitleTransition != null) oriGramTitleTransition.endDraw(canvas, titleTransitionSave);
             if (partLayout != null && fullAlpha < 1.0f) {
                 int prevAlpha = textPaint.getAlpha();
                 textPaint.setAlpha((int) (255 * (1.0f - fullAlpha)));
