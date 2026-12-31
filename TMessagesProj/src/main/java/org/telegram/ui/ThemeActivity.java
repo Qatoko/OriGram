@@ -1302,7 +1302,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private void openSampleMenu(ChatMessageCell cell) {
             if (!isAttachedToWindow() || !isShown() || cell == null || !cell.isShown()) return;
             if (sampleMenu != null) sampleMenu.dismiss();
-            sampleMenu = OriGramMessageMenuEditor.showMessageSample(cell, ThemeActivity.this.getResourceProvider(), isPostSample(cell));
+            sampleMenu = OriGramMessageMenuEditor.showMessageSample(cell, ThemeActivity.this.getResourceProvider(), false);
         }
 
         private ReactionsLayoutInBubble.VisibleReaction pressedPreviewReaction;
@@ -1331,10 +1331,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             updateHistoryPreviewOrder();
         }
 
-        private boolean isPostSample(ChatMessageCell cell) {
-            return cell != null && cell.getMessageObject() != null
-                    && cell.getMessageObject().messageOwner != null && cell.getMessageObject().messageOwner.post;
-        }
 
         private ValueAnimator styleAnimator;
 
@@ -1513,7 +1509,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
 
         private String actionFor(ChatMessageCell cell, int gesture) {
-            return OriGramMessageMenuEditor.gestureAction(isPostSample(cell), cell.getMessageObject().isOutOwner()
+            return OriGramMessageMenuEditor.gestureAction(false, cell.getMessageObject().isOutOwner()
                     || cell.getMessageObject().isOut(), gesture);
         }
 
@@ -1562,7 +1558,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void setGestureIcon(String action) {
-            int icon = OriGramMessageMenuEditor.gestureIcon(isPostSample(indicatorCell), action);
+            int icon = OriGramMessageMenuEditor.gestureIcon(false, action);
             gestureIcon = icon == 0 ? null : getContext().getDrawable(icon);
             if (gestureIcon != null) {
                 gestureIcon = gestureIcon.mutate();
@@ -1741,7 +1737,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 pressedPreviewReaction = null;
                 gestureCell = null;
                 for (ChatMessageCell cell : getCells()) {
-                    if (cell == null || cell.getMessageObject() == null || isPostSample(cell)) continue;
+                    if (cell == null || cell.getMessageObject() == null) continue;
                     final TLRPC.Reaction reaction = previewReactionAt(cell, x, y);
                     if (reaction != null) {
                         gestureCell = cell;
@@ -1845,8 +1841,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     if (lastTapCell == cell && event.getDownTime() - lastTapTime <= ViewConfiguration.getDoubleTapTimeout()
                             && Math.hypot(x - lastTapX, y - lastTapY) <= ViewConfiguration.get(getContext()).getScaledDoubleTapSlop()) {
                         lastTapCell = null;
-                        if (!isPostSample(cell)) previewDoubleTap(cell, x, y);
-                        else openSampleMenu(cell);
+                        previewDoubleTap(cell, x, y);
                     } else {
                         lastTapCell = cell;
                         lastTapTime = event.getEventTime();
