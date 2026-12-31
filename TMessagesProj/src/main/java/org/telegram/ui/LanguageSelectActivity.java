@@ -241,7 +241,8 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
             if (adapter == null || position < 0 || position >= adapter.getItemCount()) return false;
             int type = adapter.getItemViewType(position);
             return type == VIEW_TYPE_LANGUAGE || type == VIEW_TYPE_HEADER;
-        }, AndroidUtilities.dp(OriGramSettingsCapsules.SECTION_SIDE_DP),
+        }, position -> listAdapter.getItemViewType(position) == VIEW_TYPE_LANGUAGE,
+                AndroidUtilities.dp(OriGramSettingsCapsules.SECTION_SIDE_DP),
                 AndroidUtilities.dp(OriGramSettingsCapsules.GRID_SECTION_INNER_DP));
         DefaultItemAnimator itemAnimator = new DefaultItemAnimator() {
             @Override

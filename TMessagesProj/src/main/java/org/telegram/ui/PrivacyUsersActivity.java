@@ -266,6 +266,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                             || (blockUserRow >= 0 && position == blockUserRow)
                             || (usersHeaderRow >= 0 && position >= usersHeaderRow
                             && (position < usersEndRow || position == blockedEmptyRow)),
+                    position -> position >= usersStartRow && position < usersEndRow,
                     dp(OriGramSettingsCapsules.SECTION_SIDE_DP), dp(OriGramSettingsCapsules.GRID_SECTION_INNER_DP));
             listView.setDisableHighlightState(true);
             DefaultItemAnimator animator = new DefaultItemAnimator();
@@ -896,7 +897,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         boolean bound;
         BlockedTile(Context context) {
             super(context);
-            setLayoutParams(new RecyclerView.LayoutParams(-1, dp(126)));
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
             card = new LinearLayout(context) {
                 private final OriGramPressMotion press = new OriGramPressMotion(this);
                 @Override public void setPressed(boolean value) {
@@ -916,7 +917,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             };
             card.setOrientation(LinearLayout.VERTICAL);
             card.setGravity(Gravity.CENTER_HORIZONTAL);
-            card.setPadding(dp(5), dp(8), dp(5), dp(6));
+            card.setPadding(dp(5), dp(6), dp(5), dp(6));
             FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(-1, -1);
             int horizontal = dp(OriGramSettingsCapsules.GRID_CARD_HORIZONTAL_DP);
             int vertical = dp(OriGramSettingsCapsules.GRID_CARD_VERTICAL_DP);
@@ -925,17 +926,16 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             placeholder = new AvatarDrawable(getResourceProvider());
             avatar = new BackupImageView(context);
             avatar.setRoundRadius(dp(29));
-            card.addView(avatar, new LinearLayout.LayoutParams(dp(58), dp(58)));
             name = new TextView(context);
-            name.setGravity(Gravity.CENTER);
             name.setTextSize(12);
             name.setTypeface(AndroidUtilities.bold());
-            name.setMaxLines(2);
-            name.setEllipsize(TextUtils.TruncateAt.END);
+            OriGramSettingsCapsules.configureGridPreviewTitle(name);
             ThemeBind.textColor(name, Theme.key_windowBackgroundWhiteBlackText);
-            LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, 0, 1f);
-            np.topMargin = dp(4);
-            card.addView(name, np);
+            card.addView(name, new LinearLayout.LayoutParams(-1, dp(34)));
+            int gap = dp(OriGramSettingsCapsules.GRID_PREVIEW_GAP_DP);
+            LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(dp(58), dp(58));
+            ap.topMargin = ap.bottomMargin = gap;
+            card.addView(avatar, ap);
             status = new ImageView(context);
             status.setScaleType(ImageView.ScaleType.FIT_CENTER);
             card.addView(status, new LinearLayout.LayoutParams(dp(16), dp(16)));
@@ -951,11 +951,20 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         }
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             int width = View.MeasureSpec.getSize(widthSpec);
-            int size = Math.max(dp(16), Math.min(dp(58), width - dp(18)));
+            int horizontal = dp(OriGramSettingsCapsules.GRID_CARD_HORIZONTAL_DP);
+            int vertical = dp(OriGramSettingsCapsules.GRID_CARD_VERTICAL_DP);
+            int gap = dp(OriGramSettingsCapsules.GRID_PREVIEW_GAP_DP);
+            int size = Math.max(1, Math.min(dp(58), width - 2 * horizontal - card.getPaddingLeft() - card.getPaddingRight()));
             ViewGroup.LayoutParams avatarParams = avatar.getLayoutParams();
             avatarParams.width = avatarParams.height = size;
             avatar.setRoundRadius(size / 2);
-            super.onMeasure(widthSpec, heightSpec);
+            int titleHeight = OriGramSettingsCapsules.gridPreviewTitleHeight(name);
+            name.getLayoutParams().height = titleHeight;
+            FrameLayout.LayoutParams cp = (FrameLayout.LayoutParams) checkBox.getLayoutParams();
+            cp.topMargin = vertical + card.getPaddingTop() + titleHeight + gap;
+            int height = 2 * vertical + card.getPaddingTop() + card.getPaddingBottom()
+                    + titleHeight + size + 2 * gap + dp(16);
+            super.onMeasure(widthSpec, View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
         }
         private void setPeerType(int icon, CharSequence label) {
             OriGramInlineLabelIcon.setImage(status, icon);

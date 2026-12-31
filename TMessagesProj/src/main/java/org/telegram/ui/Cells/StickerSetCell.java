@@ -258,10 +258,7 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
         imageView.setRoundRadius(dp(12));
         checkBox.setDrawBackgroundAsArc(7);
         checkBox.setColor(Theme.key_checkbox, Theme.key_checkbox, Theme.key_checkboxCheck);
-        textView.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        textView.setSingleLine(false);
-        textView.setMaxLines(2);
-        textView.setEllipsize(TextUtils.TruncateAt.END);
+        org.telegram.ui.Components.OriGramSettingsCapsules.configureGridPreviewTitle(textView);
         textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         valueTextView.setGravity(Gravity.CENTER);
         valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
@@ -358,18 +355,20 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
             final int width = MeasureSpec.getSize(widthMeasureSpec);
             final int inset = Math.min(dp(8), Math.max(dp(2), width / 8));
             gridPreviewSize = Math.max(1, width - 2 * inset);
-            int titleHeight = Math.max(dp(34), textView.getLineHeight() * 2 + dp(4));
+            int titleHeight = org.telegram.ui.Components.OriGramSettingsCapsules.gridPreviewTitleHeight(textView);
             int valueHeight = Math.max(dp(19), valueTextView.getLineHeight() + dp(3));
-            int top = inset + gridPreviewSize + dp(5);
-            gridPosition(imageView, gridPreviewSize, gridPreviewSize, inset, inset, Gravity.TOP | Gravity.LEFT);
-            gridPosition(optionsButton, dp(32), dp(32), inset + dp(1), inset + dp(1), Gravity.TOP | Gravity.LEFT);
+            int gap = dp(org.telegram.ui.Components.OriGramSettingsCapsules.GRID_PREVIEW_GAP_DP);
+            int previewTop = inset + titleHeight + gap;
+            int valueTop = previewTop + gridPreviewSize + gap;
+            gridPosition(textView, gridPreviewSize, titleHeight, inset, inset, Gravity.TOP | Gravity.LEFT);
+            gridPosition(imageView, gridPreviewSize, gridPreviewSize, inset, previewTop, Gravity.TOP | Gravity.LEFT);
+            gridPosition(optionsButton, dp(32), dp(32), inset + dp(1), previewTop + dp(1), Gravity.TOP | Gravity.LEFT);
             int overlay = Math.min(dp(32), gridPreviewSize);
             int checkSize = Math.min(dp(24), gridPreviewSize);
-            gridPosition(reorderButton, overlay, overlay, inset, inset, Gravity.TOP | Gravity.LEFT);
-            gridPosition(checkBox, checkSize, checkSize, Math.max(inset, width - inset - checkSize), inset, Gravity.TOP | Gravity.LEFT);
-            gridPosition(textView, gridPreviewSize, titleHeight, inset, top, Gravity.TOP | Gravity.LEFT);
-            gridPosition(valueTextView, gridPreviewSize, valueHeight, inset, top + titleHeight, Gravity.TOP | Gravity.LEFT);
-            int height = top + titleHeight + valueHeight + dp(6);
+            gridPosition(reorderButton, overlay, overlay, inset, previewTop, Gravity.TOP | Gravity.LEFT);
+            gridPosition(checkBox, checkSize, checkSize, Math.max(inset, width - inset - checkSize), previewTop, Gravity.TOP | Gravity.LEFT);
+            gridPosition(valueTextView, gridPreviewSize, valueHeight, inset, valueTop, Gravity.TOP | Gravity.LEFT);
+            int height = valueTop + valueHeight + inset;
             if (emojis && gridHasSideAction) {
                 // Only add/unlock/restore needs space; removal lives in the menu.
                 gridPosition(sideButtons, gridPreviewSize, dp(38), inset, height, Gravity.TOP | Gravity.LEFT);

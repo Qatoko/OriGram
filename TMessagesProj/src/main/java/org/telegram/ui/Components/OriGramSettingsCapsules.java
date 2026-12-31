@@ -28,8 +28,10 @@ public final class OriGramSettingsCapsules {
     public static final int SECTION_GAP_DP = 8;
     public static final int SECTION_RADIUS_DP = 20;
     public static final int CONTROL_RADIUS_DP = 16;
-    public static final int GRID_CARD_HORIZONTAL_DP = 4;
-    public static final int GRID_CARD_VERTICAL_DP = 3;
+    public static final int GRID_CARD_HALF_GAP_DP = 4;
+    public static final int GRID_CARD_HORIZONTAL_DP = GRID_CARD_HALF_GAP_DP;
+    public static final int GRID_CARD_VERTICAL_DP = GRID_CARD_HALF_GAP_DP;
+    public static final int GRID_PREVIEW_GAP_DP = 4;
     public static final int GRID_SECTION_INNER_DP = 2;
     public static final int CONTROL_MIN_HEIGHT_DP = 48;
     public static final int DROPDOWN_MIN_HEIGHT_DP = 54;
@@ -62,6 +64,26 @@ public final class OriGramSettingsCapsules {
         if (view.getWidth() <= 2 * x || view.getHeight() <= 2 * y) return;
         paint.setColor(controlSurfaceColor(provider));
         canvas.drawRoundRect(x, y, view.getWidth() - x, view.getHeight() - y, radius, radius, paint);
+    }
+
+    /** Shared title region above a settings-grid preview. */
+    public static void configureGridPreviewTitle(TextView title) {
+        title.setSingleLine(false);
+        title.setMaxLines(2);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.setGravity(Gravity.CENTER);
+    }
+
+    public static int gridPreviewTitleHeight(TextView title) {
+        return Math.max(AndroidUtilities.dp(34), title.getLineHeight() * 2 + AndroidUtilities.dp(4));
+    }
+
+    /** Distribute the outer inset across the spans, without adding any interior gap.
+     *  Signed offsets are intentional: adjacent offsets cancel exactly, so the
+     *  cards' own equal half-gap is the only space between neighbors.
+     */
+    public static int gridSpanBoundaryOffset(int edge, int boundary, int columns) {
+        return edge - (int) (2L * edge * boundary / Math.max(1, columns));
     }
 
     /** Pressable counterpart of drawGridCard, for a child already inset by the grid constants. */
@@ -428,6 +450,11 @@ public final class OriGramSettingsCapsules {
      */
     public static void installGridSection(RecyclerListView list, Theme.ResourcesProvider provider,
                                           IntPredicate included, int horizontalInset, int innerInset) {
+        installGridSection(list, provider, included, null, horizontalInset, innerInset);
+    }
+
+    public static void installGridSection(RecyclerListView list, Theme.ResourcesProvider provider,
+                                          IntPredicate included, IntPredicate cards, int horizontalInset, int innerInset) {
         class GridSectionDecoration extends androidx.recyclerview.widget.RecyclerView.ItemDecoration
                 implements org.telegram.ui.Components.blur3.capture.IBlur3Capture {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -450,13 +477,16 @@ public final class OriGramSettingsCapsules {
                 int columns = grid.getSpanCount();
                 int span = lp.getSpanSize(), column = lp.getSpanIndex();
                 if (column < 0 || column >= columns || span < 1 || span > columns) return;
-                if (span == columns) {
+                boolean card = cards != null ? cards.test(position) : span < columns;
+                if (!card) {
                     out.left = out.right = edge;
                 } else {
                     int extra = edge + innerInset;
-                    // Equal total insets across all column counts.
-                    out.left = extra - extra * column / (columns - 1);
-                    out.right = extra - out.left;
+                    int start = gridSpanBoundaryOffset(extra, column, columns);
+                    int end = -gridSpanBoundaryOffset(extra, column + span, columns);
+                    boolean rtl = parent.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+                    out.left = rtl ? end : start;
+                    out.right = rtl ? start : end;
                 }
                 int first = Math.max(0, position - column);
                 if (first == 0 || !included.test(first - 1)) out.top = AndroidUtilities.dp(8);
