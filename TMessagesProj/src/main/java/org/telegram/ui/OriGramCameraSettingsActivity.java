@@ -28,6 +28,7 @@ import org.telegram.utils.recorder.round.RoundVideoSession;
 import org.telegram.utils.recorder.round.RoundVideoBitratePolicy;
 import org.telegram.utils.settings.SharedSettings;
 import org.telegram.utils.settings.SharedSettings.RoundVideoDoubleTap;
+import org.telegram.utils.settings.BooleanSetting;
 import org.telegram.utils.settings.EnumSetting;
 import org.telegram.utils.settings.IntSetting;
 import java.util.ArrayList;
@@ -51,14 +52,19 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
     }
 
     private static final class Row {
-        final int title;
+        final int title, icon;
+        final Runnable reset;
         Supplier<String> value;
         String[] choices;
         IntConsumer choose;
         Supplier<Boolean> checked;
         Supplier<Boolean> enabled;
-        Runnable action, reset;
-        Row(int title) { this.title = title; }
+        Runnable action;
+        Row(int title, int icon, Runnable reset) {
+            this.title = title;
+            this.icon = icon;
+            this.reset = reset;
+        }
     }
     @Override protected boolean useSimpleActionBar(){return true;}
     @Override public boolean isSupportEdgeToEdge(){return true;}
@@ -119,26 +125,34 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
 
     private void header(int title) { sections.add(new Section(title)); }
     private void add(Row row) { sections.get(sections.size() - 1).rows.add(row); }
-    private void info(int title) { add(new Row(title)); }
+    private void info(int title) { add(new Row(title, 0, null)); }
 
-    private void value(int title, Supplier<String> val, String[] choices, IntConsumer change) {
-        Row row = new Row(title);
+    private void value(int title, int icon, Runnable reset, Supplier<String> val, String[] choices, IntConsumer change) {
+        Row row = new Row(title, icon, reset);
         row.value = val;
         row.choices = choices;
         row.choose = change;
         add(row);
     }
 
-    private void check(int title, Supplier<Boolean> val, Runnable action) {
-        check(title, val, () -> true, action);
+    private void check(int title, int icon, BooleanSetting setting) {
+        check(title, icon, setting, setting::get, () -> true, setting::toggle);
     }
 
-    private void check(int title, Supplier<Boolean> val, Supplier<Boolean> enabled, Runnable action) {
-        Row row = new Row(title);
+    private void check(int title, int icon, BooleanSetting setting, Supplier<Boolean> val,
+                       Supplier<Boolean> enabled, Runnable action) {
+        Row row = new Row(title, icon, setting::reset);
         row.checked = val;
         row.enabled = enabled;
         row.action = action;
         add(row);
+    }
+
+    private void cameraButton(int title, int icon, BooleanSetting setting, RoundVideoDoubleTap gesture) {
+        check(title, icon, setting,
+                () -> SharedSettings.roundVideoControlVisible(setting, gesture),
+                () -> SharedSettings.roundVideoHasGesture(gesture),
+                () -> { if (SharedSettings.roundVideoHasGesture(gesture)) setting.toggle(); });
     }
 
     private void refresh() {
@@ -157,11 +171,11 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         return labels;
     }
 
-    private void gesture(int title, EnumSetting<RoundVideoDoubleTap> setting) {
+    private void gesture(int title, int icon, EnumSetting<RoundVideoDoubleTap> setting) {
         RoundVideoDoubleTap[] actions = RoundVideoDoubleTap.values();
         String[] labels = new String[actions.length];
         for (int i = 0; i < actions.length; i++) labels[i] = gestureLabel(actions[i]);
-        value(title, () -> gestureLabel(setting.get()), labels, i -> setting.set(actions[i]));
+        value(title, icon, setting::reset, () -> gestureLabel(setting.get()), labels, i -> setting.set(actions[i]));
     }
     private static String gestureLabel(RoundVideoDoubleTap a){
         switch(a){
@@ -175,42 +189,36 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         }
     }
     private static String bitrate(int n){if(n==RoundVideoBitratePolicy.ADAPTIVE)return getString(R.string.OriGramRoundVideoAdaptiveBitrate);return n%1000000==0?(n/1000000)+" Mbps":n>1000000?String.format(Locale.US,"%.1f Mbps",n/1000000f):(n/1000)+" kbps";}
-    private void percentages(int title,IntSetting setting,int... values){
+    private void percentages(int title, int icon, IntSetting setting, int... values){
         String[] labels = new String[values.length];
         for (int i = 0; i < values.length; i++) labels[i] = values[i] + "%";
-        value(title, () -> setting.get() + "%", labels, i -> setting.set(values[i]));
+        value(title, icon, setting::reset, () -> setting.get() + "%", labels, i -> setting.set(values[i]));
     }
     private void buildRows(){
         sections.clear();
         header(R.string.OriGramCameraGestures);
-        gesture(R.string.OriGramCameraSingleTap,SharedSettings.roundVideoSingleTap);
-        gesture(R.string.OriGramRoundVideoDoubleTap,SharedSettings.roundVideoDoubleTap);
-        gesture(R.string.OriGramCameraSwipeUp,SharedSettings.roundVideoSwipeUp);
-        gesture(R.string.OriGramCameraSwipeDown,SharedSettings.roundVideoSwipeDown);
-        gesture(R.string.OriGramCameraSwipeLeft,SharedSettings.roundVideoSwipeLeft);
-        gesture(R.string.OriGramCameraSwipeRight,SharedSettings.roundVideoSwipeRight);
-        check(R.string.OriGramCameraHaptics,SharedSettings.roundVideoHaptics::get,()->SharedSettings.roundVideoHaptics.set(!SharedSettings.roundVideoHaptics.get()));
+        gesture(R.string.OriGramCameraSingleTap, R.drawable.ori_settings_outline_tap, SharedSettings.roundVideoSingleTap);
+        gesture(R.string.OriGramRoundVideoDoubleTap, R.drawable.ori_settings_outline_double_tap, SharedSettings.roundVideoDoubleTap);
+        gesture(R.string.OriGramCameraSwipeUp, R.drawable.origram_menu_arrow_up, SharedSettings.roundVideoSwipeUp);
+        gesture(R.string.OriGramCameraSwipeDown, R.drawable.origram_menu_arrow_down, SharedSettings.roundVideoSwipeDown);
+        gesture(R.string.OriGramCameraSwipeLeft, R.drawable.origram_control_swipe_left, SharedSettings.roundVideoSwipeLeft);
+        gesture(R.string.OriGramCameraSwipeRight, R.drawable.origram_control_swipe_right, SharedSettings.roundVideoSwipeRight);
+        check(R.string.OriGramCameraHaptics, R.drawable.ori_native_weather_haptics, SharedSettings.roundVideoHaptics);
         header(R.string.OriGramCameraControls);
-        check(R.string.OriGramCameraCameraButton, () -> SharedSettings.roundVideoShowSwitch.get() || !SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.SWITCH_CAMERA),
-                () -> SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.SWITCH_CAMERA),
-                () -> { if (SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.SWITCH_CAMERA)) SharedSettings.roundVideoShowSwitch.set(!SharedSettings.roundVideoShowSwitch.get()); });
-        check(R.string.OriGramCameraFlashButton, () -> SharedSettings.roundVideoShowFlash.get() || !SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.FLASH),
-                () -> SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.FLASH),
-                () -> { if (SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.FLASH)) SharedSettings.roundVideoShowFlash.set(!SharedSettings.roundVideoShowFlash.get()); });
-        check(R.string.OriGramCameraResetButton, () -> SharedSettings.roundVideoShowReset.get() || !SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.RESET_ZOOM),
-                () -> SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.RESET_ZOOM),
-                () -> { if (SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.RESET_ZOOM)) SharedSettings.roundVideoShowReset.set(!SharedSettings.roundVideoShowReset.get()); });
-        check(R.string.OriGramCameraReverseButtons,SharedSettings.roundVideoReverseButtons::get,()->SharedSettings.roundVideoReverseButtons.set(!SharedSettings.roundVideoReverseButtons.get()));
+        cameraButton(R.string.OriGramCameraCameraButton, R.drawable.msg_photo_rotate, SharedSettings.roundVideoShowSwitch, RoundVideoDoubleTap.SWITCH_CAMERA);
+        cameraButton(R.string.OriGramCameraFlashButton, R.drawable.ori_settings_outline_flash, SharedSettings.roundVideoShowFlash, RoundVideoDoubleTap.FLASH);
+        cameraButton(R.string.OriGramCameraResetButton, R.drawable.msg_zoomout, SharedSettings.roundVideoShowReset, RoundVideoDoubleTap.RESET_ZOOM);
+        check(R.string.OriGramCameraReverseButtons, R.drawable.arrows_select, SharedSettings.roundVideoReverseButtons);
         String[] positions = strings(R.string.OriGramCameraLeft,R.string.OriGramCameraCenter,R.string.OriGramCameraRight);
-        value(R.string.OriGramCameraControlPosition, () -> positions[SharedSettings.roundVideoControlPosition.get().ordinal()],
+        value(R.string.OriGramCameraControlPosition, R.drawable.msg_customize, SharedSettings.roundVideoControlPosition::reset, () -> positions[SharedSettings.roundVideoControlPosition.get().ordinal()],
                 positions, i -> SharedSettings.roundVideoControlPosition.set(SharedSettings.RoundVideoControlPosition.values()[i]));
         info(R.string.OriGramCameraButtonsInfo);
         header(R.string.OriGramCameraZoom);
-        check(R.string.OriGramRoundVideoKeepZoom,SharedSettings.roundVideoKeepZoom::get,()->SharedSettings.roundVideoKeepZoom.set(!SharedSettings.roundVideoKeepZoom.get()));
-        check(R.string.OriGramCameraRememberZoom,SharedSettings.roundVideoRememberZoom::get,()->SharedSettings.roundVideoRememberZoom.set(!SharedSettings.roundVideoRememberZoom.get()));
-        percentages(R.string.OriGramCameraSensitivity,SharedSettings.roundVideoZoomSensitivity,50,75,100,125,150,200);
+        check(R.string.OriGramRoundVideoKeepZoom, R.drawable.msg_pinnedlist, SharedSettings.roundVideoKeepZoom);
+        check(R.string.OriGramCameraRememberZoom, R.drawable.msg_archive, SharedSettings.roundVideoRememberZoom);
+        percentages(R.string.OriGramCameraSensitivity, R.drawable.msg_speed, SharedSettings.roundVideoZoomSensitivity,50,75,100,125,150,200);
         header(R.string.OriGramCameraRecording);
-        value(R.string.RoundVideoOutputResolution, () -> SharedSettings.roundVideoOutputResolution.get().getSize()+"p",
+        value(R.string.RoundVideoOutputResolution, R.drawable.ori_native_resize, SharedSettings.roundVideoOutputResolution::reset, () -> SharedSettings.roundVideoOutputResolution.get().getSize()+"p",
                 new String[]{"360p","480p"}, i -> SharedSettings.roundVideoOutputResolution.set(i == 0 ? RoundVideoSession.OutputResolution.P360 : RoundVideoSession.OutputResolution.P480));
         RoundVideoSession.CameraResolution[] resolutionValues = {
                 RoundVideoSession.CameraResolution.LOW,
@@ -219,74 +227,26 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         };
         String[] resolutions = strings(R.string.RoundVideoCameraResolutionLow,
                 R.string.RoundVideoCameraResolutionMedium, R.string.RoundVideoCameraResolutionHigh);
-        value(R.string.RoundVideoCameraResolution, () -> {
+        value(R.string.RoundVideoCameraResolution, R.drawable.msg_camera, SharedSettings.roundVideoCameraResolution::reset, () -> {
             RoundVideoSession.CameraResolution current = SharedSettings.roundVideoCameraResolution.get();
             for (int i = 0; i < resolutionValues.length; i++) {
                 if (resolutionValues[i] == current) return resolutions[i];
             }
             return "";
         }, resolutions, i -> SharedSettings.roundVideoCameraResolution.set(resolutionValues[i]));
-        value(R.string.RoundVideoFrameRate, () -> SharedSettings.roundVideoFrameRate.get().getValue()+" FPS",
+        value(R.string.RoundVideoFrameRate, R.drawable.msg2_animations, SharedSettings.roundVideoFrameRate::reset, () -> SharedSettings.roundVideoFrameRate.get().getValue()+" FPS",
                 new String[]{"30 FPS","60 FPS"}, i -> SharedSettings.roundVideoFrameRate.set(i == 0 ? RoundVideoSession.FrameRate.FPS_30 : RoundVideoSession.FrameRate.FPS_60));
         String[] bitrates = new String[BITRATES.length];
         for (int i = 0; i < bitrates.length; i++) bitrates[i] = bitrate(BITRATES[i]);
-        value(R.string.RoundVideoBitrate, () -> bitrate(SharedSettings.roundVideoVideoBitrate.get()),
+        value(R.string.RoundVideoBitrate, R.drawable.msg2_data, SharedSettings.roundVideoVideoBitrate::reset, () -> bitrate(SharedSettings.roundVideoVideoBitrate.get()),
                 bitrates, i -> SharedSettings.roundVideoVideoBitrate.set(BITRATES[i]));
         String[] cameras = strings(R.string.OriGramCameraLastCamera,R.string.OriGramCameraFront,R.string.OriGramCameraBack);
-        value(R.string.OriGramCameraInitialCamera, () -> cameras[SharedSettings.roundVideoInitialCamera.get().ordinal()],
+        value(R.string.OriGramCameraInitialCamera, R.drawable.msg_photo_rotate, SharedSettings.roundVideoInitialCamera::reset, () -> cameras[SharedSettings.roundVideoInitialCamera.get().ordinal()],
                 cameras, i -> SharedSettings.roundVideoInitialCamera.set(SharedSettings.RoundVideoInitialCamera.values()[i]));
         info(R.string.OriGramRoundVideoAdaptiveBitrateInfo);
         info(R.string.RoundVideoGeneralInfo);
         header(R.string.OriGramCameraAppearance);
-        percentages(R.string.OriGramCameraBackgroundDim,SharedSettings.roundVideoBackgroundDim,0,25,50,75,100);
-        for (Section section : sections) for (Row row : section.rows) {
-            if (row.title == R.string.OriGramCameraSingleTap) row.reset = SharedSettings.roundVideoSingleTap::reset;
-            if (row.title == R.string.OriGramRoundVideoDoubleTap) row.reset = SharedSettings.roundVideoDoubleTap::reset;
-            if (row.title == R.string.OriGramCameraSwipeUp) row.reset = SharedSettings.roundVideoSwipeUp::reset;
-            if (row.title == R.string.OriGramCameraSwipeDown) row.reset = SharedSettings.roundVideoSwipeDown::reset;
-            if (row.title == R.string.OriGramCameraSwipeLeft) row.reset = SharedSettings.roundVideoSwipeLeft::reset;
-            if (row.title == R.string.OriGramCameraSwipeRight) row.reset = SharedSettings.roundVideoSwipeRight::reset;
-            if (row.title == R.string.OriGramCameraHaptics) row.reset = SharedSettings.roundVideoHaptics::reset;
-            if (row.title == R.string.OriGramCameraCameraButton) row.reset = SharedSettings.roundVideoShowSwitch::reset;
-            if (row.title == R.string.OriGramCameraFlashButton) row.reset = SharedSettings.roundVideoShowFlash::reset;
-            if (row.title == R.string.OriGramCameraResetButton) row.reset = SharedSettings.roundVideoShowReset::reset;
-            if (row.title == R.string.OriGramCameraReverseButtons) row.reset = SharedSettings.roundVideoReverseButtons::reset;
-            if (row.title == R.string.OriGramCameraControlPosition) row.reset = SharedSettings.roundVideoControlPosition::reset;
-            if (row.title == R.string.OriGramRoundVideoKeepZoom) row.reset = SharedSettings.roundVideoKeepZoom::reset;
-            if (row.title == R.string.OriGramCameraRememberZoom) row.reset = SharedSettings.roundVideoRememberZoom::reset;
-            if (row.title == R.string.OriGramCameraSensitivity) row.reset = SharedSettings.roundVideoZoomSensitivity::reset;
-            if (row.title == R.string.RoundVideoOutputResolution) row.reset = SharedSettings.roundVideoOutputResolution::reset;
-            if (row.title == R.string.RoundVideoCameraResolution) row.reset = SharedSettings.roundVideoCameraResolution::reset;
-            if (row.title == R.string.RoundVideoFrameRate) row.reset = SharedSettings.roundVideoFrameRate::reset;
-            if (row.title == R.string.RoundVideoBitrate) row.reset = SharedSettings.roundVideoVideoBitrate::reset;
-            if (row.title == R.string.OriGramCameraInitialCamera) row.reset = SharedSettings.roundVideoInitialCamera::reset;
-            if (row.title == R.string.OriGramCameraBackgroundDim) row.reset = SharedSettings.roundVideoBackgroundDim::reset;
-        }
-    }
-    /** Meaningful setting glyphs, shared by the standalone and inline editors. */
-    private static int rowIcon(int title) {
-        if (title == R.string.OriGramCameraSingleTap) return R.drawable.ori_settings_outline_tap;
-        if (title == R.string.OriGramRoundVideoDoubleTap) return R.drawable.ori_settings_outline_double_tap;
-        if (title == R.string.OriGramCameraSwipeUp) return R.drawable.origram_menu_arrow_up;
-        if (title == R.string.OriGramCameraSwipeDown) return R.drawable.origram_menu_arrow_down;
-        if (title == R.string.OriGramCameraSwipeLeft) return R.drawable.origram_control_swipe_left;
-        if (title == R.string.OriGramCameraSwipeRight) return R.drawable.origram_control_swipe_right;
-        if (title == R.string.OriGramCameraHaptics) return R.drawable.ori_native_weather_haptics;
-        if (title == R.string.OriGramCameraCameraButton) return R.drawable.msg_photo_rotate;
-        if (title == R.string.OriGramCameraFlashButton) return R.drawable.ori_settings_outline_flash;
-        if (title == R.string.OriGramCameraResetButton) return R.drawable.msg_zoomout;
-        if (title == R.string.OriGramCameraReverseButtons) return R.drawable.arrows_select;
-        if (title == R.string.OriGramCameraControlPosition) return R.drawable.msg_customize;
-        if (title == R.string.OriGramRoundVideoKeepZoom) return R.drawable.msg_pinnedlist;
-        if (title == R.string.OriGramCameraRememberZoom) return R.drawable.msg_archive;
-        if (title == R.string.OriGramCameraSensitivity) return R.drawable.msg_speed;
-        if (title == R.string.RoundVideoOutputResolution) return R.drawable.ori_native_resize;
-        if (title == R.string.RoundVideoCameraResolution) return R.drawable.msg_camera;
-        if (title == R.string.RoundVideoFrameRate) return R.drawable.msg2_animations;
-        if (title == R.string.RoundVideoBitrate) return R.drawable.msg2_data;
-        if (title == R.string.OriGramCameraInitialCamera) return R.drawable.msg_photo_rotate;
-        if (title == R.string.OriGramCameraBackgroundDim) return R.drawable.msg_brightness_high;
-        return 0;
+        percentages(R.string.OriGramCameraBackgroundDim, R.drawable.msg_brightness_high, SharedSettings.roundVideoBackgroundDim,0,25,50,75,100);
     }
 
     private final class SectionHolder extends RecyclerView.ViewHolder {
@@ -301,7 +261,7 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
                 View control;
                 if (row.checked != null) {
                     OriGramToggleButton toggle = new OriGramToggleButton(context, getResourceProvider(), getString(row.title));
-                    toggle.setLabelIcon(rowIcon(row.title));
+                    toggle.setLabelIcon(row.icon);
                     toggle.setOnClickListener(v -> {
                         if (!row.enabled.get()) return;
                         row.action.run();
@@ -318,7 +278,7 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
                         row.choose.accept(i);
                         refresh();
                     }, false, null);
-                    dropdown.setLabelIcon(rowIcon(row.title));
+                    dropdown.setLabelIcon(row.icon);
                     dropdown.setStandaloneOverlay(overlay);
                     dropdowns.add(dropdown);
                     dropdown.setMenuMaxHeightDp(320);

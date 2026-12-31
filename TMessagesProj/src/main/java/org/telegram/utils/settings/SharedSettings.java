@@ -62,6 +62,11 @@ public final class SharedSettings {
             || roundVideoSwipeUp.get() == action || roundVideoSwipeDown.get() == action
             || roundVideoSwipeLeft.get() == action || roundVideoSwipeRight.get() == action;
     }
+    /** A camera control must remain reachable if no gesture performs its action. */
+    public static boolean roundVideoControlVisible(BooleanSetting setting, RoundVideoDoubleTap action) {
+        return setting.get() || !roundVideoHasGesture(action);
+    }
+
     /** Reset only editable camera preferences, not runtime camera/zoom history. */
     public static void resetRoundVideoSettings() {
         roundVideoOutputResolution.reset();

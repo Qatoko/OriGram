@@ -563,8 +563,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (!settingsPreview) return;
         keepZoom = SharedSettings.roundVideoKeepZoom.get();
         zoomSensitivity = clamp(SharedSettings.roundVideoZoomSensitivity.get() / 100f, .5f, 2f);
-        showResetButton = SharedSettings.roundVideoShowReset.get()
-                || !SharedSettings.roundVideoHasGesture(SharedSettings.RoundVideoDoubleTap.RESET_ZOOM);
+        showResetButton = SharedSettings.roundVideoControlVisible(SharedSettings.roundVideoShowReset, SharedSettings.RoundVideoDoubleTap.RESET_ZOOM);
         settingsGestures.reload();
         SharedSettings.RoundVideoInitialCamera initial = SharedSettings.roundVideoInitialCamera.get();
         if (settingsInitial != initial) {
@@ -881,7 +880,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         zoomSensitivity = clamp(SharedSettings.roundVideoZoomSensitivity.get() / 100f, 0.5f, 2f);
         rememberZoom = SharedSettings.roundVideoRememberZoom.get();
         haptics = SharedSettings.roundVideoHaptics.get();
-        showResetButton = SharedSettings.roundVideoShowReset.get() || !SharedSettings.roundVideoHasGesture(SharedSettings.RoundVideoDoubleTap.RESET_ZOOM);
+        showResetButton = SharedSettings.roundVideoControlVisible(SharedSettings.roundVideoShowReset, SharedSettings.RoundVideoDoubleTap.RESET_ZOOM);
         configureCameraButtons();
         switch (SharedSettings.roundVideoInitialCamera.get()) {
             case FRONT: initialFacing = RoundVideoSession.CameraFacing.FRONT; break;
@@ -3124,8 +3123,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             buttonsLayout.removeView(switchCameraButton);
             buttonsLayout.addView(switchCameraButton, reverse ? 1 : 0, LayoutHelper.createLinear(ISLAND + 6, ISLAND + 6));
         }
-        switchCameraButton.setVisibility(SharedSettings.roundVideoShowSwitch.get() || !SharedSettings.roundVideoHasGesture(SharedSettings.RoundVideoDoubleTap.SWITCH_CAMERA) ? VISIBLE : GONE);
-        flashButton.setVisibility(SharedSettings.roundVideoShowFlash.get() || !SharedSettings.roundVideoHasGesture(SharedSettings.RoundVideoDoubleTap.FLASH) ? VISIBLE : GONE);
+        switchCameraButton.setVisibility(SharedSettings.roundVideoControlVisible(SharedSettings.roundVideoShowSwitch, SharedSettings.RoundVideoDoubleTap.SWITCH_CAMERA) ? VISIBLE : GONE);
+        flashButton.setVisibility(SharedSettings.roundVideoControlVisible(SharedSettings.roundVideoShowFlash, SharedSettings.RoundVideoDoubleTap.FLASH) ? VISIBLE : GONE);
     }
 
 
