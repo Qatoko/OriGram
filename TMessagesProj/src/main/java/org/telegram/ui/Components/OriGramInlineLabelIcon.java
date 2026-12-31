@@ -117,9 +117,172 @@ public final class OriGramInlineLabelIcon {
         return result;
     }
 
+    // Normalize stroke weight independently of the visible bounds. Work only on
+    // static monochrome settings artwork; the original resources remain intact
+    // for Telegram UI, animated/stateful icons and the live battery shell.
+    private static final float STANDARD_STROKE_DP = 1.65f;
+    private static final float MAX_STROKE_DELTA_DP = .38f;
+    private static final int WEIGHT_SAMPLE = 144;
+    private static final LruCache<Long, WeightProfile> WEIGHT_CACHE = new LruCache<>(96);
+
+    private static final class WeightProfile {
+        final Bitmap bitmap;
+        WeightProfile(Bitmap bitmap) { this.bitmap = bitmap; }
+    }
+
+    /** Settings-only artwork, retaining the native silhouette and tint contract. */
+    public static Drawable settingsArtwork(android.content.Context context, int resolved) {
+        Drawable source = resolved == 0 ? null : context.getDrawable(resolved);
+        if (source == null) return null;
+        source = source.mutate();
+        if (resolved == R.drawable.ori_settings_battery_outline
+                || resolved == R.drawable.origram_icon_sky_foreground
+                || source.isStateful() || source instanceof android.graphics.drawable.Animatable) {
+            return source;
+        }
+        long key = ((long) resolved << 32)
+                | ((long) (context.getResources().getDisplayMetrics().densityDpi & 0xffff) << 16)
+                | (context.getResources().getConfiguration().uiMode & 0xffff);
+        WeightProfile profile = WEIGHT_CACHE.get(key);
+        if (profile == null) {
+            profile = new WeightProfile(normalizeWeight(source));
+            WEIGHT_CACHE.put(key, profile);
+        }
+        if (profile.bitmap == null) return source;
+        android.graphics.drawable.BitmapDrawable result =
+                new android.graphics.drawable.BitmapDrawable(context.getResources(), profile.bitmap);
+        result.setGravity(android.view.Gravity.FILL);
+        result.setFilterBitmap(true);
+        return result.mutate();
+    }
+
+    private static Bitmap normalizeWeight(Drawable source) {
+        int iw = source.getIntrinsicWidth(), ih = source.getIntrinsicHeight();
+        if (iw <= 0 || ih <= 0) return null;
+        float ratio = (float) iw / ih;
+        int w = Math.max(12, Math.round(WEIGHT_SAMPLE * Math.min(1f, ratio)));
+        int h = Math.max(12, Math.round(WEIGHT_SAMPLE * Math.min(1f, 1f / ratio)));
+        int n = w * h, pad = 3;
+        Bitmap sample = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Rect previous = new Rect(source.getBounds());
+        int[] pixels = new int[n];
+        try {
+            source.setBounds(pad, pad, w - pad, h - pad);
+            source.draw(new Canvas(sample));
+            sample.getPixels(pixels, 0, w, 0, 0, w, h);
+        } finally {
+            source.setBounds(previous);
+            sample.recycle();
+        }
+
+        int[] alpha = new int[n], distance = new int[n];
+        int l = w, t = h, r = -1, b = -1, count = 0, rgb = 0, maxAlpha = 0;
+        for (int i = 0; i < n; i++) {
+            int a = pixels[i] >>> 24;
+            alpha[i] = a;
+            if (a > maxAlpha) { maxAlpha = a; rgb = pixels[i] & 0xffffff; }
+            if (a >= 32) {
+                int x = i % w, y = i / w;
+                l = Math.min(l, x); t = Math.min(t, y);
+                r = Math.max(r, x); b = Math.max(b, y);
+            }
+            if (a >= 128) {
+                distance[i] = 100000;
+                count++;
+            }
+        }
+        if (r < l || b < t || maxAlpha < 240) return null;
+        // Don't reinterpret filled symbols or multicolored artwork as strokes.
+        float vw = r - l + 1, vh = b - t + 1;
+        if (count / (vw * vh) > .54f) return null;
+        for (int i = 0; i < n; i++) {
+            if (alpha[i] < 200) continue;
+            int c = pixels[i];
+            if (Math.abs(((c >> 16) & 255) - ((rgb >> 16) & 255)) > 18
+                    || Math.abs(((c >> 8) & 255) - ((rgb >> 8) & 255)) > 18
+                    || Math.abs((c & 255) - (rgb & 255)) > 18) return null;
+        }
+
+        // Chamfer distance to the transparent background. Opposing-neighbor
+        // maxima approximate the centerlines of the existing outline; the
+        // median is insensitive to corners and a few thicker intersections.
+        for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++) {
+            int i = y * w + x, d = distance[i];
+            if (d == 0) continue;
+            d = Math.min(d, distance[i - 1] + 1000);
+            d = Math.min(d, distance[i - w] + 1000);
+            d = Math.min(d, distance[i - w - 1] + 1414);
+            distance[i] = Math.min(d, distance[i - w + 1] + 1414);
+        }
+        for (int y = h - 2; y >= 1; y--) for (int x = w - 2; x >= 1; x--) {
+            int i = y * w + x, d = distance[i];
+            if (d == 0) continue;
+            d = Math.min(d, distance[i + 1] + 1000);
+            d = Math.min(d, distance[i + w] + 1000);
+            d = Math.min(d, distance[i + w - 1] + 1414);
+            distance[i] = Math.min(d, distance[i + w + 1] + 1414);
+        }
+        int[] ridges = new int[count];
+        int used = 0;
+        for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++) {
+            int i = y * w + x, d = distance[i];
+            if (d < 1400) continue;
+            if (ridge(d, distance[i - 1], distance[i + 1])
+                    || ridge(d, distance[i - w], distance[i + w])
+                    || ridge(d, distance[i - w - 1], distance[i + w + 1])
+                    || ridge(d, distance[i - w + 1], distance[i + w - 1])) {
+                ridges[used++] = d;
+            }
+        }
+        if (used < 8) return null;
+        java.util.Arrays.sort(ridges, 0, used);
+        float opticalScale = Math.min(24f * .79f / (float) Math.sqrt(vw * vh),
+                24f * .90f / Math.max(vw, vh));
+        float actual = 2f * (ridges[used / 2] / 1000f - .5f) * opticalScale;
+        if (actual < .7f || actual > 3.2f) return null;
+        float delta = Math.max(-MAX_STROKE_DELTA_DP,
+                Math.min(MAX_STROKE_DELTA_DP, STANDARD_STROKE_DP - actual));
+        if (Math.abs(delta) < .07f) return null;
+
+        // Small symmetric subpixel dilation/erosion of alpha, not resizing.
+        // Fractional sampling keeps antialiasing and round native corners.
+        float radius = Math.abs(delta) / (2f * opticalScale);
+        float[] dx = new float[12], dy = new float[12];
+        for (int j = 0; j < dx.length; j++) {
+            double angle = j * Math.PI * 2 / dx.length;
+            dx[j] = radius * (float) Math.cos(angle);
+            dy[j] = radius * (float) Math.sin(angle);
+        }
+        boolean grow = delta > 0;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int i = y * w + x;
+            float a = alpha[i];
+            for (int j = 0; j < dx.length; j++) {
+                float v = sampleAlpha(alpha, w, h, x + dx[j], y + dy[j]);
+                a = grow ? Math.max(a, v) : Math.min(a, v);
+            }
+            pixels[i] = (Math.round(a) << 24) | rgb;
+        }
+        Bitmap corrected = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888);
+        corrected.setDensity(Bitmap.DENSITY_NONE);
+        return corrected;
+    }
+
+    private static boolean ridge(int center, int a, int b) {
+        return center >= a && center >= b && (center > a || center > b);
+    }
+
+    private static float sampleAlpha(int[] alpha, int w, int h, float x, float y) {
+        if (x < 0 || y < 0 || x >= w - 1 || y >= h - 1) return 0;
+        int ix = (int) x, iy = (int) y, i = iy * w + ix;
+        float fx = x - ix, fy = y - iy;
+        return (alpha[i] * (1 - fx) + alpha[i + 1] * fx) * (1 - fy)
+                + (alpha[i + w] * (1 - fx) + alpha[i + w + 1] * fx) * fy;
+    }
+
     public static void setImage(ImageView view, int resource) {
         int resolved = resolveSettingsIcon(resource);
-        Drawable drawable = resolved == 0 ? null : view.getContext().getDrawable(resolved);
+        Drawable drawable = settingsArtwork(view.getContext(), resolved);
         view.setImageDrawable(drawable == null ? null : new OpticalDrawable(
                 drawable.mutate(), resolved, AndroidUtilities.dp(24)));
     }
@@ -231,7 +394,7 @@ public final class OriGramInlineLabelIcon {
                 title = title.subSequence(spanned.getSpanEnd(icons[0]), title.length());
             }
         }
-        Drawable icon = resolved == 0 ? null : view.getContext().getDrawable(resolved);
+        Drawable icon = settingsArtwork(view.getContext(), resolved);
         if (icon == null) {
             if (hadIcon) {
                 view.setText(title);
