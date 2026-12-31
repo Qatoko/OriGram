@@ -60,8 +60,7 @@ import java.util.HashSet;
 
 public class FeaturedStickerSetCell2 extends FrameLayout implements NotificationCenter.NotificationCenterDelegate, Theme.Colorable {
 
-    private boolean packActionColorsSet;
-    private int packActionSurface, packActionRipple;
+    private final OriGramSettingsCapsules.PackActionStyle packActionStyle = new OriGramSettingsCapsules.PackActionStyle();
 
     private final int currentAccount = UserConfig.selectedAccount;
 
@@ -353,42 +352,12 @@ public class FeaturedStickerSetCell2 extends FrameLayout implements Notification
             currentAnimation.start();
         } else {
             if (isLocked) {
-                unlockButton.setVisibility(VISIBLE);
-                unlockButton.setAlpha(1.0f);
-                unlockButton.setScaleX(1.0f);
-                unlockButton.setScaleY(1.0f);
-                addButton.setVisibility(INVISIBLE);
-                addButton.setAlpha(0.0f);
-                addButton.setScaleX(0.0f);
-                addButton.setScaleY(0.0f);
-                delButton.setVisibility(INVISIBLE);
-                delButton.setAlpha(0.0f);
-                delButton.setScaleX(0.0f);
-                delButton.setScaleY(0.0f);
+                OriGramSettingsCapsules.PackActionStyle.setVisible(unlockButton, true, INVISIBLE);
+                OriGramSettingsCapsules.PackActionStyle.setVisible(addButton, false, INVISIBLE);
+                OriGramSettingsCapsules.PackActionStyle.setVisible(delButton, false, INVISIBLE);
             } else {
-                unlockButton.setVisibility(GONE);
-                unlockButton.setAlpha(0.0f);
-                unlockButton.setScaleX(0.0f);
-                unlockButton.setScaleY(0.0f);
-                if (isInstalled) {
-                    delButton.setVisibility(VISIBLE);
-                    delButton.setAlpha(1.0f);
-                    delButton.setScaleX(1.0f);
-                    delButton.setScaleY(1.0f);
-                    addButton.setVisibility(INVISIBLE);
-                    addButton.setAlpha(0.0f);
-                    addButton.setScaleX(0.0f);
-                    addButton.setScaleY(0.0f);
-                } else {
-                    addButton.setVisibility(VISIBLE);
-                    addButton.setAlpha(1.0f);
-                    addButton.setScaleX(1.0f);
-                    addButton.setScaleY(1.0f);
-                    delButton.setVisibility(INVISIBLE);
-                    delButton.setAlpha(0.0f);
-                    delButton.setScaleX(0.0f);
-                    delButton.setScaleY(0.0f);
-                }
+                OriGramSettingsCapsules.PackActionStyle.setVisible(unlockButton, false, GONE);
+                OriGramSettingsCapsules.PackActionStyle.setInstalled(addButton, delButton, isInstalled);
             }
         }
     }
@@ -426,22 +395,7 @@ public class FeaturedStickerSetCell2 extends FrameLayout implements Notification
         if (addButton == null) {
             return;
         }
-        final int label = OriGramSettingsCapsules.selectionLabelColor(resourcesProvider, true);
-        addButton.setTextColor(label);
-        addButton.setProgressColor(label);
-        delButton.setTextColor(getThemedColor(Theme.key_text_RedBold));
-        final int surface = OriGramSettingsCapsules.controlSurfaceColor(resourcesProvider);
-        final int ripple = getThemedColor(Theme.key_listSelector);
-        if (!packActionColorsSet || surface != packActionSurface || ripple != packActionRipple) {
-            packActionColorsSet = true;
-            packActionSurface = surface;
-            packActionRipple = ripple;
-            addButton.setBackground(OriGramSettingsCapsules.gridCardBackground(resourcesProvider));
-            delButton.setBackground(OriGramSettingsCapsules.gridCardBackground(resourcesProvider));
-            int pad = AndroidUtilities.dp(OriGramSettingsCapsules.CONTROL_SIDE_PADDING_DP);
-            addButton.setPadding(pad, 0, pad, 0);
-            delButton.setPadding(pad, 0, pad, 0);
-        }
+        packActionStyle.update(addButton, delButton, resourcesProvider);
     }
 
     @Override

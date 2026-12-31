@@ -238,10 +238,7 @@ public class DataSettingsActivity extends BaseFragment {
             });
         }
         builder.setCustomView(panel);
-        builder.setApplyTopPadding(false);
-        builder.setApplyBottomPadding(true);
-        org.telegram.ui.ActionBar.BottomSheet sheet = builder.create();
-        sheet.setOriGramDragHandle(true);
+        org.telegram.ui.ActionBar.BottomSheet sheet = createDataPanel(builder);
         sheetRef[0] = sheet;
         showDialog(sheet, dialog -> {
             Runnable next = afterDismiss[0];
@@ -790,6 +787,24 @@ public class DataSettingsActivity extends BaseFragment {
 
     private String tr(int res) { return LocaleController.getString(res); }
 
+    private org.telegram.ui.ActionBar.BottomSheet createDataPanel(org.telegram.ui.ActionBar.BottomSheet.Builder builder) {
+        builder.setApplyTopPadding(false);
+        builder.setApplyBottomPadding(true);
+        org.telegram.ui.ActionBar.BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        return sheet;
+    }
+
+    private void addDataPanelTitle(LinearLayout content, int resId) {
+        TextView title = new TextView(content.getContext());
+        title.setGravity(Gravity.CENTER);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setTextSize(20);
+        title.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        title.setText(tr(resId));
+        addInlineControl(content, title);
+    }
+
     private void showResetDownloadPanel() {
         Context context = getParentActivity();
         if (context == null) return;
@@ -800,13 +815,7 @@ public class DataSettingsActivity extends BaseFragment {
         content.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8),
                 AndroidUtilities.dp(12), AndroidUtilities.dp(12));
 
-        TextView title = new TextView(context);
-        title.setGravity(Gravity.CENTER);
-        title.setTypeface(AndroidUtilities.bold());
-        title.setTextSize(20);
-        title.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-        title.setText(tr(R.string.ResetAutomaticMediaDownloadAlertTitle));
-        addInlineControl(content, title);
+        addDataPanelTitle(content, R.string.ResetAutomaticMediaDownloadAlertTitle);
 
         TextView message = new TextView(context);
         message.setGravity(Gravity.CENTER);
@@ -818,10 +827,7 @@ public class DataSettingsActivity extends BaseFragment {
         addInlineControl(content, message);
 
         builder.setCustomView(content);
-        builder.setApplyTopPadding(false);
-        builder.setApplyBottomPadding(true);
-        org.telegram.ui.ActionBar.BottomSheet sheet = builder.create();
-        sheet.setOriGramDragHandle(true);
+        org.telegram.ui.ActionBar.BottomSheet sheet = createDataPanel(builder);
         sheet.setOriGramModalHostRequested(true);
 
         OriGramActionButton reset = new OriGramActionButton(context, getResourceProvider(),
@@ -873,10 +879,7 @@ public class DataSettingsActivity extends BaseFragment {
                 AndroidUtilities.dp(12), AndroidUtilities.dp(16));
         scroll.addView(content, new android.widget.ScrollView.LayoutParams(-1, -2));
         builder.setCustomView(scroll);
-        builder.setApplyTopPadding(false);
-        builder.setApplyBottomPadding(true);
-        org.telegram.ui.ActionBar.BottomSheet sheet = builder.create();
-        sheet.setOriGramDragHandle(true);
+        org.telegram.ui.ActionBar.BottomSheet sheet = createDataPanel(builder);
         sheet.setOriGramNavigationScroll(scroll);
         sheet.setOriGramModalHostRequested(true);
         // Keep subcategory navigation local to the panel, not the RecyclerView.
@@ -885,14 +888,8 @@ public class DataSettingsActivity extends BaseFragment {
             @Override public void run() {
                 int oldScroll = scroll.getScrollY();
                 content.removeAllViews();
-                TextView title = new TextView(context);
-                title.setGravity(Gravity.CENTER);
-                title.setTypeface(AndroidUtilities.bold());
-                title.setTextSize(20);
-                title.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-                title.setText(tr(network == 0 ? R.string.WhenUsingMobileData
-                        : network == 1 ? R.string.WhenConnectedOnWiFi : R.string.WhenRoaming));
-                addInlineControl(content, title);
+                addDataPanelTitle(content, network == 0 ? R.string.WhenUsingMobileData
+                        : network == 1 ? R.string.WhenConnectedOnWiFi : R.string.WhenRoaming);
                 populateDownloadControls(content, network, mediaPage, this);
                 scroll.post(() -> {
                     if (content.isAttachedToWindow()) scroll.scrollTo(0, oldScroll);
@@ -1049,10 +1046,7 @@ public class DataSettingsActivity extends BaseFragment {
         content.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(16));
         scroll.addView(content, new android.widget.ScrollView.LayoutParams(-1, -2));
         builder.setCustomView(scroll);
-        builder.setApplyTopPadding(false);
-        builder.setApplyBottomPadding(true);
-        org.telegram.ui.ActionBar.BottomSheet sheet = builder.create();
-        sheet.setOriGramDragHandle(true);
+        org.telegram.ui.ActionBar.BottomSheet sheet = createDataPanel(builder);
         sheet.setOriGramNavigationScroll(scroll);
         sheet.setOriGramModalHostRequested(true);
         populateGalleryPanel(content, flag, sheet);
@@ -1061,14 +1055,8 @@ public class DataSettingsActivity extends BaseFragment {
 
     private void populateGalleryPanel(LinearLayout content, int flag, org.telegram.ui.ActionBar.BottomSheet sheet) {
         content.removeAllViews();
-        TextView title = new TextView(content.getContext());
-        title.setGravity(Gravity.CENTER);
-        title.setTypeface(AndroidUtilities.bold());
-        title.setTextSize(20);
-        title.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-        title.setText(tr(flag == SharedConfig.SAVE_TO_GALLERY_FLAG_PEER ? R.string.SaveToGalleryPrivate
-                : flag == SharedConfig.SAVE_TO_GALLERY_FLAG_GROUP ? R.string.SaveToGalleryGroups : R.string.SaveToGalleryChannels));
-        addInlineControl(content, title);
+        addDataPanelTitle(content, flag == SharedConfig.SAVE_TO_GALLERY_FLAG_PEER ? R.string.SaveToGalleryPrivate
+                : flag == SharedConfig.SAVE_TO_GALLERY_FLAG_GROUP ? R.string.SaveToGalleryGroups : R.string.SaveToGalleryChannels);
         SaveToGallerySettingsHelper.Settings settings = SaveToGallerySettingsHelper.getSettings(flag);
         inlineToggle(content, tr(R.string.SaveToGalleryPhotos), settings.savePhoto, () -> {
             settings.savePhoto = !settings.savePhoto;

@@ -64,6 +64,43 @@ public final class OriGramSettingsCapsules {
         content.addView(title, new LinearLayout.LayoutParams(-1, AndroidUtilities.dp(42)));
     }
 
+    public static final class PackActionStyle {
+        private boolean initialized;
+        private int surface, ripple;
+
+        public void update(ProgressButton add, TextView remove, Theme.ResourcesProvider provider) {
+            int label = selectionLabelColor(provider, true);
+            add.setTextColor(label);
+            add.setProgressColor(label);
+            remove.setTextColor(Theme.getColor(Theme.key_text_RedBold, provider));
+            int nextSurface = controlSurfaceColor(provider);
+            int nextRipple = Theme.getColor(Theme.key_listSelector, provider);
+            if (!initialized || surface != nextSurface || ripple != nextRipple) {
+                initialized = true;
+                surface = nextSurface;
+                ripple = nextRipple;
+                add.setBackground(gridCardBackground(provider));
+                remove.setBackground(gridCardBackground(provider));
+                int pad = AndroidUtilities.dp(CONTROL_SIDE_PADDING_DP);
+                add.setPadding(pad, 0, pad, 0);
+                remove.setPadding(pad, 0, pad, 0);
+            }
+        }
+
+        public static void setVisible(View button, boolean visible, int hiddenVisibility) {
+            float value = visible ? 1f : 0f;
+            button.setVisibility(visible ? View.VISIBLE : hiddenVisibility);
+            button.setAlpha(value);
+            button.setScaleX(value);
+            button.setScaleY(value);
+        }
+
+        public static void setInstalled(View add, View remove, boolean installed) {
+            setVisible(remove, installed, View.INVISIBLE);
+            setVisible(add, !installed, View.INVISIBLE);
+        }
+    }
+
     /** Outer groups and tab containers are the second neutral surface. */
     public static int sectionSurfaceColor(Theme.ResourcesProvider provider) {
         int base = Theme.getColor(Theme.key_windowBackgroundWhite, provider);

@@ -234,25 +234,7 @@ public class FeaturedStickerSetInfoCell extends FrameLayout implements Theme.Col
                     animatorSet.setInterpolator(new OvershootInterpolator(1.02f));
                     animatorSet.start();
                 } else {
-                    if (isInstalled) {
-                        delButton.setVisibility(VISIBLE);
-                        delButton.setAlpha(1.0f);
-                        delButton.setScaleX(1.0f);
-                        delButton.setScaleY(1.0f);
-                        addButton.setVisibility(INVISIBLE);
-                        addButton.setAlpha(0.0f);
-                        addButton.setScaleX(0.0f);
-                        addButton.setScaleY(0.0f);
-                    } else {
-                        addButton.setVisibility(VISIBLE);
-                        addButton.setAlpha(1.0f);
-                        addButton.setScaleX(1.0f);
-                        addButton.setScaleY(1.0f);
-                        delButton.setVisibility(INVISIBLE);
-                        delButton.setAlpha(0.0f);
-                        delButton.setScaleX(0.0f);
-                        delButton.setScaleY(0.0f);
-                    }
+                    OriGramSettingsCapsules.PackActionStyle.setInstalled(addButton, delButton, isInstalled);
                 }
             } else {
                 addButton.setVisibility(GONE);
@@ -331,29 +313,13 @@ public class FeaturedStickerSetInfoCell extends FrameLayout implements Theme.Col
         }
     }
 
-    private boolean addButtonColorsSet;
-    private int addButtonColor, addButtonPressedColor;
+    private final OriGramSettingsCapsules.PackActionStyle packActionStyle = new OriGramSettingsCapsules.PackActionStyle();
 
     /** also called on every theme update (Theme.Colorable); search spans read their colors on draw */
     @Override
     public void updateColors() {
         if (canAddRemove && addButton != null) {
-            final int label = OriGramSettingsCapsules.selectionLabelColor(resourcesProvider, true);
-            addButton.setTextColor(label);
-            addButton.setProgressColor(label);
-            delButton.setTextColor(getThemedColor(Theme.key_text_RedBold));
-            final int color = OriGramSettingsCapsules.controlSurfaceColor(resourcesProvider);
-            final int pressedColor = getThemedColor(Theme.key_listSelector);
-            if (!addButtonColorsSet || addButtonColor != color || addButtonPressedColor != pressedColor) {
-                addButtonColorsSet = true;
-                addButtonColor = color;
-                addButtonPressedColor = pressedColor;
-                addButton.setBackground(OriGramSettingsCapsules.gridCardBackground(resourcesProvider));
-                delButton.setBackground(OriGramSettingsCapsules.gridCardBackground(resourcesProvider));
-                int pad = AndroidUtilities.dp(OriGramSettingsCapsules.CONTROL_SIDE_PADDING_DP);
-                addButton.setPadding(pad, 0, pad, 0);
-                delButton.setPadding(pad, 0, pad, 0);
-            }
+            packActionStyle.update(addButton, delButton, resourcesProvider);
             addButton.invalidate();
         }
         if (nameTextView != null) {

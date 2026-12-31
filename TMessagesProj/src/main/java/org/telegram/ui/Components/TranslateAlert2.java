@@ -564,18 +564,9 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                 } else if (res != null) {
                     markTranslationSuccess();
                     TLRPC.TL_textWithEntities text = preprocess(textWithEntities, res);
-                    CharSequence translated = SpannableStringBuilder.valueOf(text.text);
-                    MessageObject.addEntitiesToText(translated, text.entities, false, true, false, false);
-                    translated = preprocessText(translated);
-                    textView.setText(translated);
-                    adapter.updateMainView(textViewContainer);
-                } else if (firstTranslation) {
-                    dismiss();
-                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.getString(R.string.TranslationFailedAlert2));
+                    displayTranslatedEntities(text);
                 } else {
-                    BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(LocaleController.getString(R.string.TranslationFailedAlert2)).show();
-                    restoreTranslationSelection();
-                    adapter.updateMainView(textViewContainer);
+                    showTranslationFailure(R.string.TranslationFailedAlert2);
                 }
             });
             return;
@@ -608,18 +599,9 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                 ) {
                     markTranslationSuccess();
                     TLRPC.TL_textWithEntities text = preprocess(textWithEntities, ((TLGen_messages_TranslatedText) res).result.get(0));
-                    CharSequence translated = SpannableStringBuilder.valueOf(text.text);
-                    MessageObject.addEntitiesToText(translated, text.entities, false, true, false, false);
-                    translated = preprocessText(translated);
-                    textView.setText(translated);
-                    adapter.updateMainView(textViewContainer);
-                } else if (firstTranslation) {
-                    dismiss();
-                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.getString(R.string.TranslationFailedAlert2));
+                    displayTranslatedEntities(text);
                 } else {
-                    BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(LocaleController.getString(R.string.TranslationFailedAlert2)).show();
-                    restoreTranslationSelection();
-                    adapter.updateMainView(textViewContainer);
+                    showTranslationFailure(R.string.TranslationFailedAlert2);
                 }
             });
         });
@@ -642,10 +624,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             cancelOriGramTranslation();
             if (value != null && !TextUtils.isEmpty(value.text)) {
                 markTranslationSuccess();
-                CharSequence translated = SpannableStringBuilder.valueOf(value.text);
-                MessageObject.addEntitiesToText(translated, value.entities, false, true, false, false);
-                textView.setText(preprocessText(translated));
-                adapter.updateMainView(textViewContainer);
+                displayTranslatedEntities(value);
             } else {
                 showTranslationFailure(R.string.TranslationFailedAlert2);
             }
@@ -684,6 +663,13 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                     textView.setText(preprocessText(value));
                     adapter.updateMainView(textViewContainer);
                 });
+    }
+
+    private void displayTranslatedEntities(TLRPC.TL_textWithEntities value) {
+        CharSequence translated = SpannableStringBuilder.valueOf(value.text);
+        MessageObject.addEntitiesToText(translated, value.entities, false, true, false, false);
+        textView.setText(preprocessText(translated));
+        adapter.updateMainView(textViewContainer);
     }
 
     private void showTranslationFailure(int error) {
