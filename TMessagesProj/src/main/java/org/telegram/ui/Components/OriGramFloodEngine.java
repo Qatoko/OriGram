@@ -545,7 +545,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             else OriGramFloodRefraction.clear();
         }
         // Disabling accumulation preserves water; disabling rain drains it smoothly.
-        if (!enabled() && !(OriGramSnowEngine.shakeCapsEnabled() || OriGramSnowEngine.needsTiltSensor()) && !OriGramLeafEngine.enabled() && !OriGramFogEngine.enabled() && !OriGramFrostEngine.enabled()) INSTANCE.stop();
+        if (!enabled() && !(OriGramSnowEngine.shakeCapsEnabled() || OriGramSnowEngine.needsTiltSensor()) && !OriGramLeafEngine.enabled() && !OriGramFogEngine.enabled() && !OriGramFrostEngine.enabled() && !OriGramFireworksEngine.shakeEnabled()) INSTANCE.stop();
         OriGramSnowEngine.invalidateWeatherHosts();
         notifyState();
     }
@@ -985,7 +985,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             OriGramWeatherAudio.setWaterDepth(0f);
             OriGramWeatherAudio.waterMotion(0f);
             OriGramWeatherAudio.rain(0f);
-            if ((OriGramSnowEngine.shakeCapsEnabled() || OriGramSnowEngine.needsTiltSensor()) || OriGramLeafEngine.enabled() || OriGramFogEngine.enabled() || OriGramFrostEngine.enabled()) INSTANCE.start(host);
+            if ((OriGramSnowEngine.shakeCapsEnabled() || OriGramSnowEngine.needsTiltSensor()) || OriGramLeafEngine.enabled() || OriGramFogEngine.enabled() || OriGramFrostEngine.enabled() || OriGramFireworksEngine.shakeEnabled()) INSTANCE.start(host);
             else if (INSTANCE.listening) INSTANCE.stop();
             return;
         }

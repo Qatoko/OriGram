@@ -124,6 +124,10 @@ public final class OriGramStaticWeatherPreview {
             }
             c.restoreToCount(save);
         }
+        if (OriGramFireworksEngine.enabled()) {
+            int save=c.save();clip(c,OriGramSnowEngine.FIREWORKS);
+            OriGramFireworksEngine.drawFrozen(c,w,h);c.restoreToCount(save);
+        }
         int stormSave=c.save();clip(c,OriGramSnowEngine.STORM);
         OriGramStormEngine.drawFrozenBolt(c, host.getWidth(), host.getHeight());
         c.restoreToCount(stormSave);

@@ -50,6 +50,7 @@ import org.telegram.ui.Components.OriGramFloodEngine;
 import org.telegram.ui.Components.OriGramFrostEngine;
 import org.telegram.ui.Components.OriGramLeafEngine;
 import org.telegram.ui.Components.OriGramFogEngine;
+import org.telegram.ui.Components.OriGramFireworksEngine;
 import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.Components.OriGramPreviewEditor;
 import org.telegram.ui.Components.OriGramPreviewBackground;
@@ -1179,6 +1180,15 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             case "leaf_opacity": return R.drawable.ori_native_opacity;
             case "frost_maximum": return R.drawable.ori_native_frost;
             case "flood_rubber_duck": return R.drawable.ori_native_duck;
+            case "fireworks_enabled": return R.drawable.ori_native_fireworks;
+            case "fireworks_auto": case "fireworks_period": return R.drawable.msg_stories_timer;
+            case "fireworks_shake": return R.drawable.ori_native_phone_shake;
+            case "fireworks_over_messages": return R.drawable.msg_msgbubble;
+            case "fireworks_over_media": return R.drawable.msg_photos;
+            case "fireworks_density": case "fireworks_volley": return R.drawable.ori_native_weather_density;
+            case "fireworks_size": return R.drawable.ori_native_resize;
+            case "fireworks_opacity": return R.drawable.ori_native_opacity;
+            case "fireworks_palette": return R.drawable.msg_palette;
             case "garland_enabled": return R.drawable.ori_trial_garland;
             case "garland_palette": case "pine_palette": return R.drawable.msg_palette;
             case "pine_enabled": return R.drawable.ori_native_pine;
@@ -1399,6 +1409,58 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             pineTargets.setCompact(true);
             density.setCompact(true);
         }
+        buildFireworksPanel(context,panel);
+    }
+
+    private void buildFireworksPanel(Context context, LinearLayout panel) {
+        section(context,panel,"fireworks_enabled");
+        addFireworksToggle(context,panel,"fireworks_enabled",OriGramFireworksEngine::enabled,
+                v -> OriGramFireworksEngine.setOption(0,v));
+        addFireworksToggle(context,panel,"fireworks_auto",() -> OriGramFireworksEngine.getOption(1),
+                v -> OriGramFireworksEngine.setOption(1,v));
+        addFireworksToggle(context,panel,"fireworks_shake",() -> OriGramFireworksEngine.getOption(2),
+                v -> OriGramFireworksEngine.setOption(2,v));
+        LinearLayout layers=pair(context,panel);
+        addFireworksToggle(context,layers,"fireworks_over_messages",() -> OriGramSnowEngine.overMessages(OriGramSnowEngine.FIREWORKS),
+                v -> OriGramSnowEngine.setOverMessages(OriGramSnowEngine.FIREWORKS,v));
+        addFireworksToggle(context,layers,"fireworks_over_media",() -> OriGramSnowEngine.overMedia(OriGramSnowEngine.FIREWORKS),
+                v -> OriGramSnowEngine.setOverMedia(OriGramSnowEngine.FIREWORKS,v));
+        String[] keys={"fireworks_period","fireworks_density","fireworks_size","fireworks_opacity","fireworks_volley"};
+        int[] min={2,20,50,20,2},max={30,80,150,100,6};
+        for(int i=0;i<keys.length;i++){
+            final int kind=i;
+            OriGramCapsuleSlider slider=new OriGramCapsuleSlider(context,getResourceProvider(),text(keys[i]),
+                    v -> kind==0 ? v+" "+text("fireworks_seconds") : kind==1||kind==4 ? String.valueOf(v) : v+"%",
+                    v -> OriGramFireworksEngine.setValue(kind,v),true,true);
+            slider.setTag(keys[i]);slider.setState(min[i],max[i],OriGramFireworksEngine.getValue(i));
+            panel.addView(slider,new LinearLayout.LayoutParams(-1,-2));
+        }
+        addSelector(context,panel,"fireworks_palette",new String[]{text("garland_multicolor"),text("garland_warm"),text("garland_cold")},
+                () -> OriGramFireworksEngine.getValue(5),v -> OriGramFireworksEngine.setValue(5,v));
+        org.telegram.ui.Components.OriGramActionButton test=new org.telegram.ui.Components.OriGramActionButton(
+                context,getResourceProvider(),org.telegram.ui.Components.OriGramActionButton.Kind.ACTION,text("fireworks_test"));
+        test.setOnClickListener(v -> {
+            if(!OriGramFireworksEngine.enabled()){
+                OriGramFireworksEngine.setOption(0,true);
+                for(int i=0;i<panel.getChildCount();i++) {
+                    View child=panel.getChildAt(i);
+                    if(child instanceof OriGramToggleButton && "fireworks_enabled".equals(child.getTag()))
+                        ((OriGramToggleButton)child).setChecked(true);
+                }
+                // Groups wrap the original controls after construction.
+                if (effectsPanel != null) effectsPanel.rebuildCurrent(() -> {});
+            }
+            OriGramFireworksEngine.volley();
+        });
+        panel.addView(test,new LinearLayout.LayoutParams(-1,-2));
+    }
+
+    private void addFireworksToggle(Context context,LinearLayout panel,String key,
+                                    java.util.function.BooleanSupplier get,java.util.function.Consumer<Boolean> set) {
+        OriGramToggleButton button=new OriGramToggleButton(context,getResourceProvider(),text(key));
+        button.setTag(key);button.setChecked(get.getAsBoolean());
+        button.setOnClickListener(v -> {set.accept(!get.getAsBoolean());button.setChecked(get.getAsBoolean());});
+        placeToggle(panel,button);
     }
 
     private static final String[] DECOR_TARGET_LABELS = {"decor_avatars", "pine_round", "pine_capsules", "decor_content"};
@@ -1849,6 +1911,12 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 if("fog_shake_time".equals(key)) OriGramFogEngine.setShakeSeconds(5);
                 break;
             case COMMON:
+                String[] fireOptions={"fireworks_enabled","fireworks_auto","fireworks_shake"};
+                for(int i=0;i<fireOptions.length;i++)if(fireOptions[i].equals(key)){OriGramFireworksEngine.resetOption(i);return;}
+                String[] fireValues={"fireworks_period","fireworks_density","fireworks_size","fireworks_opacity","fireworks_volley","fireworks_palette"};
+                for(int i=0;i<fireValues.length;i++)if(fireValues[i].equals(key)){OriGramFireworksEngine.resetValue(i);return;}
+                if("fireworks_over_messages".equals(key))OriGramSnowEngine.setOverMessages(OriGramSnowEngine.FIREWORKS,false);
+                if("fireworks_over_media".equals(key))OriGramSnowEngine.setOverMedia(OriGramSnowEngine.FIREWORKS,false);
                 if("snow_frame_rate".equals(key)) OriGramSnowEngine.setFrameRateMode(1);
                 if("garland_enabled".equals(key)) OriGramSnowEngine.setGarlandEnabled(false);
                 if("garland_palette".equals(key)) OriGramSnowEngine.setGarlandPalette(0);
@@ -1872,7 +1940,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             {"weather_frost","frost_break","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","frost_break_mode","weather_audio_ice","weather_haptic_ice"},
             {"weather_leaves","leaf_accumulate","leaf_interact","weather_over_media","leaf_motion","leaf_types","leaf_palette","leaf_density","leaf_size","leaf_opacity","weather_audio_leaves","weather_haptic_leaves"},
             {"weather_fog","fog_touch","fog_scroll","weather_over_media","fog_banks","fog_density","fog_speed","fog_restore","weather_wipe_area","fog_style","fog_shake_time","weather_audio_fog","weather_haptic_fog"},
-            {"weather_audio_volume","snow_frame_rate","weather_audio_underwater","garland_enabled","garland_palette","garland_density","garland_placement","pine_enabled","pine_placement","pine_palette","pine_density","pine_wrap","garland_wrap"}
+            {"weather_audio_volume","snow_frame_rate","weather_audio_underwater","garland_enabled","garland_palette","garland_density","garland_placement","pine_enabled","pine_placement","pine_palette","pine_density","pine_wrap","garland_wrap","fireworks_enabled","fireworks_auto","fireworks_shake","fireworks_over_messages","fireworks_over_media","fireworks_period","fireworks_density","fireworks_size","fireworks_opacity","fireworks_volley","fireworks_palette"}
         };
         if (kind < 0 || kind >= keys.length) return;
         if (kind == 0) for(String key:SNOW_LABELS) resetSetting(kind,key);
