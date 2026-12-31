@@ -8175,6 +8175,8 @@ public class MessageObject {
             applyTimestampsHighlightForReplyMsg(caption);
             if (captionLinksHidden) {
                 removeLinks(caption);
+            } else if (!isSponsored()) {
+                caption = org.telegram.ui.Components.OriGramInlineActionSpan.decorate(caption);
             }
         }
     }
@@ -9333,6 +9335,9 @@ public class MessageObject {
         }
 
         CharSequence text = renderMessageText(messageText);
+        if (!textLinksHidden && !isSponsored() && !isBotPendingDraft) {
+            text = org.telegram.ui.Components.OriGramInlineActionSpan.decorate(text);
+        }
         if (text != messageText) displayLayoutText = text;
         try {
             textLayoutOriginalWidth = maxWidth;

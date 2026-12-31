@@ -1637,6 +1637,7 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_ORIGRAM_SPEAK = 126;
 
     private final org.telegram.ui.Components.OriGramMessageSpeech oriGramMessageSpeech = new org.telegram.ui.Components.OriGramMessageSpeech();
+    private final org.telegram.ui.Components.OriGramInlineActionPopup oriGramInlineActionPopup = new org.telegram.ui.Components.OriGramInlineActionPopup();
 
     private String oriGramSpeechText(MessageObject message) {
         if (message == null || message.messageOwner == null || isSecretChat() || isPeerNoForwards()
@@ -3926,6 +3927,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onFragmentDestroy() {
+        oriGramInlineActionPopup.dismiss();
         oriGramMessageSpeech.release();
         cancelOriGramInventoryRestoreOnInput();
         ++oriGramDraftInteraction;
@@ -34368,6 +34370,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onPause() {
+        oriGramInlineActionPopup.dismiss();
         oriGramMessageSpeech.release();
         cancelOriGramInventoryRestoreOnInput();
         ++oriGramDraftInteraction;
@@ -45465,6 +45468,13 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void didPressUrl(ChatMessageCell cell, final CharacterStyle url, boolean longPress) {
+            if (url instanceof org.telegram.ui.Components.OriGramInlineActionSpan) {
+                if (!longPress && !isFinished && getParentActivity() != null && cell != null) {
+                    oriGramInlineActionPopup.show(cell, cell.getLastTouchX(), cell.getLastTouchY(),
+                            (org.telegram.ui.Components.OriGramInlineActionSpan) url, getResourceProvider());
+                }
+                return;
+            }
             if (!longPress && messageMetricsView != null) messageMetricsView.feedLink(cell.getMessageObject(), feedUrl(url));
             didPressMessageUrl(url, longPress, cell.getMessageObject(), cell);
         }

@@ -9,4 +9,7 @@
     <string name="OriGramPackExportWriting">Создание ZIP-архива…</string>
     <string name="OriGramPackExportSaved">Набор сохранён в Downloads/OriGram</string>
     <string name="OriGramPackExportFailed">Не удалось скачать набор целиком.</string>
+    <string name="OriGramInlineCurrencyLoading">Загрузка курсов валют…</string>
+    <string name="OriGramInlineCurrencyUnavailable">Курс валют недоступен</string>
+    <string name="OriGramInlineCurrencySource">Курс ЦБ РФ · %1$s</string>
 </resources>

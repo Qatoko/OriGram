@@ -9,4 +9,7 @@
     <string name="OriGramPackExportWriting">Creating ZIP archive…</string>
     <string name="OriGramPackExportSaved">Pack saved in Downloads/OriGram</string>
     <string name="OriGramPackExportFailed">Could not download the complete pack.</string>
+    <string name="OriGramInlineCurrencyLoading">Loading exchange rates…</string>
+    <string name="OriGramInlineCurrencyUnavailable">Exchange rates unavailable</string>
+    <string name="OriGramInlineCurrencySource">Official CBR rate · %1$s</string>
 </resources>
