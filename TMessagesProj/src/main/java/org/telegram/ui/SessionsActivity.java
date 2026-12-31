@@ -254,7 +254,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         listView = new RecyclerListView(context) {
             @Override
             protected boolean canHighlightChildAt(View child, float x, float y) {
-                if (child instanceof SessionCard || child instanceof SessionActionRow || child instanceof SessionTtlRow || child instanceof ScanQRCodeView) return false;
+                if (child instanceof SessionCard || child instanceof SessionActionRow || child instanceof SessionTtlRow || child instanceof RecentSessionControl || child instanceof ScanQRCodeView) return false;
                 return super.canHighlightChildAt(child, x, y);
             }
             @Override
@@ -275,7 +275,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                 return getThemedColor(Theme.key_listSelector);
             }
         };
-        OriGramSettingsCapsules.install(listView, getResourceProvider(), type -> type != VIEW_TYPE_INFO && type != VIEW_TYPE_RECENT_SESSION);
+        OriGramSettingsCapsules.install(listView, getResourceProvider(), type -> type != VIEW_TYPE_INFO);
         listView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false) {
             @Override
             public boolean supportsPredictiveItemAnimations() {
@@ -1186,7 +1186,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         RecentSessionControl(Context context) {
             super(context);
             setOrientation(VERTICAL);
-            setPadding(dp(18), dp(6), dp(18), dp(8));
+            OriGramSettingsCapsules.applyRowInsets(this, false);
             setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             slider = new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(), recentSessionTitle(),
                     i -> recentSessionLabel(RECENT_SESSION_STEPS[i]),
