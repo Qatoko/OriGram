@@ -491,53 +491,7 @@ public class DataSettingsActivity extends BaseFragment {
         } else if (position == mobileRow || position == roamingRow || position == wifiRow) {
             showDownloadSettingsPanel(networkType(position));
         } else if (position == resetDownloadRow) {
-            if (getParentActivity() == null || !view.isEnabled()) {
-                return;
-            }
-            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-            builder.setTitle(LocaleController.getString(R.string.ResetAutomaticMediaDownloadAlertTitle));
-            builder.setMessage(LocaleController.getString(R.string.ResetAutomaticMediaDownloadAlert));
-            builder.setPositiveButton(LocaleController.getString(R.string.Reset), (dialogInterface, i) -> {
-                DownloadController.Preset preset;
-                DownloadController.Preset defaultPreset;
-                String key;
-
-                SharedPreferences.Editor editor = MessagesController.getMainSettings(currentAccount).edit();
-                for (int a = 0; a < 3; a++) {
-                    if (a == 0) {
-                        preset = DownloadController.getInstance(currentAccount).mobilePreset;
-                        defaultPreset = DownloadController.getInstance(currentAccount).mediumPreset;
-                        key = "mobilePreset";
-                    } else if (a == 1) {
-                        preset = DownloadController.getInstance(currentAccount).wifiPreset;
-                        defaultPreset = DownloadController.getInstance(currentAccount).highPreset;
-                        key = "wifiPreset";
-                    } else {
-                        preset = DownloadController.getInstance(currentAccount).roamingPreset;
-                        defaultPreset = DownloadController.getInstance(currentAccount).lowPreset;
-                        key = "roamingPreset";
-                    }
-                    preset.set(defaultPreset);
-                    preset.enabled = defaultPreset.isEnabled();
-                    editor.putInt("currentMobilePreset", DownloadController.getInstance(currentAccount).currentMobilePreset = 3);
-                    editor.putInt("currentWifiPreset", DownloadController.getInstance(currentAccount).currentWifiPreset = 3);
-                    editor.putInt("currentRoamingPreset", DownloadController.getInstance(currentAccount).currentRoamingPreset = 3);
-                    editor.putString(key, preset.toString());
-                }
-                editor.commit();
-                DownloadController.getInstance(currentAccount).checkAutodownloadSettings();
-                for (int a = 0; a < 3; a++) {
-                    DownloadController.getInstance(currentAccount).savePresetToServer(a);
-                }
-                updateRows(true);
-            });
-            builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
-            AlertDialog dialog = builder.create();
-            showDialog(dialog);
-            TextView button = (TextView) dialog.getButton(DialogInterface.BUTTON_POSITIVE);
-            if (button != null) {
-                ThemeBind.textColor(button, Theme.key_text_RedBold);
-            }
+            showResetDownloadPanel();
         } else if (position == storageUsageRow) {
             presentFragment(new CacheControlActivity());
         } else if (position == dataUsageRow) {
@@ -835,6 +789,75 @@ public class DataSettingsActivity extends BaseFragment {
     }
 
     private String tr(int res) { return LocaleController.getString(res); }
+
+    private void showResetDownloadPanel() {
+        Context context = getParentActivity();
+        if (context == null) return;
+        org.telegram.ui.ActionBar.BottomSheet.Builder builder =
+                new org.telegram.ui.ActionBar.BottomSheet.Builder(context, false, getResourceProvider());
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8),
+                AndroidUtilities.dp(12), AndroidUtilities.dp(12));
+
+        TextView title = new TextView(context);
+        title.setGravity(Gravity.CENTER);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setTextSize(20);
+        title.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        title.setText(tr(R.string.ResetAutomaticMediaDownloadAlertTitle));
+        addInlineControl(content, title);
+
+        TextView message = new TextView(context);
+        message.setGravity(Gravity.CENTER);
+        message.setTextSize(14);
+        message.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        message.setText(tr(R.string.ResetAutomaticMediaDownloadAlert));
+        message.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(4),
+                AndroidUtilities.dp(8), AndroidUtilities.dp(8));
+        addInlineControl(content, message);
+
+        builder.setCustomView(content);
+        builder.setApplyTopPadding(false);
+        builder.setApplyBottomPadding(true);
+        org.telegram.ui.ActionBar.BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        sheet.setOriGramModalHostRequested(true);
+
+        OriGramActionButton reset = new OriGramActionButton(context, getResourceProvider(),
+                OriGramActionButton.Kind.DESTRUCTIVE, tr(R.string.Reset));
+        reset.setOnClickListener(v -> {
+            reset.setEnabled(false);
+            resetDownloadPresets();
+            sheet.dismiss();
+        });
+        addInlineControl(content, reset);
+        inlineAction(content, tr(R.string.Cancel), OriGramActionButton.Kind.PAGE, sheet::dismiss);
+        groupPanelRows(content, 2);
+        showDialog(sheet);
+    }
+
+    private void resetDownloadPresets() {
+        DownloadController dc = getDownloadController();
+        DownloadController.Preset[] local = {dc.mobilePreset, dc.wifiPreset, dc.roamingPreset};
+        DownloadController.Preset[] defaults = {dc.mediumPreset, dc.highPreset, dc.lowPreset};
+        String[] keys = {"mobilePreset", "wifiPreset", "roamingPreset"};
+        SharedPreferences.Editor editor = MessagesController.getMainSettings(currentAccount).edit();
+        for (int i = 0; i < local.length; i++) {
+            local[i].set(defaults[i]);
+            local[i].enabled = defaults[i].isEnabled();
+            editor.putString(keys[i], local[i].toString());
+        }
+        // Keep local copies of the defaults so each network can be edited independently.
+        dc.currentMobilePreset = dc.currentWifiPreset = dc.currentRoamingPreset = 3;
+        editor.putInt("currentMobilePreset", 3);
+        editor.putInt("currentWifiPreset", 3);
+        editor.putInt("currentRoamingPreset", 3);
+        editor.commit();
+        dc.checkAutodownloadSettings();
+        for (int i = 0; i < local.length; i++) dc.savePresetToServer(i);
+        updateRows(true);
+    }
 
     private void showDownloadSettingsPanel(int network) {
         Context context = getParentActivity();
