@@ -324,7 +324,7 @@ public class SharedConfig {
     private static volatile boolean oriGramArchiveInFolderMenu;
 
     // Value 3 belonged to the removed no-preview mode; never reuse it.
-    public static final int BACK_TELEGRAM = 0, BACK_MATERIAL = 1, BACK_CLASSIC = 2, BACK_BOOK = 4, BACK_DISSOLVE = 5;
+    public static final int BACK_TELEGRAM = 0, BACK_CLASSIC = 2, BACK_BOOK = 4, BACK_PAPER = 6, BACK_GLASS = 7;
     private static volatile int oriGramBackStyle = BACK_TELEGRAM;
 
     public static int getOriGramBackStyle() { return oriGramBackStyle; }
@@ -333,7 +333,9 @@ public class SharedConfig {
         MessagesController.getGlobalMainSettings().edit().putInt("oriGramBackStyle", oriGramBackStyle).apply();
     }
     private static int normalizeOriGramBackStyle(int style) {
-        return (style >= BACK_TELEGRAM && style <= BACK_CLASSIC || style == BACK_BOOK || style == BACK_DISSOLVE)
+        // Migrate old Material 3 to Telegram and old dissolve to paper.
+        if (style == 5) return BACK_PAPER;
+        return style == BACK_CLASSIC || style == BACK_BOOK || style == BACK_PAPER || style == BACK_GLASS
                 ? style : BACK_TELEGRAM;
     }
 
