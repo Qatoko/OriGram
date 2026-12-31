@@ -324,7 +324,7 @@ public class SharedConfig {
     private static volatile boolean oriGramArchiveInFolderMenu;
 
     // Value 3 belonged to the removed no-preview mode; never reuse it.
-    public static final int BACK_TELEGRAM = 0, BACK_CLASSIC = 2, BACK_BOOK = 4, BACK_PAPER = 6, BACK_GLASS = 7;
+    public static final int BACK_TELEGRAM = 0, BACK_CLASSIC = 2, BACK_BOOK = 4, BACK_PAPER = 6, BACK_GLASS = 7, BACK_CUSTOM = 8;
     private static volatile int oriGramBackStyle = BACK_TELEGRAM;
 
     public static int getOriGramBackStyle() { return oriGramBackStyle; }
@@ -335,8 +335,47 @@ public class SharedConfig {
     private static int normalizeOriGramBackStyle(int style) {
         // Migrate old Material 3 to Telegram and old dissolve to paper.
         if (style == 5) return BACK_PAPER;
-        return style == BACK_CLASSIC || style == BACK_BOOK || style == BACK_PAPER || style == BACK_GLASS
+        return style == BACK_CLASSIC || style == BACK_BOOK || style == BACK_PAPER || style == BACK_GLASS || style == BACK_CUSTOM
                 ? style : BACK_TELEGRAM;
+    }
+
+    public static int[] oriGramTransitionStyles() {
+        return new int[]{BACK_TELEGRAM, BACK_CLASSIC, BACK_BOOK, BACK_PAPER, BACK_GLASS};
+    }
+
+    private static String transitionWeightKey(boolean forward, int style) {
+        return "oriGramTransitionWeight_" + (forward ? "forward_" : "back_") + style;
+    }
+
+    public static int[] oriGramTransitionWeights(boolean forward) {
+        int[] styles = oriGramTransitionStyles();
+        int[] weights = new int[styles.length];
+        SharedPreferences prefs = MessagesController.getGlobalMainSettings();
+        for (int i = 0; i < styles.length; i++) {
+            weights[i] = OriGramTransitionWeights.clamp(prefs.getInt(transitionWeightKey(forward, styles[i]), 20));
+        }
+        return weights;
+    }
+
+    public static void setOriGramTransitionWeight(boolean forward, int style, int weight) {
+        for (int allowed : oriGramTransitionStyles()) {
+            if (allowed == style) {
+                MessagesController.getGlobalMainSettings().edit()
+                        .putInt(transitionWeightKey(forward, style), OriGramTransitionWeights.clamp(weight)).apply();
+                return;
+            }
+        }
+    }
+
+    /** Resolve once at the beginning of a navigation transaction, not on every frame. */
+    public static int resolveOriGramTransitionStyle(boolean forward) {
+        int selected = getOriGramBackStyle();
+        if (selected != BACK_CUSTOM) return selected;
+        int[] weights = oriGramTransitionWeights(forward);
+        int total = OriGramTransitionWeights.total(weights);
+        if (total == 0) return BACK_TELEGRAM;
+        int ticket = java.util.concurrent.ThreadLocalRandom.current().nextInt(total);
+        return oriGramTransitionStyles()[OriGramTransitionWeights.pick(weights, ticket)];
     }
 
     public static boolean isOriGramArchiveInFolderMenu() { return oriGramArchiveInFolderMenu; }

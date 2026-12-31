@@ -1462,7 +1462,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         if(isSheet)return;
         pageFragments.clear();
         oriGramPageTransition=true;oriGramPageOpening=open;
-        oriGramPageStyle=SharedConfig.getOriGramBackStyle();
+        oriGramPageStyle=SharedConfig.resolveOriGramTransitionStyle(open);
         oriGramPageProgress=open?1f:0f;
         predictiveBackLeft=true;predictiveBackY=getLocationYForBook()+getHeight()*.5f;
         containerView.setAlpha(1f);containerViewBack.setAlpha(1f);
@@ -1788,7 +1788,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     private void prepareForMoving() {
         pageFragments.clear();
-        if(!predictiveBackInProgress){predictiveBackStyle=SharedConfig.getOriGramBackStyle();predictiveBackLeft=true;predictiveBackY=getLocationYForBook()+getHeight()*.5f;}
+        if(!predictiveBackInProgress){predictiveBackStyle=SharedConfig.resolveOriGramTransitionStyle(false);predictiveBackLeft=true;predictiveBackY=getLocationYForBook()+getHeight()*.5f;}
         clearOriGramHeaderDrag();
         maybeStartTracking = false;
         startedTracking = true;
@@ -2013,7 +2013,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         if (currentFragment.hasShownSheet() || !currentFragment.canBeginSlide()) {
             return false;
         }
-        predictiveBackStyle = SharedConfig.getOriGramBackStyle();
+        predictiveBackStyle = SharedConfig.resolveOriGramTransitionStyle(false);
         predictiveBackInProgress = true;
         predictiveInput = true;
         predictiveBackLeft = touchX < AndroidUtilities.displaySize.x / 2f;

@@ -7997,12 +7997,22 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     dropdown = new OriGramDropdown(getContext(), getResourceProvider(), ogText("video_seek_interval"), labels,
                             i -> values[i] == SharedConfig.videoSeekSeconds(), i -> SharedConfig.setVideoSeekSeconds(values[i]), false, null);
                 } else if (kind == 3) {
-                    final int[] styles = {SharedConfig.BACK_TELEGRAM, SharedConfig.BACK_CLASSIC,
-                            SharedConfig.BACK_BOOK, SharedConfig.BACK_PAPER, SharedConfig.BACK_GLASS};
+                    final int[] normalStyles = SharedConfig.oriGramTransitionStyles();
+                    final String[] normalLabels = org.telegram.ui.Components.OriGramTransitionPanel.styleLabels();
+                    final int[] styles = java.util.Arrays.copyOf(normalStyles, normalStyles.length + 1);
+                    final String[] labels = java.util.Arrays.copyOf(normalLabels, normalLabels.length + 1);
+                    styles[normalStyles.length] = SharedConfig.BACK_CUSTOM;
+                    labels[normalLabels.length] = ogText("predictive_back_custom");
                     dropdown = new OriGramDropdown(getContext(), getResourceProvider(), ogText("predictive_back_style"),
-                            new String[]{"Telegram", ogText("predictive_back_classic"), ogText("predictive_back_book"), ogText("predictive_back_paper"), ogText("predictive_back_glass")},
-                            i -> SharedConfig.getOriGramBackStyle() == styles[i],
-                            i -> SharedConfig.setOriGramBackStyle(styles[i]), false, null);
+                            labels, i -> SharedConfig.getOriGramBackStyle() == styles[i], i -> {
+                                SharedConfig.setOriGramBackStyle(styles[i]);
+                                if (styles[i] == SharedConfig.BACK_CUSTOM) {
+                                    post(() -> {
+                                        if (isAttachedToWindow() && getParentActivity() != null)
+                                            org.telegram.ui.Components.OriGramTransitionPanel.show(ThemeActivity.this);
+                                    });
+                                }
+                            }, false, null);
                 } else {
                     dropdown = new OriGramDropdown(getContext(), getResourceProvider(), getString(R.string.MicrophoneForVoiceMessages),
                             new String[]{getString(R.string.MicrophoneForVoiceMessagesBuiltIn), getString(R.string.MicrophoneForVoiceMessagesScoIfConnected)},
