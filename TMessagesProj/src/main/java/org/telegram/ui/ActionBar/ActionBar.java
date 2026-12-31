@@ -764,7 +764,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         if (TextUtils.equals(lastTitle, value)) return;
         lastTitle = value;
         if (!titleOverlayShown && titleTextView[0] != null) {
-            titleTextView[0].setText(value);
+            titleTextView[0].setOriGramAnimatedText(value);
             requestLayout();
             invalidate();
         }
