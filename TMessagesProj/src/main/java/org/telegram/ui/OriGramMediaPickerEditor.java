@@ -61,8 +61,10 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
                 new String[]{tr("Плавный", "Soft"), "Telegram", "OriGram"},
                 i -> OriGramMediaPickerSettings.transition() == i,
                 i -> { grid.cancelZoom(); OriGramMediaPickerSettings.setTransition(i); }, false, null);
+        transition.setLabelIcon(R.drawable.msg2_animations);
         transition.setStandaloneOverlay(dropdownOverlay);
         OriGramToggleButton feedback = new OriGramToggleButton(context, provider, tr("Вибрация", "Haptic feedback"));
+        feedback.setLabelIcon(R.drawable.ori_native_weather_haptics);
         feedback.setChecked(OriGramMediaPickerSettings.hapticEnabled());
         feedback.setOnClickListener(v -> {
             boolean enabled = !OriGramMediaPickerSettings.hapticEnabled();
@@ -74,8 +76,10 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
                 new String[]{tr("Выкл.", "Off"), tr("Только один столбец", "One column only"), tr("Все столбцы", "All column counts")},
                 i -> OriGramMediaPickerSettings.mosaicMode() == i,
                 i -> { grid.cancelZoom(); OriGramMediaPickerSettings.setMosaicMode(i); grid.refreshGeometry(); }, false, null);
+        mosaic.setLabelIcon(R.drawable.msg_photos);
         mosaic.setStandaloneOverlay(dropdownOverlay);
         OriGramToggleButton separators = new OriGramToggleButton(context, provider, tr("Разделители", "Separators"));
+        separators.setLabelIcon(R.drawable.origram_control_list);
         separators.setChecked(OriGramMediaPickerSettings.separatorsEnabled());
         separators.setOnClickListener(v -> {
             grid.cancelZoom();

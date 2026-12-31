@@ -903,6 +903,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             addView(control, LayoutHelper.createLinear(-1, -2));
             if (SharedConfig.isOriGramDeveloperMode()) {
                 compactModeCell = new OriGramToggleButton(context, getResourceProvider(), getString(R.string.CompactMode));
+                compactModeCell.setLabelIcon(R.drawable.msg_message);
                 compactModeCell.setChecked(SharedConfig.compactMode);
                 compactModeCell.setOnClickListener(v -> {
                     int[] location = new int[2];
@@ -2477,6 +2478,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                                     removeCallbacks(refreshFontVariation);
                                     postDelayed(refreshFontVariation, 80);
                                 }, true, true);
+                slider.setLabelIcon(R.drawable.origram_control_text);
                 slider.setState(0, steps, Math.round(axis.position(variation.value(axis)) * steps
                         / (float) org.telegram.messenger.OriGramFontAxes.STEPS));
                 slider.setMarker(axis.position(axis.normal) / (float) org.telegram.messenger.OriGramFontAxes.STEPS);
@@ -2486,6 +2488,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
             OriGramActionButton reset = new OriGramActionButton(context, getResourceProvider(),
                     OriGramActionButton.Kind.ACTION, fontText("Сбросить параметры", "Reset axes"));
+            org.telegram.ui.Components.OriGramInlineLabelIcon.apply(reset, R.drawable.msg_reset);
             reset.setOnClickListener(v -> {
                 if (closing || localTextFontBusy || !id.equals(org.telegram.messenger.OriGramSystemFonts.requestedId(context))) return;
                 org.telegram.messenger.OriGramSystemFonts.resetAxes(context, id);

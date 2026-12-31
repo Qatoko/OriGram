@@ -1150,7 +1150,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         if (key.startsWith("weather_audio_")) return R.drawable.settings_sounds;
         switch (key) {
             case "snow_fall": return R.drawable.ori_trial_snow;
-            case "flood_rain_enabled": return R.drawable.ori_native_rain;
+            case "flood_rain_enabled": case "flood_glass_drops": return R.drawable.ori_native_rain;
             case "weather_storm": return R.drawable.ori_native_storm;
             case "weather_frost": return R.drawable.ori_native_frost;
             case "weather_leaves": return R.drawable.ori_trial_leaf;
@@ -1169,7 +1169,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 return R.drawable.ori_native_weather_density;
             case "snow_cap_growth": case "snow_fall_speed": case "fog_speed": case "snow_frame_rate": return R.drawable.msg_speed;
             case "leaf_motion": return R.drawable.ori_native_phone_tilt;
-            case "flood_shake_action": return R.drawable.ori_native_phone_shake;
+            case "flood_shake_action": case "snow_shake_caps": return R.drawable.ori_native_phone_shake;
             case "flood_flip_action": return R.drawable.ori_native_phone_flip;
             case "storm_scorch_size": case "leaf_size": return R.drawable.ori_native_resize;
             case "snow_gesture_strength": return R.drawable.msg_speed;
@@ -1461,6 +1461,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 () -> OriGramFireworksEngine.getValue(5),v -> OriGramFireworksEngine.setValue(5,v));
         org.telegram.ui.Components.OriGramActionButton test=new org.telegram.ui.Components.OriGramActionButton(
                 context,getResourceProvider(),org.telegram.ui.Components.OriGramActionButton.Kind.ACTION,text("fireworks_test"));
+        org.telegram.ui.Components.OriGramInlineLabelIcon.apply(test, R.drawable.ori_native_fireworks);
         test.setEnabled(OriGramFireworksEngine.enabled());
         enabled.setOnClickListener(v -> {
             boolean next=!OriGramFireworksEngine.enabled();

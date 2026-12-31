@@ -1635,8 +1635,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             LinearLayout categories=new LinearLayout(getContext());
             categories.setOrientation(HORIZONTAL);categories.setLayoutDirection(LAYOUT_DIRECTION_LTR);
             LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,dp(54),1f);left.rightMargin=dp(6);
-            categories.addView(avatarCategory(tr("Чаты","Chats"),()->openAvatarEditor(lastChatAvatarType)),left);
-            categories.addView(avatarCategory(tr("Системные","System"),()->openAvatarEditor(lastSystemAvatarType)),new LinearLayout.LayoutParams(0,dp(54),1f));
+            categories.addView(avatarCategory(tr("Чаты","Chats"),R.drawable.msg_groups,()->openAvatarEditor(lastChatAvatarType)),left);
+            categories.addView(avatarCategory(tr("Системные","System"),R.drawable.msg_archive,()->openAvatarEditor(lastSystemAvatarType)),new LinearLayout.LayoutParams(0,dp(54),1f));
             addControl(categories);
             OriGramToggleButton senders = new OriGramToggleButton(getContext(), provider,
                     tr("Мини-аватарки отправителей", "Sender mini avatars"));
@@ -1665,8 +1665,11 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             OriGramActionButton exceptions=new OriGramActionButton(getContext(),provider,OriGramActionButton.Kind.COLLECTION, "");
             exceptions.setExceptionStyle(true);
             exceptions.setMinHeight(dp(54));
-            Runnable updateExceptions=()->exceptions.setText(tr("Индивидуальные формы","Individual shapes")
-                    +" · "+OriGramAvatarExceptions.count());
+            Runnable updateExceptions=()-> {
+                exceptions.setText(tr("Индивидуальные формы","Individual shapes")
+                        +" · "+OriGramAvatarExceptions.count());
+                OriGramInlineLabelIcon.apply(exceptions, R.drawable.origram_control_roundness);
+            };
             updateExceptions.run();
             exceptions.setOnClickListener(v->OriGramAvatarExceptionsDialog.show(getContext(),account,provider,russian,()->{
                 updateExceptions.run();
@@ -2457,9 +2460,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         }
     }
 
-    private TextView avatarCategory(String label,Runnable open){
+    private TextView avatarCategory(String label,int icon,Runnable open){
         OriGramActionButton item = new OriGramActionButton(getContext(), provider,
                 OriGramActionButton.Kind.ACTION, label);
+        OriGramInlineLabelIcon.apply(item, icon);
         item.setOnClickListener(v -> open.run());
         return item;
     }

@@ -34,3 +34,7 @@ Scope: settings dashboard, inline labels (toggles, dropdowns and sliders), perso
 ## Verification limits
 
 The source and resource mapping were audited remotely. An Android build and a screenshot comparison on the actual device are still needed; this is not a claim that every rendered screen or every non-settings icon has been visually tested.
+
+## 0.3.117 — missing label coverage
+
+Checked current media picker, chat-list/header, navigation, drawer, message appearance, logic, font and weather editors. Added missing labels for all four media picker controls, two unmapped weather keys and the fireworks test action, developer compact mode, variable font axis controls/reset, avatar category buttons and dynamic exception count. The latter reapplies the inline icon after every label refresh. Existing native resources and the shared optical normalizer are reused. Section headings and color swatches are not settings controls. Static source checks only; Android build and device checks remain outstanding.
