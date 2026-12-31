@@ -272,8 +272,43 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private final boolean[] replaceFragmentAtPosition = new boolean[TABS_COUNT];
 
     private static final int ANIMATOR_ID_TABS_VISIBLE = 0;
+    private static final int ANIMATOR_ID_MODAL_TABS_VISIBLE = 1;
     private final BoolAnimator animatorTabsVisible = new BoolAnimator(ANIMATOR_ID_TABS_VISIBLE,
         this, CubicBezierInterpolator.EASE_OUT_QUINT, 380, true);
+    private final BoolAnimator animatorModalTabsVisible = new BoolAnimator(ANIMATOR_ID_MODAL_TABS_VISIBLE,
+        this, CubicBezierInterpolator.EASE_OUT_QUINT, 220, true);
+    private final java.util.HashSet<View> modalTabBlockers = new java.util.HashSet<>();
+
+    /** Only sheets hosted inside a pager page can be covered by our floating capsule.
+     * Each attached sheet owns a blocker until its container is actually removed. */
+    public static MainTabsActivity blockCapsuleForSheet(BaseFragment host, View sheetContainer) {
+        if (host == null || host.getParentLayout() == null) return null;
+        BaseFragment root = host.getParentLayout().getLastFragment();
+        if (!(root instanceof MainTabsActivity)) return null;
+        MainTabsActivity tabs = (MainTabsActivity) root;
+        android.view.ViewParent parent = sheetContainer.getParent();
+        while (parent != null && parent != tabs.contentView) {
+            parent = parent.getParent();
+        }
+        if (parent == null && host != tabs) return null;
+        if (tabs.modalTabBlockers.add(sheetContainer)) {
+            tabs.animatorModalTabsVisible.setValue(false, true);
+            tabs.checkUi_tabsPosition();
+            if (tabs.accountSwitchHint != null) tabs.accountSwitchHint.hide();
+        }
+        return tabs;
+    }
+
+    public void unblockCapsuleForSheet(View sheetContainer) {
+        if (modalTabBlockers.remove(sheetContainer) && modalTabBlockers.isEmpty()) {
+            animatorModalTabsVisible.setValue(true, true);
+            checkUi_tabsPosition();
+        }
+    }
+
+    private float capsuleVisibilityFactor() {
+        return animatorTabsVisible.getFloatValue() * animatorModalTabsVisible.getFloatValue();
+    }
 
 
     private IUpdateLayout updateLayout;
@@ -672,7 +707,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         contentView.addView(fadeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.BOTTOM));
 
-        tabsViewWrapper = new FrameLayout(context);
+        tabsViewWrapper = new FrameLayout(context) {
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent event) {
+                if (!modalTabBlockers.isEmpty()) return false;
+                return super.dispatchTouchEvent(event);
+            }
+        };
         tabsViewWrapper.setOnClickListener(v -> {});
         tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         tabsViewWrapper.setClipToPadding(false);
@@ -1799,7 +1840,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public void onFactorChanged(int id, float factor, float fraction, FactorAnimator callee) {
-        if (id == ANIMATOR_ID_TABS_VISIBLE) {
+        if (id == ANIMATOR_ID_TABS_VISIBLE || id == ANIMATOR_ID_MODAL_TABS_VISIBLE) {
             checkUi_tabsPosition();
             checkUi_fadeView();
         }
@@ -1813,7 +1854,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         final float animatedPosition = viewPager.getPositionAnimated();
         final float isProfile = 1f - MathUtils.clamp(Math.abs(positionProfile() - animatedPosition), 0, 1);
         final float hide = 1f - AndroidUtilities.getNavigationBarThirdButtonsFactor(0, 1f, navigationBarHeight);
-        float alpha = (1f - isProfile * hide) * animatorTabsVisible.getFloatValue();
+        float alpha = (1f - isProfile * hide) * capsuleVisibilityFactor();
         if (tabletLayout || oriGramCapsuleHidden) {
             alpha = 0.0f;
         }
@@ -1830,7 +1871,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         final int normalY = -(updateLayoutHeight);
         final int hiddenY = normalY + dp(40);
 
-        final float factor = oriGramCapsuleHidden ? 0f : animatorTabsVisible.getFloatValue();
+        final float factor = oriGramCapsuleHidden ? 0f : capsuleVisibilityFactor();
         final float scale = lerp(0.85f, 1f, factor);
 
         tabsViewWrapper.setTranslationY(lerp(hiddenY, normalY, factor));
@@ -1838,8 +1879,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView.setEnabled(factor > 1);
         tabsView.setAlpha(factor);
         tabsView.setVisibility(factor > 0 ? View.VISIBLE : View.GONE);
-        tabsViewWrapper.setVisibility(oriGramCapsuleHidden ? View.GONE : View.VISIBLE);
-        tabsViewWrapper.setImportantForAccessibility(oriGramCapsuleHidden
+        tabsViewWrapper.setVisibility(oriGramCapsuleHidden || factor <= 0f ? View.GONE : View.VISIBLE);
+        tabsViewWrapper.setImportantForAccessibility(oriGramCapsuleHidden || !modalTabBlockers.isEmpty() || factor <= 0f
                 ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
     }
 

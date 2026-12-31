@@ -273,6 +273,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private boolean oriGramInteractiveBackground;
     private boolean oriGramInteractiveAttached;
     private boolean oriGramModalAttached;
+    private org.telegram.ui.MainTabsActivity oriGramCapsuleBlockerHost;
     private BottomSheet oriGramModalParent, oriGramModalChild;
     private boolean oriGramModalHostRequested;
     private BaseFragment oriGramWindowHost;
@@ -1723,6 +1724,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             @Override
             protected void onAttachedToWindow() {
                 super.onAttachedToWindow();
+                if (attachedFragment != null && !oriGramInteractiveBackground && !oriGramInteractiveAttached) {
+                    oriGramCapsuleBlockerHost = org.telegram.ui.MainTabsActivity.blockCapsuleForSheet(attachedFragment, this);
+                }
                 Bulletin.addDelegate(this, new Bulletin.Delegate() {
                     @Override
                     public int getTopOffset(int tag) {
@@ -1739,6 +1743,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             @Override
             protected void onDetachedFromWindow() {
                 super.onDetachedFromWindow();
+                if (oriGramCapsuleBlockerHost != null) {
+                    oriGramCapsuleBlockerHost.unblockCapsuleForSheet(this);
+                    oriGramCapsuleBlockerHost = null;
+                }
                 org.telegram.ui.Components.OriGramSnowEngine.releaseWeatherOverlay(this);
                 Bulletin.removeDelegate(this);
             }
