@@ -34,6 +34,8 @@ public final class OriGramComposerPreview extends FrameLayout {
     private final ArrayList<ChatAttachAlert.OriGramAttachmentDraftInfo> drafts = new ArrayList<>();
     private int options = -1;
     private int textSize = -1;
+    private final Runnable mountPreview = this::mountPreviewNow;
+    private final Runnable releasePreview = this::releasePreviewIfDetached;
 
     public OriGramComposerPreview(Context context, Theme.ResourcesProvider provider) {
         super(context);
@@ -46,7 +48,19 @@ public final class OriGramComposerPreview extends FrameLayout {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (composer != null) return;
+        AndroidUtilities.cancelRunOnUIThread(releasePreview);
+        AndroidUtilities.cancelRunOnUIThread(mountPreview);
+        // RecyclerView can attach/detach the overview while another editor opens.
+        // Never mutate its child tree from inside the framework's attach traversal.
+        AndroidUtilities.runOnUIThread(mountPreview);
+    }
+
+    private void mountPreviewNow() {
+        if (!isAttachedToWindow()) return;
+        if (composer != null) {
+            refreshOptions();
+            return;
+        }
         Activity activity = AndroidUtilities.findActivity(getContext());
         if (activity == null) return;
         host = new SizeNotifierFrameLayout(getContext());
@@ -180,15 +194,25 @@ public final class OriGramComposerPreview extends FrameLayout {
 
 
     @Override protected void onDetachedFromWindow() {
+        AndroidUtilities.cancelRunOnUIThread(mountPreview);
+        AndroidUtilities.cancelRunOnUIThread(releasePreview);
+        super.onDetachedFromWindow();
+        // Complete the Android detach traversal before destroying or removing
+        // descendants. A recycled row may also be reattached in the same frame.
+        AndroidUtilities.runOnUIThread(releasePreview);
+    }
+
+    private void releasePreviewIfDetached() {
+        if (isAttachedToWindow()) return;
         dismissMediaSample();
-        if (composer != null) composer.onDestroy();
         final SizeNotifierFrameLayout oldHost = host;
+        final ChatActivityEnterView oldComposer = composer;
         composer = null;
         island = null;
         host = null;
         surface = null;
         drafts.clear();
-        super.onDetachedFromWindow();
+        if (oldComposer != null) oldComposer.onDestroy();
         if (oldHost != null && oldHost.getParent() == this) removeView(oldHost);
     }
 }
