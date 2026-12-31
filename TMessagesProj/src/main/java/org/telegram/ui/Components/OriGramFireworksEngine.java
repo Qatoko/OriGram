@@ -21,6 +21,7 @@ public final class OriGramFireworksEngine {
     private static final int[] DEFAULT_VALUES = {12, 40, 100, 65, 4, 3};
     private static final int[] MIN = {1, 20, 50, 20, 2, 3}, MAX = {60, 80, 150, 100, 6, 3};
     private static final int[] values = DEFAULT_VALUES.clone();
+    private static final int[] NATURAL_COLORS = {0xffff797e, 0xfff9d66d, 0xff77e1ca, 0xffa995ff, 0xff82c8ff, 0xffef9add};
     private static final long FLIGHT = 720L, LIFE = 1750L, TOTAL = FLIGHT + LIFE;
     private static final int CAP = 8, PARTICLES = 80;
     private static final Burst[] bursts = new Burst[CAP];
@@ -68,12 +69,14 @@ public final class OriGramFireworksEngine {
     private static final class Burst {
         long start;
         float x,y,origin,scale,opacity;
+        int naturalColor;
         final float[] dx=new float[PARTICLES],dy=new float[PARTICLES],radius=new float[PARTICLES],brightness=new float[PARTICLES];
         void init(long at){
             start=at;x=.13f+random.nextFloat()*.74f;y=.16f+random.nextFloat()*.48f;
             origin=Math.max(.04f,Math.min(.96f,x+(random.nextFloat()-.5f)*.24f));
             scale=.65f+random.nextFloat()*.65f;
             opacity=.45f+random.nextFloat()*.35f;
+            naturalColor=NATURAL_COLORS[random.nextInt(NATURAL_COLORS.length)];
             for(int i=0;i<PARTICLES;i++){
                 double angle=i*2.399963229728653+random.nextFloat()*.13;
                 float speed=.38f+.62f*(float)Math.sqrt(random.nextFloat());
@@ -125,11 +128,12 @@ public final class OriGramFireworksEngine {
         canvas.translate(-location[0],-location[1]);
         float baseSize=Math.min(screen.x,screen.y)*.24f;
         int accent=OriGramDecorColors.color(OriGramDecorColors.FIREWORKS);
+        boolean natural=OriGramDecorColors.isDefault(OriGramDecorColors.FIREWORKS);
         for(Burst b:bursts){
             long age=now-b.start;
             if(b.start==0||age<0||age>TOTAL)continue;
             float x=b.x*screen.x,y=b.y*screen.y,size=baseSize*b.scale;
-            int ink=accent;
+            int ink=natural?b.naturalColor:accent;
             if(age<FLIGHT){
                 float t=age/(float)FLIGHT;
                 float py=screen.y+(y-screen.y)*(1f-(1f-t)*(1f-t));
@@ -158,7 +162,7 @@ public final class OriGramFireworksEngine {
         if(!enabled())return;
         float size=Math.min(width,height)*.16f;
         for(int n=0;n<2;n++){
-            int ink=OriGramDecorColors.color(OriGramDecorColors.FIREWORKS);
+            int ink=OriGramDecorColors.isDefault(OriGramDecorColors.FIREWORKS)?NATURAL_COLORS[n]:OriGramDecorColors.color(OriGramDecorColors.FIREWORKS);
             for(int i=0;i<Math.min(values[1],40);i++){
                 paint.setColor(ink);paint.setAlpha(45+(i*29+n*17)%115);
                 double angle=i*2.399963229728653;
