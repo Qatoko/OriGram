@@ -892,6 +892,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 onBackInvokedCallback = new OnBackInvokedCallback() {
                     @Override
                     public void onBackInvoked() {
+                        if (org.telegram.ui.Components.OriGramSheetMotion.invokeWindowBack(LaunchActivity.this)) return;
                         if (AndroidUtilities.isTablet()) {
                             onBackPressed();
                             return;

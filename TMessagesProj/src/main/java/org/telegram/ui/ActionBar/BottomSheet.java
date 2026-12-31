@@ -288,6 +288,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private float oriGramBackCloseTarget = Float.NaN;
     private boolean oriGramPredictiveBackRequested;
     private Activity oriGramActivityBackOwner;
+    private Activity oriGramBackHost;
     private float oriGramHandleAccentFrom, oriGramHandleAccentTo;
     private long oriGramHandleAccentStarted;
     private boolean applyBottomPadding = true;
@@ -2144,19 +2145,33 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     protected void onStart() {
         super.onStart();
         if (supportsOriGramPredictiveBack() && attachedFragment == null) {
-            if (oriGramBackCleanup != null) oriGramBackCleanup.run();
+            clearOriGramBackRoute();
+            Activity owner = oriGramActivityBackOwner != null ? oriGramActivityBackOwner : oriGramBackHost;
+            if (owner == null && oriGramWindowHost != null) owner = oriGramWindowHost.getParentActivity();
+            if (owner == null) owner = AndroidUtilities.findActivity(getContext());
             oriGramBackCleanup = OriGramSheetMotion.registerPredictiveBack(
-                    getWindow(), oriGramActivityBackOwner, this::createOriGramBackMotion, this::onBackPressed);
+                    getWindow(), owner, this::createOriGramBackMotion, this::onBackPressed);
+        }
+    }
+
+    private void clearOriGramBackRoute() {
+        if (oriGramBackCleanup != null) {
+            Runnable cleanup = oriGramBackCleanup;
+            oriGramBackCleanup = null;
+            cleanup.run();
         }
     }
 
     @Override
     protected void onStop() {
-        if (oriGramBackCleanup != null) {
-            oriGramBackCleanup.run();
-            oriGramBackCleanup = null;
-        }
+        clearOriGramBackRoute();
         super.onStop();
+    }
+
+    /** Route Back to this dialog even when its themed context hides the host.
+     * Unlike setOriGramActivityBackOwner this does not change window focus or IME flags. */
+    public void setOriGramBackHost(Activity host) {
+        oriGramBackHost = host;
     }
 
     /** Keep a non-input window above the Activity's navigation chrome while
@@ -2342,6 +2357,12 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             super.show();
         }
         setShowing(true);
+        if (attachedFragment != null && supportsOriGramPredictiveBack()) {
+            clearOriGramBackRoute();
+            oriGramBackCleanup = OriGramSheetMotion.registerAttachedActivityBack(
+                    attachedFragment.getParentActivity(), container,
+                    this::createOriGramBackMotion, this::onAttachedBackPressed);
+        }
         syncOriGramNavigationSurface();
         if (focusable && !oriGramInteractiveAttached) {
             getWindow().setSoftInputMode(focusableSoftInputMode);
@@ -3171,6 +3192,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     public void dismissInternal() {
+        // Keep ownership during the closing animation; release only when removed.
+        if (attachedFragment != null) clearOriGramBackRoute();
         if (oriGramModalParent != null) {
             if (oriGramModalParent.oriGramModalChild == this) oriGramModalParent.oriGramModalChild = null;
             oriGramModalParent = null;

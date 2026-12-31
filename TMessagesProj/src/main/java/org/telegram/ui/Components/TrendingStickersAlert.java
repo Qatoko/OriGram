@@ -14,6 +14,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.ui.ContentPreviewViewer;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -33,6 +34,7 @@ public class TrendingStickersAlert extends BottomSheet {
 
     public TrendingStickersAlert(@NonNull Context context, BaseFragment parentFragment, TrendingStickersLayout trendingStickersLayout, Theme.ResourcesProvider resourcesProvider) {
         super(context, true, resourcesProvider);
+        if (parentFragment != null) setOriGramBackHost(parentFragment.getParentActivity());
         setOriGramDragHandle(true);
         setOriGramCompactHandlePadding(true);
         setOriGramPredictiveBackRequested(true);
@@ -88,6 +90,19 @@ public class TrendingStickersAlert extends BottomSheet {
 
     public void setHeavyOperationsEnabled(boolean enabled) {
         NotificationCenter.getGlobalInstance().postNotificationName(enabled ? NotificationCenter.startAllHeavyOperations : NotificationCenter.stopAllHeavyOperations, 2);
+    }
+
+    @Override public OriGramSheetMotion.BackMotion createOriGramBackMotion() {
+        if (ContentPreviewViewer.hasInstance() && ContentPreviewViewer.getInstance().isVisible()) return null;
+        return super.createOriGramBackMotion();
+    }
+
+    @Override public void onBackPressed() {
+        if (ContentPreviewViewer.hasInstance() && ContentPreviewViewer.getInstance().isVisible()) {
+            ContentPreviewViewer.getInstance().closeWithMenu();
+            return;
+        }
+        super.onBackPressed();
     }
 
     @Override

@@ -261,6 +261,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
     private EmojiPacksAlert(BaseFragment fragment, Context context, Theme.ResourcesProvider resourceProvider, ArrayList<TLGen_InputStickerSet> stickerSets, TLObject parentObject) {
         super(context, false, resourceProvider = fragment != null && fragment.getResourceProvider() != null ? fragment.getResourceProvider() : resourceProvider);
         this.fragment = fragment;
+        if (fragment != null) setOriGramBackHost(fragment.getParentActivity());
         setOriGramDragHandle(true);
         setOriGramCompactHandlePadding(true);
         setOriGramPredictiveBackRequested(true);

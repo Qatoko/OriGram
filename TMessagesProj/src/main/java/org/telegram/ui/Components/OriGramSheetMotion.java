@@ -295,6 +295,7 @@ public final class OriGramSheetMotion {
     private static final class WindowBackRoute {
         final android.view.Window window;
         final android.app.Activity owner;
+        final View anchor;
         final java.util.function.Supplier<BackMotion> begin;
         final Runnable fallback;
 
@@ -305,8 +306,14 @@ public final class OriGramSheetMotion {
 
         WindowBackRoute(android.view.Window window, android.app.Activity owner,
                         java.util.function.Supplier<BackMotion> begin, Runnable fallback) {
+            this(window, owner, null, begin, fallback);
+        }
+
+        WindowBackRoute(android.view.Window window, android.app.Activity owner, View anchor,
+                        java.util.function.Supplier<BackMotion> begin, Runnable fallback) {
             this.window = window;
             this.owner = owner;
+            this.anchor = anchor;
             this.begin = begin;
             this.fallback = fallback;
         }
@@ -318,6 +325,7 @@ public final class OriGramSheetMotion {
             WindowBackRoute route = windowBackRoutes.get(i);
             View decor = route.window.peekDecorView();
             if (decor != null && decor.isAttachedToWindow() && decor.isShown()
+                    && (route.anchor == null || route.anchor.isAttachedToWindow() && route.anchor.isShown())
                     && (route.owner == activity || AndroidUtilities.findActivity(decor.getContext()) == activity
                     || AndroidUtilities.findActivity(route.window.getContext()) == activity)) {
                 return route;
@@ -351,9 +359,14 @@ public final class OriGramSheetMotion {
      * so root-screen navigation cannot claim the gesture before the panel. */
     public static Runnable registerAttachedActivityBack(android.app.Activity activity,
             java.util.function.Supplier<BackMotion> begin, Runnable fallback) {
-        if (android.os.Build.VERSION.SDK_INT < 34 || activity == null
+        return registerAttachedActivityBack(activity, null, begin, fallback);
+    }
+
+    public static Runnable registerAttachedActivityBack(android.app.Activity activity, View anchor,
+            java.util.function.Supplier<BackMotion> begin, Runnable fallback) {
+        if (android.os.Build.VERSION.SDK_INT < 33 || activity == null
                 || activity.getWindow() == null) return () -> {};
-        WindowBackRoute route = new WindowBackRoute(activity.getWindow(), activity, begin, fallback);
+        WindowBackRoute route = new WindowBackRoute(activity.getWindow(), activity, anchor, begin, fallback);
         windowBackRoutes.add(route);
         return () -> windowBackRoutes.remove(route);
     }
@@ -370,9 +383,12 @@ public final class OriGramSheetMotion {
         // A gesture begun while a menu or an opening animation owns Back
         // must not acquire a different panel halfway through its progress.
         View decor = route.window.peekDecorView();
+        final boolean registered = windowBackRoutes.contains(route);
         return BackMotion.consume(decor, () -> {
             WindowBackRoute current = activityWindowRoute(activity);
-            if (current != null && current.window == route.window) route.fallback.run();
+            if (current == route || !registered && current != null
+                    && current.anchor == null && current.window == route.window
+                    && !windowBackRoutes.contains(current)) route.fallback.run();
         });
     }
 
@@ -396,10 +412,11 @@ public final class OriGramSheetMotion {
      * focus state cannot reliably identify the Activity dispatcher. */
     public static Runnable registerPredictiveBack(android.view.Window window, android.app.Activity owner,
             java.util.function.Supplier<BackMotion> begin, Runnable fallback) {
-        if (android.os.Build.VERSION.SDK_INT < 34 || window == null) return () -> {};
+        if (android.os.Build.VERSION.SDK_INT < 33 || window == null) return () -> {};
         WindowBackRoute route = new WindowBackRoute(window, owner, begin, fallback);
         windowBackRoutes.add(route);
-        Runnable cleanup = PredictiveBackApi34.register(window, begin, fallback, false);
+        Runnable cleanup = android.os.Build.VERSION.SDK_INT >= 34
+                ? PredictiveBackApi34.register(window, begin, fallback, false) : () -> {};
         return () -> {
             windowBackRoutes.remove(route);
             cleanup.run();
