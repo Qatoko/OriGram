@@ -3096,8 +3096,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     @Override
     public boolean onBackPressed(boolean invoked) {
+        // The shared dropdown overlay is above every inline preview editor.
+        // Consume Back before any editor can close, including predictive probes.
+        if (closeOpenMenuOverlay(invoked)) return false;
         if (simplePreviewEditor != null) {
-            if (closeOpenMenuOverlay(invoked) || simplePreviewEditor.handleBack(invoked)) return false;
+            if (simplePreviewEditor.handleBack(invoked)) return false;
             if (invoked) closeSimplePreviewEditor(true);
             return false;
         }
@@ -5739,10 +5742,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
-                    if (chatAppearanceEditor != null) {
-                        if (simpleActionBar.isSearchFieldVisible()) simpleActionBar.closeSearchField();
-                        else closeChatAppearance(true);
-                    } else if (onBackPressed(true)) finishFragment();
+                    if (onBackPressed(true)) finishFragment();
                 } else if (id == create_theme) {
                     createNewTheme();
                 } else if (id == share_theme) {
