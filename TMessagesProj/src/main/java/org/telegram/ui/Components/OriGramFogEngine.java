@@ -54,7 +54,7 @@ public final class OriGramFogEngine {
         options[1] = options[2] = options[4] = true;
         shakeSeconds = Math.max(1, Math.min(30, p.getInt("shake_seconds", 5)));
         for (int i = 0; i < values.length; i++) values[i] = Math.max(0, Math.min(100, p.getInt(VALUE_KEYS[i], values[i])));
-        style = Math.max(0, Math.min(3, p.getInt("style", 3)));
+        style = 3;
         loaded = true;
         if (options[0]) { fadeTo = 1f; fadeStart = SystemClock.uptimeMillis(); }
     }

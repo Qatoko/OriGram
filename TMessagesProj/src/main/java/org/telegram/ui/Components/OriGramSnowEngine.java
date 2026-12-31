@@ -392,7 +392,7 @@ public final class OriGramSnowEngine {
         options[5] = p.getBoolean("fall_over_messages", false);
         options[6] = p.getBoolean("shake_caps", true);
         shakeAction = Math.max(0, Math.min(2, p.getInt("snow_shake_action", options[6] ? 1 : 0)));
-        accentSnow = p.getBoolean("accent_snow", true);
+        accentSnow = true;
         tiltEnabled = p.getBoolean("tilt_enabled", true);
         garlandEnabled = p.getBoolean("garland_enabled", false);
         garlandPlacement = readDecorTargets(p, "garland");
@@ -406,13 +406,13 @@ public final class OriGramSnowEngine {
             p.edit().putInt("snow_targets", snowTargets).remove("avatar_decoration")
                     .remove("decor_hat_layer").remove("decor_over_hat").apply();
         }
-        garlandPalette = Math.max(0, Math.min(5, p.getInt("garland_palette", 1)));
+        garlandPalette = 1;
         pineEnabled = p.getBoolean("pine_enabled", false);
         pinePlacement = readDecorTargets(p, "pine");
         if (p.contains("pine_targets") && p.getInt("pine_targets", FESTIVE_ALL) != pinePlacement) {
             p.edit().putInt("pine_targets", pinePlacement).apply();
         }
-        pinePalette = Math.max(0, Math.min(PINE_COLORS.length - 1, p.getInt("pine_palette", 6)));
+        pinePalette = 6;
         pineDensity = Math.max(100, Math.min(170, p.getInt("pine_density", 130)));
         garlandAround = p.getBoolean("garland_around", false);
         pineAround = p.getBoolean("pine_around", false);
@@ -1878,7 +1878,6 @@ public final class OriGramSnowEngine {
 
     public static void onDeviceShake(float force) {
         if (cameraActive() || ApplicationLoader.mainInterfacePaused) return;
-        OriGramFireworksEngine.shake(force);
         OriGramLeafEngine.shake(force);
         OriGramFogEngine.shake(force);
         OriGramFrostEngine.shake(force);

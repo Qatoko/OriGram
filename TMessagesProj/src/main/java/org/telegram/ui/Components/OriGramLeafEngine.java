@@ -60,7 +60,7 @@ public final class OriGramLeafEngine {
         for (int i=0;i<values.length;i++) values[i]=Math.max(0,Math.min(100,p.getInt(VALUE_KEYS[i],values[i])));
         options[2] = true;
         types=p.getInt("types",1)&63; if(types==0)types=1;
-        palette=Math.max(0,Math.min(4,p.getInt("palette",4)));
+        palette=4;
         loaded=true;
         if (options[0]) {
             fadeTo=1f;
