@@ -1078,7 +1078,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         refreshChatListPreview();
         if (chatAppearanceEditor != null) {
             refreshChatPreviewCell(chatAppearanceEditor.preview);
-            refreshChatPreviewCell(chatAppearanceEditor.postPreview);
             chatAppearanceEditor.refreshMediaPreview();
             chatAppearanceEditor.refreshChatUiPreview();
             chatAppearanceEditor.refreshSharedAppearanceControls(false);
@@ -1243,7 +1242,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private class ChatAppearancePreview extends AnimatedAppearancePreview {
         private int lastFontSize = SharedConfig.fontSize;
         private int lastRadius = SharedConfig.bubbleRadius;
-        private final boolean posts;
         private int lastPostOptions = postCounterOptions();
         private boolean lastExactCounts = MessageOption.EXACT_COUNTS.enabled();
         private boolean lastSeconds = SharedConfig.oriGramChatSeconds;
@@ -1304,7 +1302,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private void openSampleMenu(ChatMessageCell cell) {
             if (!isAttachedToWindow() || !isShown() || cell == null || !cell.isShown()) return;
             if (sampleMenu != null) sampleMenu.dismiss();
-            sampleMenu = OriGramMessageMenuEditor.showMessageSample(cell, ThemeActivity.this.getResourceProvider(), posts);
+            sampleMenu = OriGramMessageMenuEditor.showMessageSample(cell, ThemeActivity.this.getResourceProvider(), isPostSample(cell));
         }
 
         private ReactionsLayoutInBubble.VisibleReaction pressedPreviewReaction;
@@ -1329,13 +1327,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         ChatAppearancePreview(Context context) {
-            this(context, false);
+            super(context, 0, null, true);
+            updateHistoryPreviewOrder();
         }
 
-        ChatAppearancePreview(Context context, boolean posts) {
-            super(context, posts ? ThemePreviewMessagesCell.TYPE_ORIGRAM_POSTS : 0, null, true);
-            this.posts = posts;
-            updateHistoryPreviewOrder();
+        private boolean isPostSample(ChatMessageCell cell) {
+            return cell != null && cell.getMessageObject() != null
+                    && cell.getMessageObject().messageOwner != null && cell.getMessageObject().messageOwner.post;
         }
 
         private ValueAnimator styleAnimator;
@@ -1367,7 +1365,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void updateHistoryPreviewOrder() {
-            boolean reverse = !posts && MessageOption.REVERSE_MESSAGE_HISTORY.enabled();
+            boolean reverse = MessageOption.REVERSE_MESSAGE_HISTORY.enabled();
             if (reverse == lastReverseHistory) return;
             lastReverseHistory = reverse;
             // Keep each native message cell and its state, only rearrange the views.
@@ -1396,7 +1394,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         void beginPostCounterTransition(int nextOptions) {
-            if (!posts) return;
             int current = postCounterOptions();
             if (current == nextOptions) return;
             Rect affected = new Rect();
@@ -1457,7 +1454,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             boolean mediaSpoilers = lastRevealMedia != revealMedia;
             boolean forwarded = lastForwardDate != forwardDate;
             boolean edited = lastEditedIcon != editedIcon;
-            boolean counters = posts && previousPostOptions != postOptions;
+            boolean counters = previousPostOptions != postOptions;
 
             lastStickerSize = stickerSize;
             lastStickerRadius = stickerRadius;
@@ -1516,7 +1513,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
 
         private String actionFor(ChatMessageCell cell, int gesture) {
-            return OriGramMessageMenuEditor.gestureAction(posts, cell.getMessageObject().isOutOwner()
+            return OriGramMessageMenuEditor.gestureAction(isPostSample(cell), cell.getMessageObject().isOutOwner()
                     || cell.getMessageObject().isOut(), gesture);
         }
 
@@ -1565,7 +1562,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void setGestureIcon(String action) {
-            int icon = OriGramMessageMenuEditor.gestureIcon(posts, action);
+            int icon = OriGramMessageMenuEditor.gestureIcon(isPostSample(indicatorCell), action);
             gestureIcon = icon == 0 ? null : getContext().getDrawable(icon);
             if (gestureIcon != null) {
                 gestureIcon = gestureIcon.mutate();
@@ -1743,8 +1740,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 clearGestureAnimation();
                 pressedPreviewReaction = null;
                 gestureCell = null;
-                if (!posts) for (ChatMessageCell cell : getCells()) {
-                    if (cell == null || cell.getMessageObject() == null) continue;
+                for (ChatMessageCell cell : getCells()) {
+                    if (cell == null || cell.getMessageObject() == null || isPostSample(cell)) continue;
                     final TLRPC.Reaction reaction = previewReactionAt(cell, x, y);
                     if (reaction != null) {
                         gestureCell = cell;
@@ -1848,7 +1845,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     if (lastTapCell == cell && event.getDownTime() - lastTapTime <= ViewConfiguration.getDoubleTapTimeout()
                             && Math.hypot(x - lastTapX, y - lastTapY) <= ViewConfiguration.get(getContext()).getScaledDoubleTapSlop()) {
                         lastTapCell = null;
-                        if (!posts) previewDoubleTap(cell, x, y);
+                        if (!isPostSample(cell)) previewDoubleTap(cell, x, y);
                         else openSampleMenu(cell);
                     } else {
                         lastTapCell = cell;
@@ -2949,8 +2946,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         editor.flushStickerNotification();
         editor.cancelPreviewScrollRestore();
         if (editor.preview != null) editor.preview.finishGeometryTransition();
-        if (editor.postPreview != null) editor.postPreview.finishGeometryTransition();
-        for (ChatAppearancePreview sample : new ChatAppearancePreview[]{editor.preview, editor.postPreview}) {
+        for (ChatAppearancePreview sample : new ChatAppearancePreview[]{editor.preview}) {
             if (sample == null) continue;
             for (ChatMessageCell cell : sample.getCells()) {
                 if (cell != null && cell.getMessageObject() != null && cell.getMessageObject().type == MessageObject.TYPE_PHOTO)
@@ -3174,7 +3170,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private class ChatAppearanceEditor extends OriGramPreviewLayout.Host {
-        final ChatAppearancePreview preview, postPreview;
+        final ChatAppearancePreview preview;
         final LinearLayout messagePreviewContent, headerPreviewContent, composerPreviewContent;
         final org.telegram.ui.Components.OriGramComposerPreview composerPreview;
         OriGramDropdown messageMenuSetting, headerMenuSetting;
@@ -3191,12 +3187,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final LinearLayout panel;
         final ScrollView settingsScroll;
         final OriGramPreviewEditor.TabStrip tabs;
-        private static final int POSTS_TAB = 4, HEADER_TAB = 5, COMPOSER_TAB = 6, TAB_COUNT = 7;
+        private static final int HEADER_TAB = 4, COMPOSER_TAB = 5, TAB_COUNT = 6;
         final int sourceRow;
         final boolean standaloneChatUi;
         final LinearLayout[] pages = new LinearLayout[TAB_COUNT];
         final ImageView[] tabLabels = new ImageView[TAB_COUNT];
-        final int[] tabTitles = {R.string.OriGramChatTabAppearance, R.string.OriGramChatTabWallpapers, R.string.OriGramChatTabColors, R.string.OriGramChatTabActions, R.string.OriGramChatTabPosts};
+        final int[] tabTitles = {R.string.OriGramChatTabAppearance, R.string.OriGramChatTabWallpapers, R.string.OriGramChatTabColors, R.string.OriGramChatTabActions};
         final OriGramPreviewEditor.TitleView panelTitle;
         final OriGramPreviewEditor.ResetButton resetButton;
         final OriGramPreviewEditor.ResetMenu resetMenuOverlay = new OriGramPreviewEditor.ResetMenu();
@@ -3212,14 +3208,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
         boolean resetMode;
         final int[] savedScrollY = new int[TAB_COUNT];
-        final int[] savedPreviewScrollY = new int[4];
+        final int[] savedPreviewScrollY = new int[3];
         private androidx.core.view.OneShotPreDrawListener settingsScrollRestore, bodyStart;
         private int settingsRestoreTab = -1;
         private androidx.core.view.OneShotPreDrawListener previewScrollRestore;
         private int previewRestoreSection = -1;
         private boolean stickerNotificationPending;
         ValueAnimator tabColorAnimator;
-        final float[] tabFill = new float[]{1f, 0f, 0f, 0f, 0f, 0f, 0f};
+        final float[] tabFill = new float[]{1f, 0f, 0f, 0f, 0f, 0f};
         final FrameLayout colorsHost;
         PeerColorActivity nameColorEditor;
         ReactionsDoubleTapManageActivity quickReactionEditor;
@@ -3233,8 +3229,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private boolean lastMediaPreviewSize = MessageOption.SHOW_MEDIA_SIZE.enabled();
 
         private void beginMediaSpoilerTransition() {
-            if (standaloneChatUi || closing || (selectedTab != 0 && selectedTab != POSTS_TAB) || bodyMorph != null) return;
-            ChatAppearancePreview visible = selectedTab == POSTS_TAB ? postPreview : preview;
+            if (standaloneChatUi || closing || selectedTab != 0 || bodyMorph != null) return;
+            ChatAppearancePreview visible = preview;
             Rect affected = new Rect();
             for (ChatMessageCell cell : visible.getCells()) {
                 if (cell == null || cell.getMessageObject() == null) continue;
@@ -3254,7 +3250,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             lastMediaPreviewReveal = reveal;
             lastMediaPreviewSize = size;
             if (sizeChanged) {
-                for (ChatAppearancePreview sample : new ChatAppearancePreview[]{preview, postPreview}) {
+                for (ChatAppearancePreview sample : new ChatAppearancePreview[]{preview}) {
                     if (sample == null) continue;
                     if (!revealChanged) sample.finishGeometryTransition();
                     for (ChatMessageCell cell : sample.getCells()) {
@@ -3304,8 +3300,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             AndroidUtilities.runOnUIThread(notifyStickerChange, 120);
         }
         private void beginMessageMetadataTransition(MessageOption option) {
-            if (!standaloneChatUi && !closing && (selectedTab == 0 || selectedTab == POSTS_TAB) && bodyMorph == null) {
-                (selectedTab == POSTS_TAB ? postPreview : preview).beginMetadataTransition(option);
+            if (!standaloneChatUi && !closing && selectedTab == 0 && bodyMorph == null) {
+                preview.beginMetadataTransition(option);
             }
         }
 
@@ -3342,9 +3338,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final OriGramSettingsCapsules.Dependency postReactionDependency;
 
         private void beginPostCounterTransition(int mask, boolean reset) {
-            if (postPreview == null || closing || selectedTab != POSTS_TAB || bodyMorph != null) return;
-            int current = postPreview.postCounterOptions();
-            postPreview.beginPostCounterTransition(reset ? current & ~mask : current ^ mask);
+            if (preview == null || closing || selectedTab != 0 || bodyMorph != null) return;
+            int current = preview.postCounterOptions();
+            preview.beginPostCounterTransition(reset ? current & ~mask : current ^ mask);
         }
 
         private org.telegram.ui.Components.OriGramToggleButton postSwitch(Context context, int label, MessageOption option, int icon) {
@@ -3409,7 +3405,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 @Override public boolean dispatchTouchEvent(MotionEvent event) {
                     if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                         if (preview != null) preview.finishGeometryTransition();
-                        if (postPreview != null) postPreview.finishGeometryTransition();
                     }
                     return super.dispatchTouchEvent(event);
                 }
@@ -3424,7 +3419,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             // Standalone header/composer editors must not allocate hidden message
             // trees or initialize unrelated native preview components.
             preview = standaloneChatUi ? null : new ChatAppearancePreview(context);
-            postPreview = standaloneChatUi ? null : new ChatAppearancePreview(context, true);
             messagePreviewContent = new LinearLayout(context);
             messagePreviewContent.setOrientation(VERTICAL);
             if (preview != null) {
@@ -3525,7 +3519,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             tabs.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             tabs.setClipToOutline(true);
             tabs.setPadding(dp(3), dp(3), dp(3), dp(3));
-            int[] tabIcons = {R.drawable.msg_edit, R.drawable.msg_background, R.drawable.msg_colors, R.drawable.input_smile, R.drawable.msg_channel, R.drawable.msg_contacts, R.drawable.origram_control_text};
+            int[] tabIcons = {R.drawable.msg_edit, R.drawable.msg_background, R.drawable.msg_colors, R.drawable.input_smile, R.drawable.msg_contacts, R.drawable.origram_control_text};
             for (int i = 0; i < tabLabels.length; i++) {
                 final int index = i;
                 ImageView label = panelIcon(context, tabIcons[i], tabTitle(i));
@@ -3571,7 +3565,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 int resetTarget = -1;
                 @Override public boolean dispatchTouchEvent(MotionEvent event) {
                     if (pendingTab >= 0 && event.getActionMasked() != MotionEvent.ACTION_CANCEL) return true;
-                    if (!resetMode || selectedTab != 0 && selectedTab != 3 && selectedTab != POSTS_TAB && !isChatUiTab(selectedTab)) return super.dispatchTouchEvent(event);
+                    if (!resetMode || selectedTab != 0 && selectedTab != 3 && !isChatUiTab(selectedTab)) return super.dispatchTouchEvent(event);
                     switch (event.getActionMasked()) {
                         case MotionEvent.ACTION_DOWN:
                             resetX = event.getRawX();
@@ -3629,7 +3623,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     resetMenuOverlay.showControl((FrameLayout) getParent(), target, getResourceProvider(),
                             () -> resetChatControl(-1), this::resetAllChatControls);
             }, () -> !closing && pendingTab < 0 && bodyMorph == null && !resetMenuOverlay.isOpen()
-                    && (selectedTab == 0 || selectedTab == 3 || selectedTab == POSTS_TAB || isChatUiTab(selectedTab))
+                    && (selectedTab == 0 || selectedTab == 3 || isChatUiTab(selectedTab))
                     && getParent() instanceof FrameLayout);
             settingsScroll.setVerticalScrollBarEnabled(false);
             settingsScroll.setFillViewport(false);
@@ -3747,7 +3741,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             postMultipleTypes = postSwitch(context, R.string.OriGramPostReactionMultipleTypes, MessageOption.POST_REACTION_MULTIPLE_TYPES, R.drawable.msg_reactions);
             postPaid = postSwitch(context, R.string.OriGramPostReactionPaid, MessageOption.POST_REACTION_PAID, R.drawable.msg_emoji_gem);
             for (View control : new View[]{postForwards, postReactions, postMultipleTypes, postPaid}) {
-                pages[POSTS_TAB].addView(control, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+                content.addView(control, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             }
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.MessagesSettings)),
@@ -3761,8 +3755,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.StickersName)),
                     stickerSize, stickerRadius);
-            OriGramSettingsCapsules.wrap(pages[POSTS_TAB], getResourceProvider(), null, postForwards);
-            OriGramSettingsCapsules.Group reactionGroup = OriGramSettingsCapsules.wrap(pages[POSTS_TAB], getResourceProvider(),
+            OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, postForwards);
+            OriGramSettingsCapsules.Group reactionGroup = OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.NotificationReactions)),
                     postReactions, postMultipleTypes, postPaid);
             postReactionDependency = OriGramSettingsCapsules.dependentRows(reactionGroup, postReactions, postMultipleTypes, postPaid);
@@ -4351,7 +4345,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void setResetMode(boolean value) {
-            resetMode = value && (selectedTab == 0 || selectedTab == 3 || selectedTab == POSTS_TAB || isChatUiTab(selectedTab)) && pendingTab < 0;
+            resetMode = value && (selectedTab == 0 || selectedTab == 3 || isChatUiTab(selectedTab)) && pendingTab < 0;
             updatePanelTitle();
         }
 
@@ -4373,8 +4367,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private View[] resetControls() {
             if (selectedTab == 3) return new View[]{messageMenuSetting, gestureSettings[0], gestureSettings[1], gestureSettings[2]};
             return isChatUiTab(selectedTab) ? chatUiResetControls(selectedTab)
-                    : selectedTab == POSTS_TAB ? new View[]{postForwards, postReactions, postMultipleTypes, postPaid}
-                    : new View[]{fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects, editedIcon, revealTextSpoilers, revealMediaSpoilers, showMediaSize, stickerSize, stickerRadius, reverseHistory, plainMessageStyle};
+                    : new View[]{fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects, editedIcon, revealTextSpoilers, revealMediaSpoilers, showMediaSize, stickerSize, stickerRadius, reverseHistory, plainMessageStyle, postForwards, postReactions, postMultipleTypes, postPaid};
         }
 
         private int findResetControl(float x, float y) {
@@ -4456,23 +4449,24 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
                 return;
             }
-            if (selectedTab == POSTS_TAB) {
+            if (which == -1 || which >= 14 && which <= 17) {
                 int mask = which == -1 ? ChatAppearancePreview.POST_FORWARDS | ChatAppearancePreview.POST_TOTAL
                         | ChatAppearancePreview.POST_MULTIPLE | ChatAppearancePreview.POST_PAID
-                        : which == 0 ? ChatAppearancePreview.POST_FORWARDS
-                        : which == 1 ? ChatAppearancePreview.POST_TOTAL
-                        : which == 2 ? ChatAppearancePreview.POST_MULTIPLE
-                        : which == 3 ? ChatAppearancePreview.POST_PAID : 0;
+                        : which == 14 ? ChatAppearancePreview.POST_FORWARDS
+                        : which == 15 ? ChatAppearancePreview.POST_TOTAL
+                        : which == 16 ? ChatAppearancePreview.POST_MULTIPLE : ChatAppearancePreview.POST_PAID;
                 beginPostCounterTransition(mask, true);
-                if (which == -1 || which == 0) MessageOption.POST_FORWARD_COUNT.set(MessageOption.POST_FORWARD_COUNT.defaultEnabled());
-                if (which == -1 || which == 1) MessageOption.POST_REACTION_TOTAL.set(MessageOption.POST_REACTION_TOTAL.defaultEnabled());
-                if (which == -1 || which == 2) MessageOption.POST_REACTION_MULTIPLE_TYPES.set(MessageOption.POST_REACTION_MULTIPLE_TYPES.defaultEnabled());
-                if (which == -1 || which == 3) MessageOption.POST_REACTION_PAID.set(MessageOption.POST_REACTION_PAID.defaultEnabled());
+                if (which == -1 || which == 14) MessageOption.POST_FORWARD_COUNT.set(MessageOption.POST_FORWARD_COUNT.defaultEnabled());
+                if (which == -1 || which == 15) MessageOption.POST_REACTION_TOTAL.set(MessageOption.POST_REACTION_TOTAL.defaultEnabled());
+                if (which == -1 || which == 16) MessageOption.POST_REACTION_MULTIPLE_TYPES.set(MessageOption.POST_REACTION_MULTIPLE_TYPES.defaultEnabled());
+                if (which == -1 || which == 17) MessageOption.POST_REACTION_PAID.set(MessageOption.POST_REACTION_PAID.defaultEnabled());
                 postReactionDependency.setExpanded(MessageOption.POST_REACTION_TOTAL.enabled(), true);
-                updateEditorColors();
-                refreshChatAppearancePreview();
                 notifyEditedIconChanged();
-                return;
+                if (which >= 14) {
+                    updateEditorColors();
+                    refreshChatAppearancePreview();
+                    return;
+                }
             }
             if (which == -1 && (SharedConfig.oriGramChatSeconds || MessageOption.NO_TAILS.enabled()
                     || MessageOption.FORWARD_DATE.enabled() || MessageOption.EDITED_ICON.enabled()
@@ -4531,7 +4525,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void showChatAppearanceReset() {
-            if (getParentActivity() == null || closing || pendingTab >= 0 || bodyMorph != null || selectedTab != 0 && selectedTab != 3 && selectedTab != POSTS_TAB && !isChatUiTab(selectedTab)) return;
+            if (getParentActivity() == null || closing || pendingTab >= 0 || bodyMorph != null || selectedTab != 0 && selectedTab != 3 && !isChatUiTab(selectedTab)) return;
             if (resetMode) {
                 setResetMode(false);
                 return;
@@ -4673,7 +4667,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private int previewSection(int tab) {
-            return tab == POSTS_TAB ? 1 : tab == HEADER_TAB ? 2 : tab == COMPOSER_TAB ? 3 : 0;
+            return tab == HEADER_TAB ? 1 : tab == COMPOSER_TAB ? 2 : 0;
         }
 
         private boolean usesSettingsScroll(int tab) { return tab != 1 && tab != 2; }
@@ -4734,14 +4728,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     oldPreview.setAlpha(1f);
                 }
                 previewViewport.removeAllViews();
-                View nextPreview = index == POSTS_TAB ? postPreview
-                        : index == HEADER_TAB ? headerPreviewContent
+                View nextPreview = index == HEADER_TAB ? headerPreviewContent
                         : index == COMPOSER_TAB ? composerPreviewContent : messagePreviewContent;
                 previewViewport.addView(nextPreview, new ScrollView.LayoutParams(-1, -2));
                 previewViewport.scrollTo(0, 0);
                 restorePreviewScroll(nextPreview, nextSection);
                 if (isChatUiTab(index)) refreshChatUiPreview();
-                else (index == POSTS_TAB ? postPreview : preview).refreshAppearance();
+                else if (preview != null) preview.refreshAppearance();
                 nextPreview.animate().cancel();
                 boolean fadePreview = animate && nextPreview.isShown()
                         && nextPreview.getWindowVisibility() == View.VISIBLE
@@ -5675,7 +5668,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
             if (chatAppearanceEditor != null) {
                 refreshChatPreviewCell(chatAppearanceEditor.preview);
-                refreshChatPreviewCell(chatAppearanceEditor.postPreview);
             }
             updateMenuItem();
         } else if (id == NotificationCenter.webBrowserSettingsUpdate) {
@@ -7299,7 +7291,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (chatAppearanceEditor.wallpaperBrowser != null) chatAppearanceEditor.wallpaperBrowser.onResume();
             chatAppearanceEditor.updateEditorColors();
             refreshChatPreviewCell(chatAppearanceEditor.preview);
-            refreshChatPreviewCell(chatAppearanceEditor.postPreview);
         }
     }
 
