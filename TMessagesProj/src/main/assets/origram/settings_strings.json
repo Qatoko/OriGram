@@ -1,5 +1,10 @@
 {
   "en": {
+    "loading_devices": "Loading devices…",
+    "loading_web_sessions": "Loading web sessions…",
+    "sessions_load_failed": "Couldn't load sessions. Tap to retry.",
+    "no_other_devices": "No other devices",
+    "no_web_sessions": "No web sessions",
     "predictive_back_style": "Back gesture animation",
     "predictive_back_classic": "Classic",
     "predictive_back_book": "Book",
@@ -524,6 +529,11 @@
     "smooth_section_transitions": "Smooth transitions between sections"
   },
   "ru": {
+    "loading_devices": "Загрузка устройств…",
+    "loading_web_sessions": "Загрузка веб-сеансов…",
+    "sessions_load_failed": "Не удалось загрузить сеансы. Нажмите, чтобы повторить.",
+    "no_other_devices": "Нет других устройств",
+    "no_web_sessions": "Нет веб-сеансов",
     "predictive_back_style": "Анимация жеста назад",
     "predictive_back_classic": "Классическая",
     "predictive_back_book": "Книга",
@@ -1183,6 +1193,11 @@
     "hide_zalgo_info": "يخفي العلامات المتراكمة على الحروف. يبقى النص الأصلي والنسخ دون تغيير."
   },
   "de": {
+    "loading_devices": "Geräte werden geladen…",
+    "loading_web_sessions": "Websitzungen werden geladen…",
+    "sessions_load_failed": "Sitzungen konnten nicht geladen werden. Zum Wiederholen tippen.",
+    "no_other_devices": "Keine weiteren Geräte",
+    "no_web_sessions": "Keine Websitzungen",
     "login_phone_prompt": "Wähle dein Land und gib deine Telefonnummer ein",
     "garland_density": "Lichterdichte",
     "decor_avatars": "Avatare",
@@ -1325,6 +1340,11 @@
     "hide_zalgo_info": "Blendet übermäßig gestapelte Zeichen auf Buchstaben aus. Originaltext und Kopieren bleiben unverändert."
   },
   "es": {
+    "loading_devices": "Cargando dispositivos…",
+    "loading_web_sessions": "Cargando sesiones web…",
+    "sessions_load_failed": "No se pudieron cargar las sesiones. Toca para reintentar.",
+    "no_other_devices": "No hay otros dispositivos",
+    "no_web_sessions": "No hay sesiones web",
     "login_phone_prompt": "Elige tu país e introduce tu número de teléfono",
     "garland_density": "Densidad de luces",
     "decor_avatars": "Avatares",
@@ -2007,6 +2027,11 @@
     "hide_zalgo_info": "글자에 과도하게 겹친 기호를 숨깁니다. 원문과 복사는 변경되지 않습니다."
   },
   "uk": {
+    "loading_devices": "Завантаження пристроїв…",
+    "loading_web_sessions": "Завантаження вебсеансів…",
+    "sessions_load_failed": "Не вдалося завантажити сеанси. Натисніть, щоб повторити.",
+    "no_other_devices": "Немає інших пристроїв",
+    "no_web_sessions": "Немає вебсеансів",
     "login_phone_prompt": "Виберіть країну та введіть номер телефону",
     "garland_density": "Щільність вогників",
     "decor_avatars": "Аватарки",
@@ -2149,6 +2174,11 @@
     "hide_zalgo_info": "Приховує надмірне нагромадження знаків на літерах. Початковий текст і копіювання не змінюються."
   },
   "fr": {
+    "loading_devices": "Chargement des appareils…",
+    "loading_web_sessions": "Chargement des sessions web…",
+    "sessions_load_failed": "Impossible de charger les sessions. Touchez pour réessayer.",
+    "no_other_devices": "Aucun autre appareil",
+    "no_web_sessions": "Aucune session web",
     "login_phone_prompt": "Choisissez votre pays et saisissez votre numéro de téléphone",
     "garland_density": "Densité des lumières",
     "decor_avatars": "Avatars",

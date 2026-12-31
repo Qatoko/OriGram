@@ -24,6 +24,11 @@ public final class OriGramSettingsStrings {
     private static final SparseArray<String> RESOURCE_KEYS = new SparseArray<>();
     private static final HashMap<String, String> NAMED_KEYS = new HashMap<>();
     static {
+        register(R.string.OriGramLoadingDevices, "OriGramLoadingDevices", "loading_devices");
+        register(R.string.OriGramLoadingWebSessions, "OriGramLoadingWebSessions", "loading_web_sessions");
+        register(R.string.OriGramSessionsLoadFailed, "OriGramSessionsLoadFailed", "sessions_load_failed");
+        register(R.string.OriGramNoOtherDevices, "OriGramNoOtherDevices", "no_other_devices");
+        register(R.string.OriGramNoWebSessions, "OriGramNoWebSessions", "no_web_sessions");
         register(R.string.OriGramPredictiveBackStyle, "OriGramPredictiveBackStyle", "predictive_back_style");
         register(R.string.OriGramPredictiveBackClassic, "OriGramPredictiveBackClassic", "predictive_back_classic");
         register(R.string.OriGramStyleInstalled, "OriGramStyleInstalled", "style_installed");
