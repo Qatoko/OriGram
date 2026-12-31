@@ -155,12 +155,12 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
         }
         if (type == TYPE_ORIGRAM_POSTS) {
-            cells = new ChatMessageCell[4];
+            cells = new ChatMessageCell[3];
             setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
             message2 = oriGramPostSample(currentAccount, 101, incomingDate,
                     LocaleController.getString(R.string.OriGramPostSampleOne), 1248, 24, 42, 18, 30, false, false);
             message1 = oriGramPostSample(currentAccount, 102, outgoingDate,
-                    LocaleController.getString(R.string.OriGramPostSampleTwo), 368, 0, 12, 0, 0, false, true);
+                    LocaleController.getString(R.string.OriGramPostSampleTwo), 368, 0, 12, 0, 0, false, false);
         } else if (type == TYPE_ORIGRAM_MEDIA) {
             // Two local photos so the size toggle is visible even while the
             // other sample remains covered by its native spoiler.
@@ -710,9 +710,9 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 cells[a].stylePreview = new ChatMessageCell.StylePreview(); // [STYLE-PICKER] Chat Settings' preview
             }
             MessageObject messageObject;
-            if (type == TYPE_ORIGRAM_POSTS && a >= 2) {
-                messageObject = oriGramPostSample(currentAccount, 103 + a - 2, outgoingDate + (a - 1) * 60,
-                        "", a == 2 ? 5821 : 2345, a == 2 ? 137 : 8, 27, 6, 0, true, a == 3);
+            if (type == TYPE_ORIGRAM_POSTS && a == 2) {
+                messageObject = oriGramPostSample(currentAccount, 103, outgoingDate + 60,
+                        "", 5821, 137, 27, 6, 0, true, false);
             } else if (unifiedChat && a >= 3) {
                 messageObject = a == 3 ? oriGramMediaSample(currentAccount, 202, outgoingDate + 120, true, false)
                         : oriGramStickerSample(context, currentAccount, outgoingDate + 180);
