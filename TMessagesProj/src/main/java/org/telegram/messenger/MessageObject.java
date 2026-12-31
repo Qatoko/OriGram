@@ -7107,7 +7107,7 @@ public class MessageObject {
     private TLRPC.TL_textWithEntities inlineTranslation;
     private int inlineProvider;
     private CharSequence displayLayoutText;
-    private boolean layoutFiltered, layoutRevealSpoilers;
+    private boolean layoutFiltered, layoutRevealSpoilers, layoutInlineCurrency;
     private int layoutPosition;
 
     public boolean hasInlineTranslation() {
@@ -7168,13 +7168,20 @@ public class MessageObject {
                 || !TextUtils.equals(inlineLanguage, org.telegram.ui.Components.TranslateAlert2.getToLanguage())))) {
             setInlineTranslation(null);
         }
+        final boolean currency = SharedConfig.MessageOption.INLINE_CURRENCY.enabled();
+        final boolean captionChanged = caption != null && captionInlineCurrency != currency;
+        if (captionChanged) {
+            caption = null;
+            generateCaption();
+        }
         if (layoutFiltered != SharedConfig.MessageOption.ZALGO.enabled()
+                || layoutInlineCurrency != currency
                 || layoutRevealSpoilers != SharedConfig.MessageOption.REVEAL_TEXT_SPOILERS.enabled()
                 || inlineTranslation != null && layoutPosition != SharedConfig.translationPosition()) {
             layoutCreated = false;
         }
         if (type != TYPE_TEXT && type != TYPE_EMOJIS && type != TYPE_ARTICLE || messageOwner.peer_id == null || messageText == null || messageText.length() == 0 && !isBotPendingDraft) {
-            return false;
+            return captionChanged;
         }
         if (layoutCreated) {
             int newMinSize = AndroidUtilities.isTablet() && eventId != 0 ? dp(530) : getParentWidth();
@@ -7214,7 +7221,7 @@ public class MessageObject {
             }
             return true;
         }
-        return false;
+        return captionChanged;
     }
 
     public void resetLayout() {
@@ -8055,7 +8062,7 @@ public class MessageObject {
     }
 
     private boolean captionTranslated;
-    private boolean captionLinksHidden;
+    private boolean captionLinksHidden, captionInlineCurrency;
     private boolean captionSummarized;
 
     public void generateExplanation() {
@@ -8092,11 +8099,13 @@ public class MessageObject {
         if (caption != null &&
             (translated && (messageOwner.translatedText != null || summarized && messageOwner.translatedSummaryText != null)) == captionTranslated &&
             summarized == captionSummarized &&
-            hideLinks == captionLinksHidden
+            hideLinks == captionLinksHidden &&
+            captionInlineCurrency == SharedConfig.MessageOption.INLINE_CURRENCY.enabled()
         ) {
             return;
         }
         captionLinksHidden = hideLinks;
+        captionInlineCurrency = SharedConfig.MessageOption.INLINE_CURRENCY.enabled();
         String text = messageOwner.message;
         ArrayList<TLRPC.MessageEntity> entities = messageOwner.entities;
         boolean forceManualEntities = false;
@@ -9268,6 +9277,7 @@ public class MessageObject {
         displayLayoutText = null;
         layoutFiltered = SharedConfig.MessageOption.ZALGO.enabled();
         layoutRevealSpoilers = SharedConfig.MessageOption.REVEAL_TEXT_SPOILERS.enabled();
+        layoutInlineCurrency = SharedConfig.MessageOption.INLINE_CURRENCY.enabled();
         layoutPosition = SharedConfig.translationPosition();
         if (type == TYPE_ARTICLE) {
             final int maxWidth = getMaxMessageTextWidth();

@@ -2493,6 +2493,33 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             && layout.blocks.size() == 1 && layout.blocks.get(0) instanceof RichWidgetBlock;
     }
 
+    /** Hit test for the native message preview; uses the same laid-out text as normal link handling. */
+    public org.telegram.ui.Components.OriGramInlineActionSpan oriGramInlineActionAt(float x, float y) {
+        if (currentMessageObject == null || !(currentMessageObject.displayText() instanceof android.text.Spanned)
+                || currentMessageObject.textLayoutBlocks == null || currentMessageObject.textLayoutBlocks.isEmpty()
+                || x < textX || x > textX + currentMessageObject.textWidth || y < textY
+                || y > textY + currentMessageObject.textHeight(transitionParams)) return null;
+        final float localY = y - textY;
+        MessageObject.TextLayoutBlock target = null;
+        for (MessageObject.TextLayoutBlock block : currentMessageObject.textLayoutBlocks) {
+            if (block.textYOffset(currentMessageObject.textLayoutBlocks, transitionParams) > localY) break;
+            target = block;
+        }
+        if (target == null || target.textLayout == null) return null;
+        final float bx = x - textX + (target.isRtl() ? currentMessageObject.textXOffset : 0);
+        final int by = (int) (localY - target.textYOffset(currentMessageObject.textLayoutBlocks, transitionParams));
+        if (by < 0 || by >= target.textLayout.getHeight()) return null;
+        int line = target.textLayout.getLineForVertical(by);
+        if (bx < target.textLayout.getLineLeft(line) || bx > target.textLayout.getLineRight(line)) return null;
+        int off = target.charactersOffset + target.textLayout.getOffsetForHorizontal(line, bx);
+        android.text.Spanned buffer = (android.text.Spanned) currentMessageObject.displayText();
+        if (off < 0 || off >= buffer.length()) return null;
+        for (org.telegram.ui.Components.OriGramInlineActionSpan span : buffer.getSpans(off, off, org.telegram.ui.Components.OriGramInlineActionSpan.class)) {
+            if (off >= buffer.getSpanStart(span) && off < buffer.getSpanEnd(span)) return span;
+        }
+        return null;
+    }
+
     private boolean checkTextBlockMotionEvent(MotionEvent event) {
         if (!(currentMessageObject.type == MessageObject.TYPE_TEXT || currentMessageObject.type == MessageObject.TYPE_EMOJIS || currentMessageObject.type == MessageObject.TYPE_STORY_MENTION) || currentMessageObject.textLayoutBlocks == null || currentMessageObject.textLayoutBlocks.isEmpty() || !(currentMessageObject.displayText() instanceof Spannable)) {
             return false;

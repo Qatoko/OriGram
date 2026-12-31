@@ -12,4 +12,7 @@
     <string name="OriGramInlineCurrencyLoading">Загрузка курсов валют…</string>
     <string name="OriGramInlineCurrencyUnavailable">Курс валют недоступен</string>
     <string name="OriGramInlineCurrencySource">Курс ЦБ РФ · %1$s</string>
+    <string name="OriGramInlineActionsSettings">Интерактивный текст</string>
+    <string name="OriGramInlineCurrencySetting">Валюты</string>
+    <string name="OriGramInlineCurrencySample">Нашёл за 100 USD 😎</string>
 </resources>

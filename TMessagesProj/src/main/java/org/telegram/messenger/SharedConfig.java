@@ -412,6 +412,7 @@ public class SharedConfig {
         GOOGLE_FALLBACK("google_fallback"),
         CLEAN_LINKS("clean_tracking_links"),
         ZALGO("hide_zalgo"),
+        INLINE_CURRENCY("inline_currency"),
         REVEAL_TEXT_SPOILERS("reveal_text_spoilers"),
         REVEAL_MEDIA_SPOILERS("reveal_media_spoilers"),
         SHOW_MEDIA_SIZE("show_media_size"),
@@ -470,7 +471,8 @@ public class SharedConfig {
                     || this == COMPOSER_CURSOR_ARROW || this == COMPOSER_REMEMBER_POSITION
                     || this == COMPOSER_UNDO || this == COMPOSER_CALCULATOR || this == COMPOSER_EDIT_DRAFTS
                     || this == COMPOSER_QUICK_MEDIA || this == SELECT_MESSAGE_RANGE
-                    || this == HEADER_SWIPE_HORIZONTAL || this == HEADER_SWIPE_DOWN;
+                    || this == HEADER_SWIPE_HORIZONTAL || this == HEADER_SWIPE_DOWN
+                    || this == INLINE_CURRENCY;
         }
 
         // Draft continuity is an automatic composer behavior, not an appearance setting.

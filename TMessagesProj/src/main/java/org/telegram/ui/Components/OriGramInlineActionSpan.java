@@ -21,7 +21,8 @@ public final class OriGramInlineActionSpan extends ClickableSpan {
     }
 
     public static CharSequence decorate(CharSequence text) {
-        if (text == null || text.length() == 0) return text;
+        if (!org.telegram.messenger.SharedConfig.MessageOption.INLINE_CURRENCY.enabled()
+                || text == null || text.length() == 0) return text;
         SpannableString output = null;
         for (OriGramCurrencyText.Match match : OriGramCurrencyText.find(text)) {
             if (text instanceof Spanned && overlaps((Spanned) text, match.start, match.end)) continue;

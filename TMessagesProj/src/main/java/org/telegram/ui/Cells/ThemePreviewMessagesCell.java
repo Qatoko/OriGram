@@ -443,7 +443,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
 
             message = new TLRPC.TL_message();
             if (oriGramAppearance) {
-                message.message = LocaleController.getString(R.string.OriGramPreviewPunchline);
+                message.message = LocaleController.getString(R.string.OriGramInlineCurrencySample);
             } else if (type == 0) {
                 message.message = LocaleController.getString(R.string.FontSizePreviewLine2);
             } else {
