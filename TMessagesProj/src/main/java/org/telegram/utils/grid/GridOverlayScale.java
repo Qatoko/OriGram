@@ -15,4 +15,11 @@ public final class GridOverlayScale {
         if (cellWidth <= 0f || naturalWidth <= 0f) return desired;
         return Math.min(desired, cellWidth / naturalWidth);
     }
+
+    /** Keep the native tap padding proportional to the mark, even during a transient grid zoom.
+     * Returns a scale in the layout cell's coordinates, not in displayed coordinates. */
+    public static float tapTarget(float markScale, float layoutCellSize, float naturalTargetSize, float zoom) {
+        if (zoom <= 0f) return 1f;
+        return fit(markScale, layoutCellSize * zoom, naturalTargetSize) / zoom;
+    }
 }

@@ -613,9 +613,10 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
         checkBox.setTranslationX(right - right * checkMarginScale);
         checkBox.setTranslationY(top * checkMarginScale - top);
 
-        // Keep the tap target comfortable, but never let it spill into a neighbouring small cell.
-        final float hit = gridSized ? GridOverlayScale.fit(Math.max(1f, check), Math.min(getWidth(), getHeight()),
-                Math.max(checkFrame.getWidth(), checkFrame.getHeight())) : 1f;
+        // Scale the larger native tap target with the mark, in displayed coordinates.
+        // The inverse zoom converts it back to this temporarily laid-out cell's coordinates.
+        final float hit = gridSized ? GridOverlayScale.tapTarget(check, Math.min(getWidth(), getHeight()),
+                Math.max(checkFrame.getWidth(), checkFrame.getHeight()), zoomScale) : 1f;
         checkFrame.setPivotX(checkFrame.getWidth());
         checkFrame.setPivotY(0);
         checkFrame.setScaleX(hit);
@@ -977,21 +978,30 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
         boolean result = false;
 
         checkFrame.getHitRect(rect);
-        if (event.getAction() == MotionEvent.ACTION_DOWN) {
-            if (rect.contains((int) event.getX(), (int) event.getY())) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            pressed = false;
+            if (checkFrame.getVisibility() == VISIBLE && checkBox.getVisibility() == VISIBLE
+                    && checkBox.getAlpha() > 0f && delegate != null
+                    && rect.contains((int) event.getX(), (int) event.getY())) {
                 pressed = true;
                 invalidate();
                 result = true;
             }
         } else if (pressed) {
-            if (event.getAction() == MotionEvent.ACTION_UP) {
-                getParent().requestDisallowInterceptTouchEvent(true);
+            if (event.getActionMasked() == MotionEvent.ACTION_UP) {
                 pressed = false;
-                playSoundEffect(SoundEffectConstants.CLICK);
-                sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED);
-                delegate.onCheckClick(this);
+                if (checkFrame.getVisibility() == VISIBLE && checkBox.getVisibility() == VISIBLE
+                        && checkBox.getAlpha() > 0f && delegate != null
+                        && rect.contains((int) event.getX(), (int) event.getY())) {
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    playSoundEffect(SoundEffectConstants.CLICK);
+                    sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED);
+                    delegate.onCheckClick(this);
+                }
                 invalidate();
-            } else if (event.getAction() == MotionEvent.ACTION_CANCEL) {
+                result = true;
+            } else if (event.getActionMasked() == MotionEvent.ACTION_CANCEL
+                    || event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
                 pressed = false;
                 invalidate();
             } else if (event.getAction() == MotionEvent.ACTION_MOVE) {
