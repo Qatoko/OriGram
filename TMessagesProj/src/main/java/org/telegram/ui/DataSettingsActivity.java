@@ -826,12 +826,12 @@ public class DataSettingsActivity extends BaseFragment {
         addInlineControl(parent, button);
     }
 
-    private void groupPanelRows(LinearLayout parent, int first) {
+    private OriGramSettingsCapsules.Group groupPanelRows(LinearLayout parent, int first) {
         int count = parent.getChildCount() - first;
-        if (count <= 0) return;
+        if (count <= 0) return null;
         View[] children = new View[count];
         for (int i = 0; i < count; i++) children[i] = parent.getChildAt(first + i);
-        OriGramSettingsCapsules.wrap(parent, getResourceProvider(), null, children);
+        return OriGramSettingsCapsules.wrap(parent, getResourceProvider(), null, children);
     }
 
     private String tr(int res) { return LocaleController.getString(res); }
@@ -916,6 +916,9 @@ public class DataSettingsActivity extends BaseFragment {
                 DownloadController.AUTODOWNLOAD_TYPE_DOCUMENT};
         int[] titles = {R.string.AutoDownloadPhotos, R.string.AutoDownloadVideos, R.string.AutoDownloadFiles};
         int[] chats = {R.string.AutodownloadContacts, R.string.AutodownloadPrivateChats, R.string.AutodownloadGroupChats, R.string.AutodownloadChannels};
+        OriGramActionButton[] expandButtons = new OriGramActionButton[types.length];
+        View[][] mediaRows = new View[types.length][];
+        OriGramSettingsCapsules.Dependency[] sections = new OriGramSettingsCapsules.Dependency[types.length];
         for (int i = 0; i < types.length; i++) {
             final int media = types[i];
             int enabled = 0;
@@ -927,13 +930,10 @@ public class DataSettingsActivity extends BaseFragment {
             }
             OriGramActionButton expand = new OriGramActionButton(content.getContext(), getResourceProvider(), OriGramActionButton.Kind.EXPAND,
                     dataLabel(tr(titles[i]), info));
+            expandButtons[i] = expand;
             expand.setExpanded(mediaPage[0] == media);
-            expand.setOnClickListener(v -> {
-                mediaPage[0] = mediaPage[0] == media ? -1 : media;
-                refresh.run();
-            });
             addInlineControl(content, expand);
-            if (mediaPage[0] != media) continue;
+            final int firstDetail = content.getChildCount();
             final boolean allOff = enabled == 0;
             inlineToggle(content, tr(titles[i]), !allOff, () -> {
                 editNetworkPreset(network, p -> {
@@ -968,12 +968,31 @@ public class DataSettingsActivity extends BaseFragment {
                             refresh.run();
                         });
             }
+            mediaRows[i] = new View[content.getChildCount() - firstDetail];
+            for (int j = 0; j < mediaRows[i].length; j++) {
+                mediaRows[i][j] = content.getChildAt(firstDetail + j);
+            }
         }
         inlineToggle(content, tr(R.string.AutoDownloadStories), preset.preloadStories, () -> {
             editNetworkPreset(network, p -> p.preloadStories = !p.preloadStories);
             refresh.run();
         });
-        groupPanelRows(content, mediaStart);
+        OriGramSettingsCapsules.Group mediaGroup = groupPanelRows(content, mediaStart);
+        for (int i = 0; i < types.length; i++) {
+            final int media = types[i];
+            sections[i] = OriGramSettingsCapsules.dependentRows(mediaGroup, expandButtons[i], false, mediaRows[i]);
+            sections[i].setExpanded(mediaPage[0] == media, false);
+            expandButtons[i].setOnClickListener(v -> {
+                mediaPage[0] = mediaPage[0] == media ? -1 : media;
+                // Keep the original controls alive. The shared dependency drives
+                // height and opacity while the chevron follows the same timing.
+                for (int j = 0; j < types.length; j++) {
+                    boolean opened = mediaPage[0] == types[j];
+                    expandButtons[j].setExpanded(opened);
+                    sections[j].setExpanded(opened, true);
+                }
+            });
+        }
     }
 
     // Keep an existing exact limit selectable as well as sensible common sizes.

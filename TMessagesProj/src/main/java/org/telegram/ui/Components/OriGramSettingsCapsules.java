@@ -394,6 +394,11 @@ public final class OriGramSettingsCapsules {
 
     /** Attach a consecutive set of existing rows as children of a parent control. */
     public static Dependency dependentRows(Group group, View parentControl, View... children) {
+        return dependentRows(group, parentControl, true, children);
+    }
+
+    /** Reuse the same motion for full-sized controls without changing their style. */
+    public static Dependency dependentRows(Group group, View parentControl, boolean compactToggles, View... children) {
         int index = group.indexOfChild(parentControl) + 1;
         if (index == 0 || children.length == 0) throw new IllegalArgumentException("Missing dependency parent or children");
         for (int i = 0; i < children.length; i++) {
@@ -405,7 +410,7 @@ public final class OriGramSettingsCapsules {
         for (int i = 0; i < children.length; i++) {
             View child = children[i];
             group.removeView(child);
-            if (child instanceof OriGramToggleButton) ((OriGramToggleButton) child).setDependentStyle(true);
+            if (compactToggles && child instanceof OriGramToggleButton) ((OriGramToggleButton) child).setDependentStyle(true);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             // Dependent controls stay aligned with their parent.
             lp.topMargin = AndroidUtilities.dp(i == 0 ? 0 : 6);
