@@ -57,7 +57,8 @@ public final class OriGramInlineActionPopup {
         source.setPadding(0, AndroidUtilities.dp(5), 0, 0);
         layout.addView(source, new LinearLayout.LayoutParams(-1, -2));
         source.setVisibility(View.GONE);
-        body.setText(LocaleController.getString(R.string.OriGramInlineCurrencyLoading));
+        body.setText(span.kind == OriGramInlineActionSpan.Kind.UNIT
+                ? span.unit.formatResults() : LocaleController.getString(R.string.OriGramInlineCurrencyLoading));
         Rect frame = new Rect();
         anchor.getWindowVisibleDisplayFrame(frame);
         int width = Math.min(AndroidUtilities.dp(232), frame.width() - AndroidUtilities.dp(16));

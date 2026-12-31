@@ -7,25 +7,40 @@ import android.text.style.ClickableSpan;
 import android.view.View;
 
 import org.telegram.messenger.OriGramCurrencyText;
+import org.telegram.messenger.OriGramUnitText;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.utils.code.highlight.CodeHighlighting;
 
 /** Local display-only semantic spans. They never become Telegram message entities. */
 public final class OriGramInlineActionSpan extends ClickableSpan {
-    public enum Kind { CURRENCY }
+    public enum Kind { CURRENCY, UNIT }
     public final Kind kind;
     public final OriGramCurrencyText.Match currency;
+    public final OriGramUnitText.Match unit;
 
     private OriGramInlineActionSpan(OriGramCurrencyText.Match currency) {
         this.kind = Kind.CURRENCY;
         this.currency = currency;
+        this.unit = null;
+    }
+
+    private OriGramInlineActionSpan(OriGramUnitText.Match unit) {
+        this.kind = Kind.UNIT;
+        this.currency = null;
+        this.unit = unit;
     }
 
     public static CharSequence decorate(CharSequence text) {
-        if (!org.telegram.messenger.SharedConfig.MessageOption.INLINE_CURRENCY.enabled()
-                || text == null || text.length() == 0) return text;
+        if (SharedConfig.inlineActionMask() == 0 || text == null || text.length() == 0) return text;
         SpannableString output = null;
-        for (OriGramCurrencyText.Match match : OriGramCurrencyText.find(text)) {
+        if (SharedConfig.MessageOption.INLINE_CURRENCY.enabled()) for (OriGramCurrencyText.Match match : OriGramCurrencyText.find(text)) {
             if (text instanceof Spanned && overlaps((Spanned) text, match.start, match.end)) continue;
+            if (output == null) output = new SpannableString(text);
+            output.setSpan(new OriGramInlineActionSpan(match), match.start, match.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if (SharedConfig.MessageOption.INLINE_UNITS.enabled()) for (OriGramUnitText.Match match : OriGramUnitText.find(text)) {
+            CharSequence existing = output == null ? text : output;
+            if (existing instanceof Spanned && overlaps((Spanned) existing, match.start, match.end)) continue;
             if (output == null) output = new SpannableString(text);
             output.setSpan(new OriGramInlineActionSpan(match), match.start, match.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
@@ -45,7 +60,8 @@ public final class OriGramInlineActionSpan extends ClickableSpan {
 
     @Override public void updateDrawState(TextPaint paint) {
         paint.setColor(paint.linkColor);
-        paint.setUnderlineText(false);
+        // A second semantic kind remains distinguishable even in monochrome themes.
+        paint.setUnderlineText(kind == Kind.UNIT);
     }
 
     @Override public void onClick(View widget) {

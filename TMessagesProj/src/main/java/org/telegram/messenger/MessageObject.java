@@ -7107,7 +7107,8 @@ public class MessageObject {
     private TLRPC.TL_textWithEntities inlineTranslation;
     private int inlineProvider;
     private CharSequence displayLayoutText;
-    private boolean layoutFiltered, layoutRevealSpoilers, layoutInlineCurrency;
+    private boolean layoutFiltered, layoutRevealSpoilers;
+    private int layoutInlineActions;
     private int layoutPosition;
 
     public boolean hasInlineTranslation() {
@@ -7168,14 +7169,14 @@ public class MessageObject {
                 || !TextUtils.equals(inlineLanguage, org.telegram.ui.Components.TranslateAlert2.getToLanguage())))) {
             setInlineTranslation(null);
         }
-        final boolean currency = SharedConfig.MessageOption.INLINE_CURRENCY.enabled();
-        final boolean captionChanged = caption != null && captionInlineCurrency != currency;
+        final int inlineActions = SharedConfig.inlineActionMask();
+        final boolean captionChanged = caption != null && captionInlineActions != inlineActions;
         if (captionChanged) {
             caption = null;
             generateCaption();
         }
         if (layoutFiltered != SharedConfig.MessageOption.ZALGO.enabled()
-                || layoutInlineCurrency != currency
+                || layoutInlineActions != inlineActions
                 || layoutRevealSpoilers != SharedConfig.MessageOption.REVEAL_TEXT_SPOILERS.enabled()
                 || inlineTranslation != null && layoutPosition != SharedConfig.translationPosition()) {
             layoutCreated = false;
@@ -8062,7 +8063,8 @@ public class MessageObject {
     }
 
     private boolean captionTranslated;
-    private boolean captionLinksHidden, captionInlineCurrency;
+    private boolean captionLinksHidden;
+    private int captionInlineActions;
     private boolean captionSummarized;
 
     public void generateExplanation() {
@@ -8100,12 +8102,12 @@ public class MessageObject {
             (translated && (messageOwner.translatedText != null || summarized && messageOwner.translatedSummaryText != null)) == captionTranslated &&
             summarized == captionSummarized &&
             hideLinks == captionLinksHidden &&
-            captionInlineCurrency == SharedConfig.MessageOption.INLINE_CURRENCY.enabled()
+            captionInlineActions == SharedConfig.inlineActionMask()
         ) {
             return;
         }
         captionLinksHidden = hideLinks;
-        captionInlineCurrency = SharedConfig.MessageOption.INLINE_CURRENCY.enabled();
+        captionInlineActions = SharedConfig.inlineActionMask();
         String text = messageOwner.message;
         ArrayList<TLRPC.MessageEntity> entities = messageOwner.entities;
         boolean forceManualEntities = false;
@@ -9277,7 +9279,7 @@ public class MessageObject {
         displayLayoutText = null;
         layoutFiltered = SharedConfig.MessageOption.ZALGO.enabled();
         layoutRevealSpoilers = SharedConfig.MessageOption.REVEAL_TEXT_SPOILERS.enabled();
-        layoutInlineCurrency = SharedConfig.MessageOption.INLINE_CURRENCY.enabled();
+        layoutInlineActions = SharedConfig.inlineActionMask();
         layoutPosition = SharedConfig.translationPosition();
         if (type == TYPE_ARTICLE) {
             final int maxWidth = getMaxMessageTextWidth();

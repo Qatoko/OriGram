@@ -14,5 +14,6 @@
     <string name="OriGramInlineCurrencySource">Official CBR rate · %1$s</string>
     <string name="OriGramInlineActionsSettings">Interactive text</string>
     <string name="OriGramInlineCurrencySetting">Currencies</string>
-    <string name="OriGramInlineCurrencySample">Found it for 100 USD 😎</string>
+    <string name="OriGramInlineCurrencySample">Found it for 100 USD, weighs 2 kg 😎</string>
+    <string name="OriGramInlineUnitsSetting">Units of measurement</string>
 </resources>
