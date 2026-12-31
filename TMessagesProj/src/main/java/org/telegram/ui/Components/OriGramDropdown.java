@@ -547,6 +547,27 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         canvas.restoreToCount(save);
     }
 
+    /** A non-interactive section caption, not another selectable choice. */
+    private void addPopupHeading(ActionBarPopupWindow.ActionBarPopupWindowLayout popup) {
+        if (TextUtils.isEmpty(title)) return;
+        TextView heading = OriGramSettingsCapsules.heading(getContext(), provider, title);
+        heading.setTypeface(android.graphics.Typeface.DEFAULT);
+        heading.setTextSize(OriGramSettingsCapsules.CONTROL_VALUE_SP);
+        heading.setTextColor(OriGramSettingsCapsules.secondaryTextColor(
+                Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider),
+                Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, provider)));
+        heading.setGravity(Gravity.CENTER);
+        heading.setMaxLines(2);
+        heading.setEllipsize(TextUtils.TruncateAt.END);
+        heading.setPadding(dp(14), dp(7), dp(14), dp(5));
+        heading.setClickable(false);
+        heading.setLongClickable(false);
+        heading.setFocusable(false);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(4);
+        popup.addView(heading, params);
+    }
+
     public void open() {
         if (!isEnabled() || !isAttachedToWindow() || getWidth() <= 0) return;
         SimpleActionBarMenuOverlay overlay = sheet == null ? standaloneOverlay : sheet.getSimpleMenuOverlay();
@@ -585,6 +606,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         ActionBarPopupWindow.ActionBarPopupWindowLayout popup =
                 new ActionBarPopupWindow.ActionBarPopupWindowLayout(getContext(), provider);
         final SimpleButtonMenuHost menuHost = host;
+        addPopupHeading(popup);
         if (customPopup != null) {
             customPopup.accept(popup);
             overlay.open(menuHost, popup);
