@@ -1065,7 +1065,24 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         subtitleView.setVisibility(TextUtils.isEmpty(phone) ? View.GONE : View.VISIBLE);
     }
 
+    private MainTabsActivity mainTabsHost() {
+        if (!hasMainTabs || getParentLayout() == null) return null;
+        java.util.List<BaseFragment> stack = getParentLayout().getFragmentStack();
+        for (int i = stack.size() - 1; i >= 0; i--) {
+            if (stack.get(i) instanceof MainTabsActivity) {
+                MainTabsActivity host = (MainTabsActivity) stack.get(i);
+                return host.getCurrentVisibleFragment() == this ? host : null;
+            }
+        }
+        return null;
+    }
+
     private void openCurrentProfile() {
+        MainTabsActivity host = mainTabsHost();
+        if (host != null) {
+            host.openProfileFromSettings();
+            return;
+        }
         // Reuse the actual tab when Settings is above MainTabs, keeping its navigation capsule.
         if (getParentLayout() != null) {
             java.util.List<BaseFragment> stack = getParentLayout().getFragmentStack();
@@ -1676,7 +1693,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     private void handleSettingsMenu(int id) {
         if (id == -1) {
-            finishFragment();
+            MainTabsActivity host = mainTabsHost();
+            if (host != null) host.closeSettingsTab();
+            else finishFragment();
         } else if (id == 2) {
             presentSettingFragment(new LogoutActivity());
         } else if (id == 28 && oriSettingsMosaic != null) {

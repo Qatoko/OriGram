@@ -96,7 +96,7 @@ import me.vkryl.android.animator.FactorAnimator;
 
 public class MainTabsActivity extends ViewPagerActivity implements NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target {
 
-    public static final int TABS_COUNT = 4;
+    public static final int TABS_COUNT = 5;
     /**
      * The first two pages follow the news_feed app config: News, Chats when it lets this user have News; Chats, Contacts
      * when it doesn't. The app starts at Chats either way ({@link #getStartPosition}).
@@ -110,6 +110,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private static final int POSITION_CALLS = 2;
     private int positionProfile() {
         return callsTabShown ? 3 : 2;
+    }
+
+    private int positionSettings() {
+        return positionProfile() + 1;
     }
 
     private static final int INDEX_CHATS = org.telegram.messenger.OriGramMainTabOrder.CHATS;
@@ -250,8 +254,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             case INDEX_CHATS: return positionChats();
             case INDEX_NEWS:
             case INDEX_CONTACTS: return positionNewsOrContacts();
-            case INDEX_CALLS: return POSITION_CALLS;
+            case INDEX_CALLS: return callsTabShown ? POSITION_CALLS : -1;
             case INDEX_PROFILE: return positionProfile();
+            case INDEX_SETTINGS: return positionSettings();
             default: return -1;
         }
     }
@@ -606,10 +611,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView.addTabToIgnoreClick(tabs[INDEX_CONTACTS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_CALLS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_PROFILE]);
+        tabsView.addTabToIgnoreClick(tabs[INDEX_SETTINGS]);
 
         for (final int index : oriGramTabOrder()) {
             final GlassTabView view = tabs[index];
-            if (org.telegram.messenger.OriGramMainTabOrder.isAction(index)) {
+            if (index != INDEX_SETTINGS && org.telegram.messenger.OriGramMainTabOrder.isAction(index)) {
                 tabsView.addOriGramActionTab(view);
                 view.setOnClickListener(v -> openOriGramTabAction(index, v));
                 tabsView.addView(view);
@@ -623,6 +629,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 }
 
                 final int position = indexToPosition(index); // News moves Chats: the position is the one now
+                if (position < 0) return;
 
                 if (viewPager.getCurrentPosition() == position) {
                     final BaseFragment fragment = getCurrentVisibleFragment();
@@ -1416,6 +1423,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             dialogsActivity = new DialogsActivity(args);
             dialogsActivity.setMainTabsActivityController(new MainTabsActivityControllerImpl());
             return dialogsActivity;
+        } else if (position == positionSettings()) {
+            Bundle args = new Bundle();
+            args.putBoolean("hasMainTabs", true);
+            SettingsActivity settings = new SettingsActivity(args);
+            settings.setCurrentAccount(currentAccount);
+            return settings;
         } else if (position == positionProfile()) {
             Bundle args = new Bundle();
             args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
@@ -1427,6 +1440,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             return new ProfileActivity(args);
         }
         return null;
+    }
+
+    void closeSettingsTab() {
+        if (viewPager != null && viewPager.getCurrentPosition() == positionSettings()) {
+            selectTab(positionChats(), true);
+            viewPager.scrollToPosition(positionChats());
+        }
     }
 
     void openProfileFromSettings() {
@@ -1452,7 +1472,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     public void selectTab(int position, boolean animated) {
         for (int a = 0; a < tabs.length; a++) {
             GlassTabView tab = tabs[a];
-            tab.setSelected(!org.telegram.messenger.OriGramMainTabOrder.isAction(a) && indexToPosition(a) == position, animated);
+            tab.setSelected(indexToPosition(a) == position, animated);
         }
     }
 
@@ -1496,6 +1516,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     protected boolean canScrollForward(MotionEvent ev) {
+        if (viewPager != null && viewPager.getCurrentPosition() == positionProfile()
+                && !org.telegram.messenger.OriGramMainTabOrder.visible(INDEX_SETTINGS, newsTabShown, callsTabShown, oriGramTabVisibilityOverrides())) return false;
         return canScrollInternal(ev, true);
     }
 
@@ -1648,10 +1670,15 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             replaceFragmentAtPosition[positionNewsOrContacts()] = true;
         }
         if (callsChanged) {
-            // Profile shifts between slot 2 and 3. Preserve its state; the removed Calls page
-            // moves to slot 3 when disabled and must no longer be reachable.
-            swapFragmentPositions(2, 3);
-            if (!callsTabShown) dropFragmentAtPosition(3);
+            // Profile and Settings both shift when Calls is inserted or removed.
+            if (callsTabShown) {
+                swapFragmentPositions(3, 4);
+                swapFragmentPositions(2, 3);
+            } else {
+                swapFragmentPositions(2, 3);
+                swapFragmentPositions(3, 4);
+                dropFragmentAtPosition(4);
+            }
         }
         if (fragmentView != null && tabsView != null) {
             checkUi_optionalTabsVisible(fragmentView.isAttachedToWindow());
@@ -1708,6 +1735,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 if (contentView != null) androidx.core.view.ViewCompat.requestApplyInsets(contentView);
             }
             final int hidden = oriGramTabVisibilityOverrides();
+            if (viewPager != null && viewPager.getCurrentPosition() == positionSettings()
+                    && !org.telegram.messenger.OriGramMainTabOrder.visible(INDEX_SETTINGS, newsTabShown, callsTabShown, hidden)
+                    && !viewPager.isTouch() && !viewPager.isManualScrolling()) {
+                viewPager.setPosition(positionChats());
+                selectTab(positionChats(), false);
+            }
             for (int id = 0; id < tabs.length; id++) {
                 boolean visible = org.telegram.messenger.OriGramMainTabOrder.visible(id, newsTabShown, callsTabShown, hidden);
                 tabsView.setViewVisible(tabs[id], visible, animated);

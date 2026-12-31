@@ -24,7 +24,9 @@ public final class OriGramSettingsCapsules {
 
     public static final int SECTION_SIDE_DP = 12;
     public static final int ROW_SIDE_DP = 6;
-    public static final int ROW_HALF_GAP_DP = 3;
+    public static final int ROW_HALF_GAP_DP = ROW_SIDE_DP / 2;
+    // Opt-in from the standard row helper; weak keys do not retain recycled views.
+    private static final java.util.WeakHashMap<View, Boolean> adaptiveRows = new java.util.WeakHashMap<>();
     public static final int SECTION_GAP_DP = 8;
     public static final int SECTION_RADIUS_DP = 20;
     public static final int CONTROL_RADIUS_DP = 16;
@@ -156,12 +158,26 @@ public final class OriGramSettingsCapsules {
 
     /** The section decorator already supplies the outer 12dp inset. */
     public static void applyRowInsets(View row, int topDp, int bottomDp) {
+        adaptiveRows.remove(row);
         final int side = AndroidUtilities.dp(ROW_SIDE_DP);
         row.setPadding(side, AndroidUtilities.dp(topDp), side, AndroidUtilities.dp(bottomDp));
     }
 
     public static void applyRowInsets(View row, boolean last) {
-        applyRowInsets(row, ROW_HALF_GAP_DP, last ? SECTION_GAP_DP : ROW_HALF_GAP_DP);
+        applyRowInsets(row, ROW_HALF_GAP_DP, last ? ROW_SIDE_DP : ROW_HALF_GAP_DP);
+        if (!last) adaptiveRows.put(row, Boolean.TRUE);
+    }
+
+    /** Called from the section decorator before measuring a standard recycled row. */
+    static void updateAdaptiveRowInsets(View row, boolean first, boolean last) {
+        if (!adaptiveRows.containsKey(row)) return;
+        int side = AndroidUtilities.dp(ROW_SIDE_DP);
+        int top = first ? side : side / 2;
+        int bottom = last ? side : side - side / 2;
+        if (row.getPaddingLeft() != side || row.getPaddingRight() != side
+                || row.getPaddingTop() != top || row.getPaddingBottom() != bottom) {
+            row.setPadding(side, top, side, bottom);
+        }
     }
 
     /** Readable, theme-relative secondary text shared across settings controls. */
@@ -179,7 +195,7 @@ public final class OriGramSettingsCapsules {
             super(context);
             this.provider = provider;
             setOrientation(VERTICAL);
-            applyRowInsets(this, SECTION_GAP_DP, SECTION_GAP_DP);
+            applyRowInsets(this, ROW_SIDE_DP, ROW_SIDE_DP);
             surface.setCornerRadius(AndroidUtilities.dp(SECTION_RADIUS_DP));
             setBackground(surface);
             updateColors();
@@ -571,7 +587,7 @@ public final class OriGramSettingsCapsules {
                 float radius = AndroidUtilities.dp(20);
                 // An offscreen continuation must not acquire artificial rounded corners.
                 rect.set(horizontalInset, first ? top : Math.min(top, -radius),
-                        parent.getWidth() - horizontalInset, last ? bottom + AndroidUtilities.dp(4) : Math.max(bottom, parent.getHeight() + radius));
+                        parent.getWidth() - horizontalInset, last ? bottom + innerInset : Math.max(bottom, parent.getHeight() + radius));
                 paint.setColor(sectionSurfaceColor(provider));
                 radii[0] = radii[1] = radii[2] = radii[3] = first ? radius : 0f;
                 radii[4] = radii[5] = radii[6] = radii[7] = last ? radius : 0f;
