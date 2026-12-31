@@ -3,6 +3,7 @@ package org.telegram.messenger;
 import android.content.SharedPreferences;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
+import org.telegram.utils.grid.GridSpacing;
 
 /** Gallery-only policy shared by the real picker and its demonstration grid. */
 public final class OriGramMediaPickerSettings {
@@ -11,6 +12,25 @@ public final class OriGramMediaPickerSettings {
     private static SharedPreferences prefs() { return MessagesController.getGlobalMainSettings(); }
     public static final int SOFT = 0, TELEGRAM = 1, CLASSIC = 2;
     public static boolean pinchEnabled() { return true; }
+    public static final int MOSAIC_OFF = 0, MOSAIC_ONE = 1, MOSAIC_ALL = 2;
+    public static int mosaicMode() {
+        int value = prefs().getInt("origram_media_mosaic", MOSAIC_OFF);
+        return value >= MOSAIC_OFF && value <= MOSAIC_ALL ? value : MOSAIC_OFF;
+    }
+    public static void setMosaicMode(int mode) {
+        if (mode >= MOSAIC_OFF && mode <= MOSAIC_ALL) prefs().edit().putInt("origram_media_mosaic", mode).apply();
+    }
+    public static boolean mosaicEnabled(int columns) {
+        int mode = mosaicMode();
+        return mode == MOSAIC_ALL || mode == MOSAIC_ONE && columns == 1;
+    }
+    public static boolean separatorsEnabled() { return prefs().getBoolean("origram_media_separators", true); }
+    public static void setSeparatorsEnabled(boolean value) {
+        prefs().edit().putBoolean("origram_media_separators", value).apply();
+    }
+    public static int gridGap(int width, int side, int columns, int maxGap) {
+        return separatorsEnabled() ? GridSpacing.scaledGap(width, side, columns, maxGap, 1f / 56f) : 0;
+    }
     public static int transition() {
         int value = prefs().getInt("origram_media_pinch_style",
                 prefs().getBoolean("origram_media_pinch_soft", true) ? SOFT : TELEGRAM);
@@ -36,6 +56,6 @@ public final class OriGramMediaPickerSettings {
         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
     }
     public static void reset() {
-        prefs().edit().remove("origram_media_pinch").remove("origram_media_pinch_soft").remove("origram_media_pinch_style").remove("origram_media_pinch_haptic").apply();
+        prefs().edit().remove("origram_media_pinch").remove("origram_media_pinch_soft").remove("origram_media_pinch_style").remove("origram_media_pinch_haptic").remove("origram_media_mosaic").remove("origram_media_separators").apply();
     }
 }

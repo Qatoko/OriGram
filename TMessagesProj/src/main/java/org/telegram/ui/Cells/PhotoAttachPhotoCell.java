@@ -94,6 +94,7 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
     private int itemBottomGap;
     /** The size comes from the grid's layout (setGridSized), not from setItemSize. */
     private boolean gridSized;
+    private java.util.function.IntUnaryOperator gridHeightProvider;
     private boolean isVertical;
     private boolean zoomOnSelect = true;
 
@@ -495,6 +496,7 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
         itemSize = size;
         itemBottomGap = dp(ChatAttachAlertPhotoLayout.GAP);
         gridSized = false;
+        gridHeightProvider = null;
         setSquareLayout(itemSize);
     }
 
@@ -509,6 +511,11 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
         itemBottomGap = 0;
         gridSized = true;
         setSquareLayout(LayoutParams.MATCH_PARENT);
+    }
+
+    public void setGridHeightProvider(java.util.function.IntUnaryOperator provider) {
+        gridHeightProvider = provider;
+        requestLayout();
     }
 
     private void setSquareLayout(int containerSize) {
@@ -535,7 +542,13 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
             if (gridSized) {
                 itemSize = MeasureSpec.getSize(widthMeasureSpec);
             }
-            super.onMeasure(MeasureSpec.makeMeasureSpec(itemSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(itemSize + itemBottomGap, MeasureSpec.EXACTLY));
+            int height = itemSize;
+            if (gridSized && gridHeightProvider != null && getLayoutParams() instanceof androidx.recyclerview.widget.RecyclerView.LayoutParams) {
+                int position = ((androidx.recyclerview.widget.RecyclerView.LayoutParams) getLayoutParams()).getViewLayoutPosition();
+                int preferred = gridHeightProvider.applyAsInt(position);
+                if (preferred > 0) height = preferred;
+            }
+            super.onMeasure(MeasureSpec.makeMeasureSpec(itemSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height + itemBottomGap, MeasureSpec.EXACTLY));
         } else {
             if (isVertical) {
                 super.onMeasure(MeasureSpec.makeMeasureSpec(dp(80), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(80 + (isLast ? 0 : 6)), MeasureSpec.EXACTLY));
@@ -582,7 +595,7 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
     }
 
     private float gridOverlayScale() {
-        return GridOverlayScale.forCell(getWidth() * zoomScale, dp(112));
+        return GridOverlayScale.forCell(Math.min(getWidth(), getHeight()) * zoomScale, dp(112));
     }
 
     private void applyZoomScale() {
@@ -590,7 +603,7 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
         final float displayedWidth = getWidth() * zoomScale;
         final float overlay = gridSized ? gridOverlayScale() : 1f;
         final float right = getWidth() - checkBox.getRight(), top = checkBox.getTop();
-        final float check = gridSized ? GridOverlayScale.fit(overlay, displayedWidth,
+        final float check = gridSized ? GridOverlayScale.fit(overlay, Math.min(displayedWidth, getHeight() * zoomScale),
                 checkBox.getWidth() + Math.max(right, top) * 2f) : markScale;
         final float checkMarginScale = gridSized ? check * back : back;
         checkBox.setPivotX(checkBox.getWidth());
@@ -601,7 +614,7 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
         checkBox.setTranslationY(top * checkMarginScale - top);
 
         // Keep the tap target comfortable, but never let it spill into a neighbouring small cell.
-        final float hit = gridSized ? GridOverlayScale.fit(Math.max(1f, check), getWidth(),
+        final float hit = gridSized ? GridOverlayScale.fit(Math.max(1f, check), Math.min(getWidth(), getHeight()),
                 Math.max(checkFrame.getWidth(), checkFrame.getHeight())) : 1f;
         checkFrame.setPivotX(checkFrame.getWidth());
         checkFrame.setPivotY(0);
@@ -611,7 +624,8 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
         final float left = videoInfoContainer.getLeft(), bottom = container.getHeight() - videoInfoContainer.getBottom();
         final float label = gridSized ? GridOverlayScale.fit(overlay, displayedWidth,
                 videoInfoContainer.getWidth() + Math.max(0f, left) * 2f) : 1f;
-        final float labelScale = label * back;
+        final float labelScale = (gridSized ? GridOverlayScale.fit(label, getHeight() * zoomScale,
+                videoInfoContainer.getHeight() + Math.max(0f, bottom) * 2f) : label) * back;
         videoInfoContainer.setPivotX(0);
         videoInfoContainer.setPivotY(videoInfoContainer.getHeight());
         videoInfoContainer.setScaleX(labelScale);

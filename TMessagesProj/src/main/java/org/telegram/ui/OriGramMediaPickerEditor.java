@@ -37,6 +37,7 @@ import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.ChatAttachAlertPhotoLayout;
 import org.telegram.utils.grid.GridSpacing;
+import org.telegram.utils.grid.GridMosaicLayout;
 import org.telegram.utils.grid.GridSpacingDecoration;
 import org.telegram.utils.grid.GridZoomController;
 import org.telegram.utils.grid.GridZoomModel;
@@ -69,19 +70,36 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
             feedback.setChecked(enabled);
             if (enabled) OriGramMediaPickerSettings.tick(grid);
         });
+        OriGramDropdown mosaic = new OriGramDropdown(context, provider, tr("Мозаика", "Mosaic"),
+                new String[]{tr("Выкл.", "Off"), tr("Только один столбец", "One column only"), tr("Все столбцы", "All column counts")},
+                i -> OriGramMediaPickerSettings.mosaicMode() == i,
+                i -> { grid.cancelZoom(); OriGramMediaPickerSettings.setMosaicMode(i); grid.refreshGeometry(); }, false, null);
+        mosaic.setStandaloneOverlay(dropdownOverlay);
+        OriGramToggleButton separators = new OriGramToggleButton(context, provider, tr("Разделители", "Separators"));
+        separators.setChecked(OriGramMediaPickerSettings.separatorsEnabled());
+        separators.setOnClickListener(v -> {
+            grid.cancelZoom();
+            boolean enabled = !OriGramMediaPickerSettings.separatorsEnabled();
+            OriGramMediaPickerSettings.setSeparatorsEnabled(enabled);
+            separators.setChecked(enabled);
+            grid.refreshGeometry();
+        });
         Runnable refresh = () -> {
             transition.refresh();
+            mosaic.refresh();
             feedback.setChecked(OriGramMediaPickerSettings.hapticEnabled());
+            separators.setChecked(OriGramMediaPickerSettings.separatorsEnabled());
+            grid.refreshGeometry();
         };
         LinearLayout controls = new LinearLayout(context);
         controls.setOrientation(VERTICAL);
         controls.setPadding(dp(12), 0, dp(12), 0);
-        for (View control : new View[]{transition, feedback}) {
+        for (View control : new View[]{mosaic, separators, transition, feedback}) {
             LayoutParams params = new LayoutParams(-1, -2);
             params.bottomMargin = dp(6);
             controls.addView(control, params);
         }
-        OriGramSettingsCapsules.wrap(controls, provider, null, transition, feedback);
+        OriGramSettingsCapsules.wrap(controls, provider, null, mosaic, separators, transition, feedback);
         setControls(controls);
         setResetAction(provider, () -> {
             grid.cancelZoom();
@@ -91,6 +109,16 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
         registerReset(transition, () -> {
             grid.cancelZoom();
             OriGramMediaPickerSettings.setTransition(OriGramMediaPickerSettings.SOFT);
+            refresh.run();
+        });
+        registerReset(mosaic, () -> {
+            grid.cancelZoom();
+            OriGramMediaPickerSettings.setMosaicMode(OriGramMediaPickerSettings.MOSAIC_OFF);
+            refresh.run();
+        });
+        registerReset(separators, () -> {
+            grid.cancelZoom();
+            OriGramMediaPickerSettings.setSeparatorsEnabled(true);
             refresh.run();
         });
         registerReset(feedback, () -> {
@@ -162,25 +190,40 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
         private final boolean interactive;
         private int columns;
         private int width;
+        private GridMosaicLayout mosaicGeometry;
         SampleGrid(Context context, Theme.ResourcesProvider provider, boolean interactive) {
             super(context);
             this.interactive = interactive;
             columns = OriGramMediaPickerSettings.columns(context.getResources().getConfiguration().orientation
                     == android.content.res.Configuration.ORIENTATION_LANDSCAPE ? 4 : 3);
             manager = new GridLayoutManager(context, columns);
+            manager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+                @Override public int getSpanSize(int position) {
+                    return mosaicGeometry == null ? 1 : mosaicGeometry.spanSize(position);
+                }
+                @Override public int getSpanIndex(int position, int spanCount) {
+                    return mosaicGeometry == null ? super.getSpanIndex(position, spanCount) : mosaicGeometry.spanIndex(position);
+                }
+                @Override public int getSpanGroupIndex(int position, int spanCount) {
+                    return mosaicGeometry == null ? super.getSpanGroupIndex(position, spanCount) : mosaicGeometry.groupIndex(position);
+                }
+            });
             setLayoutManager(manager);
             setItemAnimator(null);
             setOverScrollMode(OVER_SCROLL_NEVER);
             setVerticalScrollBarEnabled(false);
             setNestedScrollingEnabled(false);
             setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-            addItemDecoration(new GridSpacingDecoration(spacing));
+            addItemDecoration(new GridSpacingDecoration(spacing) {
+                @Override protected boolean isCell(@NonNull View view, @NonNull RecyclerView parent) { return true; }
+            });
             setAdapter(new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 @NonNull @Override public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
                     PhotoAttachPhotoCell tile = new PhotoAttachPhotoCell(parent.getContext(), provider) {
                         @Override public boolean dispatchTouchEvent(MotionEvent event) { return false; }
                     };
                     tile.setGridSized();
+                    tile.setGridHeightProvider(position -> mosaicGeometry == null ? 0 : mosaicGeometry.height(position));
                     tile.setUnderColor(Theme.getColor(Theme.key_windowBackgroundWhite, provider));
                     tile.setDelegate(cell -> {});
                     tile.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
@@ -205,25 +248,49 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
         }
         private int gap(int count) { return gap(width, count); }
         private int gap(int availableWidth, int count) {
-            return GridSpacing.scaledGap(availableWidth, dp(ChatAttachAlertPhotoLayout.PADDING), count,
-                    dp(ChatAttachAlertPhotoLayout.GAP), 1f / 56f);
+            return OriGramMediaPickerSettings.gridGap(availableWidth, dp(ChatAttachAlertPhotoLayout.PADDING), count,
+                    dp(ChatAttachAlertPhotoLayout.GAP));
         }
 
         int overviewHeight(int availableWidth, int cap) {
             if (items.length == 0 || availableWidth <= 0) return Math.min(cap, dp(144));
             GridSpacing geometry = new GridSpacing();
             geometry.update(availableWidth, dp(ChatAttachAlertPhotoLayout.PADDING), columns, gap(availableWidth, columns));
+            if (OriGramMediaPickerSettings.mosaicEnabled(columns)) return buildMosaic(geometry).fitHeight(cap);
             int pitch = geometry.getCellSize() + geometry.getGap();
             if (pitch <= 0) return Math.min(cap, dp(144));
             int rows = Math.min((items.length + columns - 1) / columns, Math.max(1, cap / pitch));
             // Include the decoration under each row. No sliver of the next row.
             return Math.min(cap, rows * pitch);
         }
+        private GridMosaicLayout buildMosaic(GridSpacing geometry) {
+            return new GridMosaicLayout(items.length, geometry.getColumns(), geometry.getCellSize(), geometry.getGap(), 0, 0,
+                    position -> GridMosaicLayout.aspect(items[position].width, items[position].height, items[position].orientation));
+        }
         private void updateSpacing(int count) {
-            if (spacing.update(width, dp(ChatAttachAlertPhotoLayout.PADDING), count, gap(count))) {
-                setPadding(spacing.getPaddingLeft(), 0, spacing.getPaddingRight(), 0);
+            boolean changed = spacing.update(width, dp(ChatAttachAlertPhotoLayout.PADDING), count, gap(count));
+            if (changed) setPadding(spacing.getPaddingLeft(), 0, spacing.getPaddingRight(), 0);
+            boolean enabled = width > 0 && (zoom == null || !zoom.isActive()) && OriGramMediaPickerSettings.mosaicEnabled(count);
+            boolean modeChanged = enabled != (mosaicGeometry != null);
+            if (enabled && (changed || mosaicGeometry == null)) mosaicGeometry = buildMosaic(spacing);
+            else if (!enabled) mosaicGeometry = null;
+            int spans = mosaicGeometry == null ? count : mosaicGeometry.spanCount();
+            if (manager.getSpanCount() != spans) manager.setSpanCount(spans);
+            if (changed || modeChanged) {
                 if (!isComputingLayout()) invalidateItemDecorations();
+                for (int i = 0; i < getChildCount(); i++) getChildAt(i).requestLayout();
             }
+        }
+        void refreshGeometry() {
+            int anchor = manager.findFirstVisibleItemPosition();
+            View first = anchor == NO_POSITION ? null : manager.findViewByPosition(anchor);
+            int top = first == null ? 0 : manager.getDecoratedTop(first);
+            mosaicGeometry = null;
+            updateSpacing(columns);
+            if (getAdapter() != null) getAdapter().notifyDataSetChanged();
+            if (first != null) manager.scrollToPositionWithOffset(anchor, top);
+            requestLayout();
+            if (getParent() instanceof View) ((View) getParent()).requestLayout();
         }
         @Override protected void onMeasure(int w, int h) {
             int newWidth = MeasureSpec.getSize(w);
@@ -279,13 +346,12 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
         @Override public float getMaxCellsTop() { return 0; }
         @Override public void applyColumns(int count, float cellsTop, int key, float keyTop) {
             columns = count;
-            manager.setSpanCount(count);
             updateSpacing(count);
             manager.scrollToPositionWithOffset(key >= 0 ? key : 0, Math.round(key >= 0 ? keyTop : cellsTop));
             requestLayout();
         }
         @Override public void cancelClicks() {}
-        @Override public void onZoomStart() {}
+        @Override public void onZoomStart() { updateSpacing(columns); requestLayout(); }
         private void updateOverlayScales() {
             final boolean active = zoom != null && zoom.isActive();
             for (int i = 0; i < getChildCount(); i++) {
@@ -297,7 +363,11 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
             }
         }
         @Override public void onZoomFrame() { updateOverlayScales(); invalidate(); }
-        @Override public void onZoomEnd(int columns, boolean changed) { updateOverlayScales(); invalidate(); }
+        @Override public void onZoomEnd(int columns, boolean changed) {
+            updateOverlayScales();
+            post(() -> { if (!zoom.isActive()) refreshGeometry(); });
+            invalidate();
+        }
         @Override public void onListReleased() {}
         void cancelZoom() { if (zoom != null) zoom.cancel(); }
         private boolean granted(String permission) {
@@ -353,7 +423,7 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
             if (!java.util.Arrays.equals(items, next)) {
                 cancelZoom();
                 items = next;
-                getAdapter().notifyDataSetChanged();
+                refreshGeometry();
                 if (!interactive && getParent() instanceof View) ((View) getParent()).requestLayout();
             }
             updateEmpty(snapshot == null && hasAccess());

@@ -132,6 +132,8 @@ import org.telegram.utils.gallery.GalleryItem;
 import org.telegram.utils.gallery.GallerySnapshot;
 import org.telegram.utils.gallery.GalleryStore;
 import org.telegram.utils.grid.GridSpacing;
+import org.telegram.utils.grid.GridMosaicLayout;
+import org.telegram.messenger.OriGramMediaPickerSettings;
 import org.telegram.utils.grid.GridSpacingDecoration;
 import org.telegram.utils.grid.GridZoomCell;
 import org.telegram.utils.grid.GridZoomController;
@@ -433,6 +435,10 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private int itemsPerRow = 3;
     /** The grid's columns: the cells' size and the gaps' insets (see GridSpacingDecoration). */
     private final GridSpacing gridSpacing = new GridSpacing();
+    private GridMosaicLayout mosaicGeometry;
+    private Object mosaicAlbum;
+    private int mosaicCount = -1, mosaicColumns, mosaicSize, mosaicGap, mosaicCameraCount, mosaicHeader, mosaicPrefix;
+    private boolean mosaicCameraSpace, mosaicActive;
 
     private static final int MIN_COLUMNS = org.telegram.messenger.OriGramMediaPickerSettings.MIN_COLUMNS,
             MAX_COLUMNS = org.telegram.messenger.OriGramMediaPickerSettings.MAX_COLUMNS;
@@ -1499,7 +1505,16 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         layoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
             @Override
             public int getSpanSize(int position) {
-                return adapter.isFullWidth(position) ? layoutManager.getSpanCount() : 1;
+                GridMosaicLayout geometry = mosaicGeometry();
+                return adapter.isFullWidth(position) ? layoutManager.getSpanCount() : geometry == null ? 1 : geometry.spanSize(position);
+            }
+            @Override public int getSpanIndex(int position, int spanCount) {
+                GridMosaicLayout geometry = mosaicGeometry();
+                return geometry == null ? super.getSpanIndex(position, spanCount) : geometry.spanIndex(position);
+            }
+            @Override public int getSpanGroupIndex(int position, int spanCount) {
+                GridMosaicLayout geometry = mosaicGeometry();
+                return geometry == null ? super.getSpanGroupIndex(position, spanCount) : geometry.groupIndex(position);
             }
         });
         gridView.setLayoutManager(layoutManager);
@@ -5423,7 +5438,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     public static final int PADDING = 2;
     public static final int GAP = 2;
     /** The gap's share of a cell: the most columns have thinner gaps, up to {@link #GAP} (see gapAt). */
-    private static final float GAP_SHARE = 1f / 56f;
+
 
     public int listAdditionalH;
     private int galleryAutomaticExtraPadding;
@@ -5629,19 +5644,19 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) gridView.getLayoutParams();
         lp.topMargin = -listAdditionalH;
 
-        gridSpacing.update(availableWidth, dp(PADDING), itemsPerRow, gapAt(itemsPerRow));
+        final boolean spacingChanged = gridSpacing.update(availableWidth, dp(PADDING), itemsPerRow, gapAt(itemsPerRow));
         itemSize = gridSpacing.getCellSize();
+        if (spacingChanged && !gridView.isComputingLayout()) gridView.invalidateItemDecorations();
 
         // the cells take their size from the layout; the columns move the camera's space row (a position per column count)
         if (oldItemsPerRow != itemsPerRow) {
             AndroidUtilities.runOnUIThread(() -> adapter.notifyDataSetChanged());
         }
 
-        layoutManager.setSpanCount(itemsPerRow);
-        oriGramGridContentHeight = noGalleryPermissions ? dp(400)
-                : (int) Math.ceil(gridPositionsFor(itemsPerRow) / (float) itemsPerRow) * (itemSize + gapAt(itemsPerRow));
+        configureMosaic(!isZooming() && OriGramMediaPickerSettings.mosaicEnabled(itemsPerRow), oldItemsPerRow == itemsPerRow);
+        oriGramGridContentHeight = gridContentHeight(itemsPerRow, itemSize, true);
         final int insetsTop = parentAlert.getHeaderRowHeight(); // + parentAlert.getSafeInsetTop();
-        final int newSize = gridExtraSpaceFor(itemsPerRow, itemSize, availableHeight - sheetReserve);
+        final int newSize = gridExtraSpaceFor(itemsPerRow, itemSize, availableHeight - sheetReserve, true);
         if (gridExtraSpace != newSize && !isZooming()) {
             gridExtraSpace = newSize;
             adapter.notifyDataSetChanged();
@@ -5720,7 +5735,67 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     /** The gap between the cells at {@code columns}: smaller with smaller cells, {@link #GAP} at most. */
     private int gapAt(int columns) {
-        return GridSpacing.scaledGap(lastAvailableWidth, dp(PADDING), columns, dp(GAP), GAP_SHARE);
+        return OriGramMediaPickerSettings.gridGap(lastAvailableWidth, dp(PADDING), columns, dp(GAP));
+    }
+
+    private void configureMosaic(boolean enabled, boolean preserveAnchor) {
+        enabled = enabled && mediaEnabled && !noGalleryPermissions && itemSize > 0;
+        int spanCount = enabled ? itemsPerRow * (itemSize + gridSpacing.getGap()) : itemsPerRow;
+        if (mosaicActive == enabled && layoutManager.getSpanCount() == spanCount) return;
+        int anchor = preserveAnchor ? layoutManager.findFirstVisibleItemPosition() : RecyclerView.NO_POSITION;
+        View first = anchor == RecyclerView.NO_POSITION ? null : layoutManager.findViewByPosition(anchor);
+        int top = first == null ? 0 : layoutManager.getDecoratedTop(first) - gridView.getPaddingTop();
+        mosaicActive = enabled;
+        mosaicGeometry = null;
+        layoutManager.setSpanCount(spanCount);
+        if (!gridView.isComputingLayout()) gridView.invalidateItemDecorations();
+        for (int i = 0; i < gridView.getChildCount(); i++) gridView.getChildAt(i).requestLayout();
+        if (first != null) layoutManager.scrollToPositionWithOffset(anchor, top);
+    }
+
+    private GridMosaicLayout mosaicGeometry() {
+        if (!mosaicActive || adapter == null) return null;
+        final int count = Math.max(0, adapter.getItemCount() - 1);
+        final int header = adapter.hasCamera && noCameraPermissions ? 1 : 0;
+        final int cameraCount = pickerCameraPhotos.size(), prefix = adapter.photoPrefix();
+        final boolean space = adapter.hasCameraSpaceRow;
+        final int gap = gridSpacing.getGap();
+        if (mosaicGeometry == null || mosaicAlbum != selectedAlbumEntry || mosaicCount != count
+                || mosaicColumns != itemsPerRow || mosaicSize != itemSize || mosaicGap != gap
+                || mosaicCameraCount != cameraCount || mosaicHeader != header || mosaicPrefix != prefix || mosaicCameraSpace != space) {
+            mosaicAlbum = selectedAlbumEntry;
+            mosaicCount = count;
+            mosaicColumns = itemsPerRow;
+            mosaicSize = itemSize;
+            mosaicGap = gap;
+            mosaicCameraCount = cameraCount;
+            mosaicHeader = header;
+            mosaicPrefix = prefix;
+            mosaicCameraSpace = space;
+            mosaicGeometry = new GridMosaicLayout(count, itemsPerRow, itemSize, gap, header, cameraPermissionRowHeight(), position -> {
+                int index = adapter.photoIndexOf(position);
+                if (index < 0) return 0;
+                if (index < cameraCount) {
+                    MediaController.PhotoEntry photo = (MediaController.PhotoEntry) pickerCameraPhotos.get(index);
+                    return GridMosaicLayout.aspect(photo.width, photo.height, photo.isVideo && photo.videoOrientation >= 0 ? photo.videoOrientation : photo.orientation);
+                }
+                GalleryItem item = selectedAlbumEntry.items[index - cameraCount];
+                return GridMosaicLayout.aspect(item.width, item.height, item.orientation);
+            });
+        }
+        return mosaicGeometry;
+    }
+
+    private int mosaicCellHeight(int position) {
+        GridMosaicLayout geometry = mosaicGeometry();
+        return geometry == null ? 0 : geometry.height(position);
+    }
+
+    private int gridContentHeight(int columns, int cellSize, boolean allowMosaic) {
+        if (noGalleryPermissions) return dp(400);
+        GridMosaicLayout geometry = allowMosaic && columns == itemsPerRow ? mosaicGeometry() : null;
+        if (geometry != null) return geometry.contentHeight();
+        return (int) Math.ceil(gridPositionsFor(columns) / (float) columns) * (cellSize + gapAt(columns));
     }
 
     private int cameraPermissionRowHeight() {
@@ -5731,15 +5806,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
      * The space under the grid's last row at {@code columns} (its last position, full width): the grid reaches past the
      * screen's bottom with the sheet at its top.
      */
-    private int gridExtraSpaceFor(int columns, int cellSize, int availableHeight) {
-        final int contentSize;
-        if (noGalleryPermissions) {
-            contentSize = dp(400);
-        } else {
-            final int rows = (int) Math.ceil(gridPositionsFor(columns) / (float) columns);
-            // every row has its gap below it (see GridSpacingDecoration)
-            contentSize = rows * (cellSize + gapAt(columns));
-        }
+    private int gridExtraSpaceFor(int columns, int cellSize, int availableHeight, boolean allowMosaic) {
+        final int contentSize = gridContentHeight(columns, cellSize, allowMosaic);
         // the layout sits under the status bar; the list's content ends above its bottom padding (the tabs' room, the
         // keyboard's): with the space the list stops where the cells rest under the header with the sheet at the top
         final int layoutHeight = availableHeight - (occupyStatusBar ? 0 : parentAlert.getSafeInsetTop());
@@ -5898,7 +5966,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             for (int n = model.minColumns; n <= model.maxColumns; n++) {
                 zoomSpacing.update(lastAvailableWidth, dp(PADDING), n, gapAt(n));
                 final int cell = zoomSpacing.getCellSize();
-                model.setColumnState(n, cell, zoomSpacing.getGap(), zoomSpacing.getPaddingLeft(), zoomSpacing.getContentWidth(), gridExtraSpaceFor(n, cell, lastAvailableHeight));
+                model.setColumnState(n, cell, zoomSpacing.getGap(), zoomSpacing.getPaddingLeft(), zoomSpacing.getContentWidth(), gridExtraSpaceFor(n, cell, lastAvailableHeight, false));
             }
         }
 
@@ -5967,7 +6035,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
             gridSpacing.update(lastAvailableWidth, dp(PADDING), columns, gapAt(columns));
             itemSize = gridSpacing.getCellSize();
-            layoutManager.setSpanCount(columns);
+            configureMosaic(false, false);
             final int paddingLeft = gridSpacing.getPaddingLeft(), paddingRight = gridSpacing.getPaddingRight();
             if (gridView.getPaddingLeft() != paddingLeft || gridView.getPaddingRight() != paddingRight) {
                 gridView.setPadding(paddingLeft, gridView.getPaddingTop(), paddingRight, gridView.getPaddingBottom());
@@ -5982,7 +6050,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     adapter.notifyItemInserted(columns);
                 }
             }
-            final int extra = gridExtraSpaceFor(columns, itemSize, lastAvailableHeight);
+            final int extra = gridExtraSpaceFor(columns, itemSize, lastAvailableHeight, false);
             if (extra != gridExtraSpace) {
                 gridExtraSpace = extra;
                 adapter.notifyItemChanged(adapter.getItemCount() - 1);
@@ -6016,6 +6084,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         @Override
         public void onZoomStart() {
             zoomBaseColumns = baseColumns();
+            // The existing pinch engine uses a square intermediate lattice; restore aspect-aware rows on settle.
+            configureMosaic(false, true);
             // the fast scroll takes no touch while zooming: a finger on it would take the pinch's from the list
             final RecyclerListView.FastScroll fastScroll = gridView.getFastScroll();
             if (fastScroll.getAlpha() > 0) {
@@ -6071,6 +6141,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 animateFastScrollAlpha(1f);
             }
             updateCellScales();
+            gridView.post(() -> {
+                if (!isZooming()) {
+                    configureMosaic(OriGramMediaPickerSettings.mosaicEnabled(itemsPerRow), true);
+                    ChatAttachAlertPhotoLayout.this.requestLayout();
+                }
+            });
             checkCameraViewPosition();
             parentAlert.updateLayout(ChatAttachAlertPhotoLayout.this, false, 0);
             applyPendingGallery();
@@ -6524,6 +6600,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     PhotoAttachPhotoCell cell = (PhotoAttachPhotoCell) holder.itemView;
                     if (this == adapter) {
                         cell.setGridSized();
+                        cell.setGridHeightProvider(ChatAttachAlertPhotoLayout.this::mosaicCellHeight);
                     } else {
                         cell.setIsVertical(cameraPhotoLayoutManager.getOrientation() == LinearLayoutManager.VERTICAL);
                     }
@@ -6754,6 +6831,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
         @Override
         public void notifyDataSetChanged() {
+            if (this == adapter) mosaicGeometry = null;
             super.notifyDataSetChanged();
             if (this == adapter) {
                 progressView.setVisibility(getItemCount() == 1 && !noGalleryPermissions && selectedAlbumEntry == null || !mediaEnabled ? View.VISIBLE : View.INVISIBLE);
@@ -6762,6 +6840,20 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
         @Override
         public float getScrollProgress(RecyclerListView listView) {
+            GridMosaicLayout geometry = listView == gridView ? mosaicGeometry() : null;
+            if (geometry != null) {
+                if (listView.getChildCount() == 0 || !listView.canScrollVertically(-1)) return 0f;
+                if (!listView.canScrollVertically(1)) return 1f;
+                View first = listView.getChildAt(0);
+                int position = listView.getChildAdapterPosition(first);
+                if (position < 0) return 0f;
+                int firstTop = parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)
+                        ? getGalleryFastScrollFirstRowTop(listView) : parentAlert.getHeaderRowHeight();
+                int viewport = parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)
+                        ? getGalleryFastScrollContentViewport(listView) : listView.getHeight() - firstTop;
+                return Utilities.clamp((geometry.top(position) + firstTop - first.getTop()) /
+                        (float) Math.max(1, geometry.contentHeight() - viewport), 1f, 0f);
+            }
             if (parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)) {
                 if (listView.getChildCount() == 0 || !listView.canScrollVertically(-1)) return 0f;
                 if (!listView.canScrollVertically(1)) return 1f;
@@ -6834,6 +6926,17 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
         @Override
         public void getPositionForScrollProgress(RecyclerListView listView, float progress, int[] position) {
+            GridMosaicLayout geometry = listView == gridView ? mosaicGeometry() : null;
+            if (geometry != null) {
+                int firstTop = parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)
+                        ? getGalleryFastScrollFirstRowTop(listView) : parentAlert.getHeaderRowHeight();
+                int viewport = parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)
+                        ? getGalleryFastScrollContentViewport(listView) : listView.getHeight() - firstTop;
+                float offset = Utilities.clamp(progress, 1f, 0f) * Math.max(0, geometry.contentHeight() - viewport);
+                position[0] = geometry.positionAt(offset);
+                position[1] = Math.round(offset - geometry.top(position[0])) + listView.getPaddingTop() - firstTop;
+                return;
+            }
             if (parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)) {
                 final int stride = Math.max(1, itemSize + gridSpacing.getGap());
                 final int count = Math.max(0, getTotalItemsCount() - 1);
@@ -7039,7 +7142,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 final float left = child.getX();
                 float top = child.getY();
                 final float right = left + child.getWidth();
-                final float end = top + child.getWidth();
+                final float end = top + child.getHeight();
                 final boolean covers = cell.coversOpaquely();
                 final int fill = covers ? 0 : cell.getGridSquareColor();
                 cell.setSquareFilledByGrid(fill != 0);
