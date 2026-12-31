@@ -1485,7 +1485,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             || inlineActions && message.messageOwner != null
                             && (!org.telegram.messenger.OriGramCurrencyText.find(message.messageOwner.message).isEmpty()
                             || !org.telegram.messenger.OriGramUnitText.find(message.messageOwner.message).isEmpty()
-                            || !org.telegram.ui.Components.OriGramMathText.find(message.messageOwner.message).isEmpty());
+                            || !org.telegram.ui.Components.OriGramMathText.find(message.messageOwner.message).isEmpty()
+                            || !org.telegram.ui.Components.OriGramTimeZoneText.find(message.messageOwner.message).isEmpty());
                     if (!affected && message.messageOwner != null) {
                         if (mediaSpoilers) {
                             TLRPC.MessageMedia media = MessageObject.getMedia(message.messageOwner);
@@ -3314,7 +3315,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
         }
 
-        final org.telegram.ui.Components.OriGramToggleButton tails, forwardDate, largeReactionEffects, revealTextSpoilers, revealMediaSpoilers, showMediaSize, reverseHistory, inlineCurrency, inlineUnits, inlineMath;
+        final org.telegram.ui.Components.OriGramToggleButton tails, forwardDate, largeReactionEffects, revealTextSpoilers, revealMediaSpoilers, showMediaSize, reverseHistory, inlineCurrency, inlineUnits, inlineMath, inlineTimeZones;
         private OriGramToggleButton optionSwitch(Context context, CharSequence label, MessageOption option, int icon,
                                                  Runnable beforeChange, Runnable afterChange) {
             OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), label);
@@ -3751,6 +3752,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 notifyEditedIconChanged();
             });
             content.addView(inlineMath, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+            inlineTimeZones = optionSwitch(context, getString(R.string.OriGramInlineTimeZoneSetting), MessageOption.INLINE_TIME_ZONES,
+                    R.drawable.msg_calendar, null, () -> {
+                refreshChatAppearancePreview();
+                notifyEditedIconChanged();
+            });
+            content.addView(inlineTimeZones, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             if (!standaloneChatUi) {
                 quickReactionEditor = new ReactionsDoubleTapManageActivity();
                 quickReactionEditor.setCurrentAccount(currentAccount);
@@ -3785,7 +3792,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     revealTextSpoilers, revealMediaSpoilers, showMediaSize);
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.OriGramInlineActionsSettings)),
-                    inlineCurrency, inlineUnits, inlineMath);
+                    inlineCurrency, inlineUnits, inlineMath, inlineTimeZones);
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.StickersName)),
                     stickerSize, stickerRadius);
@@ -4396,7 +4403,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private View[] resetControls() {
             if (selectedTab == 3) return new View[]{messageMenuSetting, gestureSettings[0], gestureSettings[1], gestureSettings[2]};
             return isChatUiTab(selectedTab) ? chatUiResetControls(selectedTab)
-                    : new View[]{fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects, editedIcon, revealTextSpoilers, revealMediaSpoilers, showMediaSize, stickerSize, stickerRadius, reverseHistory, plainMessageStyle, postForwards, postReactions, postMultipleTypes, postPaid, inlineCurrency, inlineUnits, inlineMath};
+                    : new View[]{fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects, editedIcon, revealTextSpoilers, revealMediaSpoilers, showMediaSize, stickerSize, stickerRadius, reverseHistory, plainMessageStyle, postForwards, postReactions, postMultipleTypes, postPaid, inlineCurrency, inlineUnits, inlineMath, inlineTimeZones};
         }
 
         private int findResetControl(float x, float y) {
@@ -4420,7 +4427,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     MessageOption.REVEAL_MEDIA_SPOILERS, MessageOption.SHOW_MEDIA_SIZE,
                     MessageOption.REVERSE_MESSAGE_HISTORY, MessageOption.EXACT_COUNTS, MessageOption.POST_FORWARD_COUNT,
                     MessageOption.POST_REACTION_TOTAL, MessageOption.POST_REACTION_MULTIPLE_TYPES,
-                    MessageOption.POST_REACTION_PAID, MessageOption.INLINE_CURRENCY, MessageOption.INLINE_UNITS, MessageOption.INLINE_MATH}) option.set(option.defaultEnabled());
+                    MessageOption.POST_REACTION_PAID, MessageOption.INLINE_CURRENCY, MessageOption.INLINE_UNITS, MessageOption.INLINE_MATH, MessageOption.INLINE_TIME_ZONES}) option.set(option.defaultEnabled());
             SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT, false);
             setFontSize(AndroidUtilities.isTablet() && !AndroidUtilities.isFold() ? 18 : 16);
             setBubbleRadius(17, true);
@@ -4533,6 +4540,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
             if (which == -1 || which == 20) {
                 MessageOption.INLINE_MATH.set(MessageOption.INLINE_MATH.defaultEnabled());
+                notifyEditedIconChanged();
+            }
+            if (which == -1 || which == 21) {
+                MessageOption.INLINE_TIME_ZONES.set(MessageOption.INLINE_TIME_ZONES.defaultEnabled());
                 notifyEditedIconChanged();
             }
             if (which == -1 || which == 12) MessageOption.REVERSE_MESSAGE_HISTORY.set(false);
@@ -4936,6 +4947,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (colors) inlineUnits.updateColors();
             inlineMath.setChecked(MessageOption.INLINE_MATH.enabled());
             if (colors) inlineMath.updateColors();
+            inlineTimeZones.setChecked(MessageOption.INLINE_TIME_ZONES.enabled());
+            if (colors) inlineTimeZones.updateColors();
             revealMediaSpoilers.setChecked(MessageOption.REVEAL_MEDIA_SPOILERS.enabled());
             showMediaSize.setChecked(MessageOption.SHOW_MEDIA_SIZE.enabled());
             reverseHistory.setChecked(MessageOption.REVERSE_MESSAGE_HISTORY.enabled());
@@ -4978,6 +4991,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             inlineUnits.updateColors();
             inlineMath.setChecked(MessageOption.INLINE_MATH.enabled());
             inlineMath.updateColors();
+            inlineTimeZones.setChecked(MessageOption.INLINE_TIME_ZONES.enabled());
+            inlineTimeZones.updateColors();
             revealMediaSpoilers.setChecked(MessageOption.REVEAL_MEDIA_SPOILERS.enabled());
             revealMediaSpoilers.updateColors();
             showMediaSize.setChecked(MessageOption.SHOW_MEDIA_SIZE.enabled());

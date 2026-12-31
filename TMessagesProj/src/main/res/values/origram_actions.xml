@@ -14,7 +14,10 @@
     <string name="OriGramInlineCurrencySource">Official CBR rate · %1$s</string>
     <string name="OriGramInlineActionsSettings">Interactive text</string>
     <string name="OriGramInlineCurrencySetting">Currencies</string>
-    <string name="OriGramInlineCurrencySample">Found it for 100 USD, weighs 2 kg. Two cost 100 × 2 😎</string>
+    <string name="OriGramInlineCurrencySample">Found it for 100 USD, weighs 2 kg. Two cost 100 × 2. See you at 18:00 UTC+3 😎</string>
     <string name="OriGramInlineUnitsSetting">Units of measurement</string>
     <string name="OriGramInlineMathSetting">Math expressions</string>
+    <string name="OriGramInlineTimeZoneSetting">Time zones</string>
+    <string name="OriGramInlineTimeZoneToday">Local time · source zone date today</string>
+    <string name="OriGramInlineTimeZoneInvalid">This time does not exist on the source date</string>
 </resources>

@@ -14,7 +14,10 @@
     <string name="OriGramInlineCurrencySource">Курс ЦБ РФ · %1$s</string>
     <string name="OriGramInlineActionsSettings">Интерактивный текст</string>
     <string name="OriGramInlineCurrencySetting">Валюты</string>
-    <string name="OriGramInlineCurrencySample">Нашёл за 100 USD, весит 2 кг. За два — 100 × 2 😎</string>
+    <string name="OriGramInlineCurrencySample">Нашёл за 100 USD, весит 2 кг. За два — 100 × 2. Встречаемся в 18:00 UTC+3 😎</string>
     <string name="OriGramInlineUnitsSetting">Единицы измерения</string>
     <string name="OriGramInlineMathSetting">Математические выражения</string>
+    <string name="OriGramInlineTimeZoneSetting">Часовые пояса</string>
+    <string name="OriGramInlineTimeZoneToday">Местное время · сегодня в исходном поясе</string>
+    <string name="OriGramInlineTimeZoneInvalid">Такого времени нет в исходном поясе на эту дату</string>
 </resources>

@@ -59,7 +59,12 @@ public final class OriGramInlineActionPopup {
         source.setVisibility(View.GONE);
         body.setText(span.kind == OriGramInlineActionSpan.Kind.UNIT
                 ? span.unit.formatResults() : span.kind == OriGramInlineActionSpan.Kind.MATH
-                ? "= " + span.math.result : LocaleController.getString(R.string.OriGramInlineCurrencyLoading));
+                ? "= " + span.math.result : span.kind == OriGramInlineActionSpan.Kind.TIME_ZONE
+                ? span.timeZone.formatLocal() : LocaleController.getString(R.string.OriGramInlineCurrencyLoading));
+        if (span.kind == OriGramInlineActionSpan.Kind.TIME_ZONE) {
+            source.setText(LocaleController.getString(R.string.OriGramInlineTimeZoneToday));
+            source.setVisibility(View.VISIBLE);
+        }
         Rect frame = new Rect();
         anchor.getWindowVisibleDisplayFrame(frame);
         int width = Math.min(AndroidUtilities.dp(232), frame.width() - AndroidUtilities.dp(16));
