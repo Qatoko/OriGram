@@ -22,6 +22,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
@@ -181,6 +182,7 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
     private StickersAlertCustomButtonDelegate customButtonDelegate;
 
     private int scrollOffsetY;
+    private boolean fullHeight;
     private int reqId;
     private boolean ignoreLayout;
     private boolean showEmoji;
@@ -712,20 +714,17 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
     }
 
     private void init(Context context) {
+        setOriGramBackHost(parentFragment != null ? parentFragment.getParentActivity() : AndroidUtilities.findActivity(context));
+        setOriGramDragHandle(true);
+        setOriGramCompactHandlePadding(true);
+        setOriGramPredictiveBackRequested(true);
+        setBackgroundColorKey(Theme.key_dialogBackground);
         containerView = new FrameLayout(context) {
 
             private int lastNotifyWidth;
             private RectF rect = new RectF();
-            private boolean fullHeight;
-
-            @Override
-            public boolean onInterceptTouchEvent(MotionEvent ev) {
-                if (ev.getAction() == MotionEvent.ACTION_DOWN && scrollOffsetY != 0 && ev.getY() < scrollOffsetY) {
-                    dismiss();
-                    return true;
-                }
-                return super.onInterceptTouchEvent(ev);
-            }
+            private final Paint handlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final OriGramSheetMotion.TopRim topRim = new OriGramSheetMotion.TopRim();
 
             @Override
             public boolean onTouchEvent(MotionEvent e) {
@@ -824,23 +823,10 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
 
             @Override
             protected void onDraw(Canvas canvas) {
-                int y = scrollOffsetY - backgroundPaddingTop + AndroidUtilities.dp(6);
-                int top = scrollOffsetY - backgroundPaddingTop - AndroidUtilities.dp(13);
-                int statusBarHeight = 0;
-                float radProgress = 1.0f;
-                top += AndroidUtilities.statusBarHeight;
-                y += AndroidUtilities.statusBarHeight;
-
-                if (fullHeight) {
-                    if (top + backgroundPaddingTop < AndroidUtilities.statusBarHeight * 2) {
-                        int diff = Math.min(AndroidUtilities.statusBarHeight, AndroidUtilities.statusBarHeight * 2 - top - backgroundPaddingTop);
-                        top -= diff;
-                        radProgress = 1.0f - Math.min(1.0f, (diff * 2) / (float) AndroidUtilities.statusBarHeight);
-                    }
-                    if (top + backgroundPaddingTop < AndroidUtilities.statusBarHeight) {
-                        statusBarHeight = Math.min(AndroidUtilities.statusBarHeight, AndroidUtilities.statusBarHeight - top - backgroundPaddingTop);
-                    }
-                }
+                int top = visibleSheetTop() - backgroundPaddingTop;
+                int statusBarHeight = fullHeight ? Math.min(AndroidUtilities.statusBarHeight,
+                        Math.max(0, AndroidUtilities.statusBarHeight - visibleSheetTop())) : 0;
+                float radProgress = sheetCornerFraction();
 
                 shadowDrawable.setBounds(0, top, getMeasuredWidth(), getMeasuredHeight());
                 shadowDrawable.draw(canvas);
@@ -853,17 +839,33 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
 
                 float statusBarProgress = statusBarHeight / (float) AndroidUtilities.statusBarHeight;
 
-                int w = AndroidUtilities.dp(36);
-                rect.set((getMeasuredWidth() - w) / 2, y, (getMeasuredWidth() + w) / 2, y + AndroidUtilities.dp(4));
-                Theme.dialogs_onlineCirclePaint.setColor(getThemedColor(Theme.key_sheet_scrollUp));
-                Theme.dialogs_onlineCirclePaint.setAlpha((int) (Theme.dialogs_onlineCirclePaint.getAlpha() * Math.max(0, Math.min(1f, (y - AndroidUtilities.statusBarHeight) / (float) AndroidUtilities.dp(16)))));
-                canvas.drawRoundRect(rect, AndroidUtilities.dp(2), AndroidUtilities.dp(2), Theme.dialogs_onlineCirclePaint);
-
                 updateLightStatusBar(statusBarHeight > AndroidUtilities.statusBarHeight / 2);
                 if (statusBarHeight > 0) {
                     Theme.dialogs_onlineCirclePaint.setColor(getThemedColor(Theme.key_dialogBackground));
                     canvas.drawRect(backgroundPaddingLeft, AndroidUtilities.statusBarHeight - statusBarHeight, getMeasuredWidth() - backgroundPaddingLeft, AndroidUtilities.statusBarHeight, Theme.dialogs_onlineCirclePaint);
                 }
+            }
+
+            @Override
+            protected void dispatchDraw(Canvas canvas) {
+                super.dispatchDraw(canvas);
+                final float top = visibleSheetTop();
+                final float fraction = sheetCornerFraction();
+                final float radius = AndroidUtilities.dpf2(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP) * fraction;
+                topRim.draw(canvas, backgroundPaddingLeft, top, getWidth() - backgroundPaddingLeft,
+                        radius, getThemedColor(Theme.key_dialogBackground) | 0xff000000, fraction);
+                if (fraction > .01f) {
+                    int save = canvas.saveLayerAlpha(getWidth() / 2f - dp(40), top,
+                            getWidth() / 2f + dp(40), top + dp(14), Math.round(fraction * 255));
+                    drawOriGramSharedHandle(canvas, handlePaint, getWidth() / 2f, top + dp(5));
+                    canvas.restoreToCount(save);
+                }
+            }
+
+            @Override
+            public void setTranslationY(float translationY) {
+                super.setTranslationY(translationY);
+                onContainerTranslationYChanged(translationY);
             }
         };
         containerView.setWillNotDraw(false);
@@ -1855,6 +1857,40 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
             }), ConnectionsManager.RequestFlagFailOnServerErrors);
         };
         AndroidUtilities.runOnUIThread(checkRunnable, 300);
+    }
+
+    private int sheetTopBeforeExpansion() {
+        return scrollOffsetY + AndroidUtilities.statusBarHeight - dp(13);
+    }
+
+    private int sheetExpansionOffset() {
+        return fullHeight ? Math.max(0, Math.min(AndroidUtilities.statusBarHeight,
+                AndroidUtilities.statusBarHeight * 2 - sheetTopBeforeExpansion())) : 0;
+    }
+
+    private int visibleSheetTop() {
+        return sheetTopBeforeExpansion() - sheetExpansionOffset();
+    }
+
+    private float sheetCornerFraction() {
+        return 1f - Math.min(1f, sheetExpansionOffset() * 2f / Math.max(1, AndroidUtilities.statusBarHeight));
+    }
+
+    @Override
+    protected float getOriGramHandleTop() {
+        return sheetCornerFraction() > .01f ? visibleSheetTop() : -dp(100);
+    }
+
+    @Override
+    protected boolean isTouchOutside(float x, float y) {
+        return super.isTouchOutside(x, y) || containerView != null
+                && y < containerView.getY() + visibleSheetTop() - dp(2);
+    }
+
+    @Override
+    public OriGramSheetMotion.BackMotion createOriGramBackMotion() {
+        if (ContentPreviewViewer.hasInstance() && ContentPreviewViewer.getInstance().isVisible()) return null;
+        return super.createOriGramBackMotion();
     }
 
     @Override
