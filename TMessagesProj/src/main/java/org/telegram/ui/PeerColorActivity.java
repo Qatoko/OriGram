@@ -208,6 +208,10 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         private View giftTabsPlaceholder;
         private boolean drawGiftTabsInList;
         private boolean giftTabsPinned;
+        private MotionEvent giftTabsDown;
+        private boolean giftTabsTouch, giftTabsVertical;
+        private final int[] giftTouchPageLocation = new int[2], giftTouchListLocation = new int[2];
+        private int giftTabsGap() { return dp(8); }
         private TL_stars.TL_starGiftUnique selectedResaleGift;
         private ResaleGiftsFragment.ResaleGiftsList resaleGifts;
         private TL_stars.StarGift selectedTabGift = null;
@@ -323,7 +327,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                     super.dispatchDraw(canvas);
                     if (drawGiftTabsInList && giftTabsView != null && giftTabsPlaceholder != null) {
                         final int saveCount = canvas.save();
-                        canvas.translate(giftTabsPlaceholder.getLeft() + giftTabsView.getLeft(), giftTabsPlaceholder.getTop());
+                        canvas.translate(giftTabsPlaceholder.getLeft() + giftTabsView.getLeft(), giftTabsPlaceholder.getTop() + giftTabsGap());
                         giftTabsView.draw(canvas);
                         canvas.restoreToCount(saveCount);
                     }
@@ -451,7 +455,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                             view = new View(getContext()) {
                                 @Override
                                 protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                                    setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), dp(36));
+                                    setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), dp(36) + giftTabsGap());
                                 }
                             };
                             view.setTag(RecyclerListView.TAG_NOT_SECTION);
@@ -1348,7 +1352,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             }
             update();
             if (keepTabsPinned && giftsTabsRow >= 0) {
-                layoutManager.scrollToPositionWithOffset(giftsTabsRow, tabsPinOffset);
+                layoutManager.scrollToPositionWithOffset(giftsTabsRow, tabsPinOffset - giftTabsGap());
                 listView.post(this::updateGiftTabsPosition);
             }
         }
@@ -1418,10 +1422,10 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             final int firstVisiblePosition = layoutManager.findFirstVisibleItemPosition();
 
             if (giftTabsPlaceholder != null) {
-                giftTabsPinned = giftTabsPlaceholder.getTop() <= pinTop;
+                giftTabsPinned = giftTabsPlaceholder.getTop() + giftTabsGap() <= pinTop;
                 drawGiftTabsInList = !giftTabsPinned;
                 giftTabsView.setVisibility(View.VISIBLE);
-                final int top = listView.getTop() + Math.max(giftTabsPlaceholder.getTop(), pinTop);
+                final int top = listView.getTop() + Math.max(giftTabsPlaceholder.getTop() + giftTabsGap(), pinTop);
                 giftTabsView.setTranslationY(top - giftTabsView.getTop());
             } else if (firstVisiblePosition != RecyclerView.NO_POSITION && firstVisiblePosition > giftsTabsRow) {
                 giftTabsPinned = true;
@@ -1440,6 +1444,101 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
 
             listView.invalidate();
             invalidate();
+        }
+
+        private boolean hitGiftTabs(float x, float y) {
+            return giftTabsView != null && giftTabsView.getVisibility() == VISIBLE
+                    && (giftTabsPinned || drawGiftTabsInList)
+                    && x >= giftTabsView.getX() && x < giftTabsView.getX() + giftTabsView.getWidth()
+                    && y >= giftTabsView.getY() && y < giftTabsView.getY() + giftTabsView.getHeight();
+        }
+
+        private void recycleGiftTabsDown() {
+            if (giftTabsDown != null) {
+                giftTabsDown.recycle();
+                giftTabsDown = null;
+            }
+        }
+
+        private void finishGiftTabsTouch() {
+            recycleGiftTabsDown();
+            giftTabsTouch = giftTabsVertical = false;
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+        }
+
+        private void sendGiftTabsScroll(MotionEvent event) {
+            getLocationInWindow(giftTouchPageLocation);
+            listView.getLocationInWindow(giftTouchListLocation);
+            MotionEvent local = MotionEvent.obtain(event);
+            local.offsetLocation(giftTouchPageLocation[0] - giftTouchListLocation[0],
+                    giftTouchPageLocation[1] - giftTouchListLocation[1]);
+            try {
+                // Use the real list's scrolling and fling, not a row click.
+                listView.onTouchEvent(local);
+            } finally {
+                local.recycle();
+            }
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                recycleGiftTabsDown();
+                giftTabsVertical = false;
+                giftTabsTouch = hitGiftTabs(event.getX(), event.getY());
+                if (giftTabsTouch) {
+                    listView.stopScroll();
+                    giftTabsDown = MotionEvent.obtain(event);
+                    // The detached tabs are a sibling of the list. Keep the
+                    // outer sheet from taking the gesture before direction is known.
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                }
+                boolean handled = super.dispatchTouchEvent(event);
+                return handled || giftTabsTouch;
+            }
+
+            if (giftTabsVertical) {
+                sendGiftTabsScroll(event);
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) finishGiftTabsTouch();
+                return true;
+            }
+
+            if (giftTabsDown != null && action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1) {
+                float dx = Math.abs(event.getX() - giftTabsDown.getX());
+                float dy = Math.abs(event.getY() - giftTabsDown.getY());
+                int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if (dy > slop && dy > dx) {
+                    MotionEvent cancel = MotionEvent.obtain(event);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(cancel);
+                    cancel.recycle();
+                    giftTabsVertical = true;
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                    sendGiftTabsScroll(giftTabsDown);
+                    recycleGiftTabsDown();
+                    sendGiftTabsScroll(event);
+                    return true;
+                } else if (dx > slop && dx >= dy) {
+                    recycleGiftTabsDown();
+                }
+            }
+            if (action == MotionEvent.ACTION_POINTER_DOWN) recycleGiftTabsDown();
+            boolean handled = super.dispatchTouchEvent(event);
+            boolean owned = giftTabsTouch;
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                if (owned) finishGiftTabsTouch();
+            }
+            return handled || owned;
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            if (giftTabsTouch) {
+                if (giftTabsVertical && listView != null) listView.stopScroll();
+                finishGiftTabsTouch();
+            }
+            super.onDetachedFromWindow();
         }
 
         @Override
