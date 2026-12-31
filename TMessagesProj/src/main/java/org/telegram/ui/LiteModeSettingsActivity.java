@@ -526,7 +526,6 @@ public class LiteModeSettingsActivity extends BaseFragment {
                         updateValues();
                         updateInfo();
                     }, true, false);
-            slider.setStepButtonsVisible(false);
             addView(slider, new LinearLayout.LayoutParams(-1, -2));
             update();
         }
