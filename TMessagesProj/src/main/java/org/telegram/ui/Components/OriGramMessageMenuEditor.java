@@ -3109,8 +3109,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         bg.setStroke(dp(1), ColorUtils.blendARGB(popupSurface,
                 color(Theme.key_actionBarDefaultSubmenuItem), .24f));
         choices.setBackground(bg);
+        final int popupWidth = Math.min(dp(208), Math.max(1, preview.getWidth()));
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(choices,
-                dp(208), ViewGroup.LayoutParams.WRAP_CONTENT, true);
+                popupWidth, ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
@@ -3168,8 +3169,22 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 rebuildAdditions();
             });
         }
-        popup.showAsDropDown(anchor, (anchor.getWidth() - dp(208)) / 2, -dp(4));
-        choices.setPivotX(dp(104));
+        // Horizontal quick gestures keep the chooser on their physical side of
+        // the preview, even for narrow grouped cells or after the row returns.
+        // Double tap retains the previous centered anchor.
+        int offset = (anchor.getWidth() - popupWidth) / 2;
+        float pivot = popupWidth / 2f;
+        if (gesture == GESTURE_LEFT || gesture == GESTURE_RIGHT) {
+            int[] previewLocation = new int[2];
+            int[] anchorLocation = new int[2];
+            preview.getLocationOnScreen(previewLocation);
+            anchor.getLocationOnScreen(anchorLocation);
+            int left = previewLocation[0] - anchorLocation[0];
+            offset = gesture == GESTURE_LEFT ? left : left + preview.getWidth() - popupWidth;
+            pivot = gesture == GESTURE_LEFT ? 0f : popupWidth;
+        }
+        popup.showAsDropDown(anchor, offset, -dp(4), Gravity.LEFT);
+        choices.setPivotX(pivot);
         choices.setPivotY(0);
         choices.setScaleX(.92f);
         choices.setScaleY(.88f);
