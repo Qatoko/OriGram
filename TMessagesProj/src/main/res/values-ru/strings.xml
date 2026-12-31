@@ -335,7 +335,8 @@
     <string name="OriGramChatTabActions">Действия</string>
     <string name="OriGramPreviewReady">Я в полной готовности!</string>
     <string name="OriGramRoundVideoAdaptiveBitrate">Адаптивный (до 2 Мбит/с)</string>
-    <string name="OriGramRoundVideoAdaptiveBitrateInfo">Адаптивный битрейт регулирует качество записи с учётом допустимого размера файла, не меняя разрешение и частоту кадров.</string>
+    <string name="OriGramRoundVideoAdaptiveBitrateInfo">Адаптивный битрейт подстраивает качество под лимит размера файла.</string>
+    <string name="RoundVideoGeneralInfo">60 FPS — при поддержке обеими камерами, иначе 30 FPS.</string>
     <string name="OriGramRoundVideoKeepZoom">Сохранять масштаб</string>
     <string name="OriGramRoundVideoKeepZoomInfo">Не сбрасывать приближение после отпускания пальцев</string>
     <string name="OriGramRoundVideoDoubleTap">Двойное нажатие</string>

@@ -11622,7 +11622,7 @@
     <string name="RoundVideoCameraResolutionLow">Low</string>
     <string name="RoundVideoFrameRate">Frame rate</string>
     <string name="RoundVideoBitrate">Video bitrate</string>
-    <string name="RoundVideoGeneralInfo">60 FPS is used only when both front and rear cameras support it. Otherwise recording falls back to 30 FPS.</string>
+    <string name="RoundVideoGeneralInfo">60 FPS requires support from both cameras; otherwise 30 FPS.</string>
     <string name="RoundVideoComposition">Composition</string>
     <string name="RoundVideoCompositionEnabled">Round video styling</string>
     <string name="RoundVideoCompositionInfo">Disable styling to record a plain square without outside-circle blur, dimming or Telegram overlays.</string>
@@ -12350,7 +12350,7 @@
     <string name="OriGramChatTabActions">Actions</string>
     <string name="OriGramPreviewReady">I\'m fully ready!</string>
     <string name="OriGramRoundVideoAdaptiveBitrate">Adaptive (up to 2 Mbps)</string>
-    <string name="OriGramRoundVideoAdaptiveBitrateInfo">Adaptive bitrate adjusts recording quality to the available file size budget without changing resolution or frame rate.</string>
+    <string name="OriGramRoundVideoAdaptiveBitrateInfo">Adaptive bitrate adjusts quality to fit the file size limit.</string>
     <string name="OriGramRoundVideoKeepZoom">Keep zoom</string>
     <string name="OriGramRoundVideoKeepZoomInfo">Keep the zoom level after releasing your fingers</string>
     <string name="OriGramRoundVideoDoubleTap">Double tap</string>

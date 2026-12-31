@@ -54,7 +54,6 @@ public final class SharedSettings {
     public static final IntSetting roundVideoSavedZoom = IntSetting.of("round_video_saved_zoom", 0);
     public static final EnumSetting<RoundVideoSession.CameraFacing> roundVideoSavedZoomFacing = EnumSetting.of("round_video_saved_zoom_facing", RoundVideoSession.CameraFacing.FRONT);
     public static final IntSetting roundVideoZoomSensitivity = IntSetting.of("round_video_zoom_sensitivity", 100);
-    public static final IntSetting roundVideoCircleSize = IntSetting.of("round_video_circle_size", 100);
     public static final IntSetting roundVideoBackgroundDim = IntSetting.of("round_video_background_dim", 100);
     public static final BooleanSetting roundVideoHaptics = BooleanSetting.of("round_video_haptics", false);
 
@@ -84,7 +83,6 @@ public final class SharedSettings {
         roundVideoReverseButtons.reset();
         roundVideoRememberZoom.reset();
         roundVideoZoomSensitivity.reset();
-        roundVideoCircleSize.reset();
         roundVideoBackgroundDim.reset();
         roundVideoHaptics.reset();
     }

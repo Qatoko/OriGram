@@ -1344,9 +1344,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (settingsPreview) {
             final int room = Math.max(0, height - dp(104));
             final int size = Math.max(0, Math.min(width - dp(32), Math.min(dp(370), room)));
-            final int scaled = Math.round(size * clamp(SharedSettings.roundVideoCircleSize.get() / 100f, .7f, 1f));
-            circleTop = dp(8) + (room - scaled) / 2;
-            return scaled;
+            circleTop = dp(8) + (room - size) / 2;
+            return size;
         }
         final int roomTop = AndroidUtilities.statusBarHeight + dp(24);
         int controlsTop = height - dp(CONTROLS_ROOM);
@@ -1372,9 +1371,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 top = roomTop + (rowRoomBottom - roomTop - newSize) / 2;
             }
         }
-        final int scaledSize = Math.round(newSize * clamp(SharedSettings.roundVideoCircleSize.get() / 100f, .7f, 1f));
-        circleTop = top + (newSize - scaledSize) / 2;
-        return scaledSize;
+        circleTop = top;
+        return newSize;
     }
 
     @Override

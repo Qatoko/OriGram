@@ -238,7 +238,6 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         info(R.string.OriGramRoundVideoAdaptiveBitrateInfo);
         info(R.string.RoundVideoGeneralInfo);
         header(R.string.OriGramCameraAppearance);
-        percentages(R.string.OriGramCameraCircleSize,SharedSettings.roundVideoCircleSize,70,80,90,100);
         percentages(R.string.OriGramCameraBackgroundDim,SharedSettings.roundVideoBackgroundDim,0,25,50,75,100);
         for (Section section : sections) for (Row row : section.rows) {
             if (row.title == R.string.OriGramCameraSingleTap) row.reset = SharedSettings.roundVideoSingleTap::reset;
@@ -261,7 +260,6 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
             if (row.title == R.string.RoundVideoFrameRate) row.reset = SharedSettings.roundVideoFrameRate::reset;
             if (row.title == R.string.RoundVideoBitrate) row.reset = SharedSettings.roundVideoVideoBitrate::reset;
             if (row.title == R.string.OriGramCameraInitialCamera) row.reset = SharedSettings.roundVideoInitialCamera::reset;
-            if (row.title == R.string.OriGramCameraCircleSize) row.reset = SharedSettings.roundVideoCircleSize::reset;
             if (row.title == R.string.OriGramCameraBackgroundDim) row.reset = SharedSettings.roundVideoBackgroundDim::reset;
         }
     }
@@ -287,7 +285,6 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         if (title == R.string.RoundVideoFrameRate) return R.drawable.msg2_animations;
         if (title == R.string.RoundVideoBitrate) return R.drawable.msg2_data;
         if (title == R.string.OriGramCameraInitialCamera) return R.drawable.msg_photo_rotate;
-        if (title == R.string.OriGramCameraCircleSize) return R.drawable.origram_control_roundness;
         if (title == R.string.OriGramCameraBackgroundDim) return R.drawable.msg_brightness_high;
         return 0;
     }
