@@ -17,7 +17,7 @@ public final class OriGramFireworksEngine {
     private static final String[] KEYS = {"enabled", "automatic", "shake"};
     private static final boolean[] DEFAULTS = {false, true, true}, options = DEFAULTS.clone();
     private static final String[] VALUES = {"period", "density", "size", "opacity", "volley", "palette"};
-    private static final int[] DEFAULT_VALUES = {6, 40, 100, 65, 4, 0};
+    private static final int[] DEFAULT_VALUES = {6, 40, 100, 65, 4, 3};
     private static final int[] MIN = {2, 20, 50, 20, 2, 0}, MAX = {30, 80, 150, 100, 6, 3};
     private static final int[] values = DEFAULT_VALUES.clone();
     private static final int[][] PALETTES = {
@@ -124,7 +124,7 @@ public final class OriGramFireworksEngine {
         int save=canvas.save();canvas.clipRect(0,top,host.getWidth(),bottom);
         canvas.translate(-location[0],-location[1]);
         float baseSize=Math.min(screen.x,screen.y)*.24f;
-        int accent=OriGramSnowEngine.decorationAccent();
+        int accent=OriGramDecorColors.color(OriGramDecorColors.FIREWORKS);
         for(Burst b:bursts){
             long age=now-b.start;
             if(b.start==0||age<0||age>TOTAL)continue;
@@ -156,7 +156,7 @@ public final class OriGramFireworksEngine {
         if(!enabled())return;
         float size=Math.min(width,height)*.16f;
         for(int n=0;n<2;n++){
-            int ink=values[5]==3?OriGramSnowEngine.decorationAccent():PALETTES[values[5]][n];
+            int ink=values[5]==3?OriGramDecorColors.color(OriGramDecorColors.FIREWORKS):PALETTES[values[5]][n];
             for(int i=0;i<Math.min(values[1],40);i++){
                 paint.setColor(ink);paint.setAlpha(45+(i*29+n*17)%115);
                 double angle=i*2.399963229728653;

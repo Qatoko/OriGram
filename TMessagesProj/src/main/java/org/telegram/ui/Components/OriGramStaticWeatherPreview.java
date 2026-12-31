@@ -106,12 +106,12 @@ public final class OriGramStaticWeatherPreview {
             int save=c.save();clip(c,OriGramSnowEngine.LEAVES);
             int[] colors={0xffd69035,0xffc05838,0xffe8b84c,0xff83a953,0xffeda4bb};
             for(int i=0;i<18;i++){float x=rand(i,8)*w,y=rand(i,9)*h; if(OriGramLeafEngine.getOption(1)&&i<5)y=h-dp(5+rand(i,10)*7);
-                int s=c.save();c.translate(x,y);c.rotate(rand(i,11)*360);float r=dp(3+rand(i,12)*4);color(OriGramLeafEngine.getPalette()==4?OriGramSnowEngine.decorationAccent():colors[i%colors.length]);c.drawOval(-r,-r*1.7f,r,r*1.7f,p);line(c,0,-r*1.4f,0,r*1.8f,.55f,0x88614125);c.restoreToCount(s);}
+                int s=c.save();c.translate(x,y);c.rotate(rand(i,11)*360);float r=dp(3+rand(i,12)*4);color(OriGramLeafEngine.getPalette()==4?OriGramDecorColors.color(OriGramDecorColors.LEAVES):colors[i%colors.length]);c.drawOval(-r,-r*1.7f,r,r*1.7f,p);line(c,0,-r*1.4f,0,r*1.8f,.55f,0x88614125);c.restoreToCount(s);}
             c.restoreToCount(save);
         }
         if(OriGramFogEngine.enabled()){
             int save=c.save();clip(c,OriGramSnowEngine.FOG);
-            int tint=OriGramFogEngine.getStyle()==3?(OriGramSnowEngine.decorationAccent()&0xffffff):OriGramFogEngine.getStyle()==1?0xb9d7ed:OriGramFogEngine.getStyle()==2?0xead8c2:0xd8dce1;
+            int tint=OriGramFogEngine.getStyle()==3?(OriGramDecorColors.color(OriGramDecorColors.FOG)&0xffffff):OriGramFogEngine.getStyle()==1?0xb9d7ed:OriGramFogEngine.getStyle()==2?0xead8c2:0xd8dce1;
             int alpha=Math.min(180,Math.max(0,OriGramFogEngine.getValue(0)*2));
             color(0xffffffff);p.setShader(new LinearGradient(0,0,0,h,new int[]{tint|(alpha<<24),tint|(alpha/3<<24),tint|(alpha<<24)},null,Shader.TileMode.CLAMP));c.drawRect(0,0,w,h,p);p.setShader(null);
             c.restoreToCount(save);

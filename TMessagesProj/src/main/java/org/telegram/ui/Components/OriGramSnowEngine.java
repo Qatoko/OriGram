@@ -263,11 +263,11 @@ public final class OriGramSnowEngine {
         final float opacity = Math.max(0f, Math.min(1f,alpha)) * (frozen ? 1f : editorScreenAlpha());
         if (opacity <= .002f) return;
         final boolean pine = pineAvatarsEnabled(), lights = garlandAvatarsEnabled();
-        final int accent = (lights && garlandPalette==1) || (pine && pinePalette==6)
-                ? org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton) : 0;
+        final int accent = lights && garlandPalette==1 ? OriGramDecorColors.color(OriGramDecorColors.GARLAND) : 0;
+        final int pineAccent = pine && pinePalette==6 ? OriGramDecorColors.color(OriGramDecorColors.PINE) : 0;
         AvatarDecorCache.draw(canvas, host, receiver.getOriGramAvatarShape(), frame, left, top,
                 width, height, radius, opacity, pine ? pineDensity : 0, pine ? pinePalette : 0,
-                lights ? garlandDensity : 0, lights ? garlandPalette : 0, accent);
+                lights ? garlandDensity : 0, lights ? garlandPalette : 0, accent, pineAccent);
     }
 
     // Real screen-space displacement, accumulated once per snowfall frame.
@@ -392,7 +392,7 @@ public final class OriGramSnowEngine {
         options[5] = p.getBoolean("fall_over_messages", false);
         options[6] = p.getBoolean("shake_caps", true);
         shakeAction = Math.max(0, Math.min(2, p.getInt("snow_shake_action", options[6] ? 1 : 0)));
-        accentSnow = p.getBoolean("accent_snow", false);
+        accentSnow = p.getBoolean("accent_snow", true);
         tiltEnabled = p.getBoolean("tilt_enabled", true);
         garlandEnabled = p.getBoolean("garland_enabled", false);
         garlandPlacement = readDecorTargets(p, "garland");
@@ -406,13 +406,13 @@ public final class OriGramSnowEngine {
             p.edit().putInt("snow_targets", snowTargets).remove("avatar_decoration")
                     .remove("decor_hat_layer").remove("decor_over_hat").apply();
         }
-        garlandPalette = Math.max(0, Math.min(5, p.getInt("garland_palette", 0)));
+        garlandPalette = Math.max(0, Math.min(5, p.getInt("garland_palette", 1)));
         pineEnabled = p.getBoolean("pine_enabled", false);
         pinePlacement = readDecorTargets(p, "pine");
         if (p.contains("pine_targets") && p.getInt("pine_targets", FESTIVE_ALL) != pinePlacement) {
             p.edit().putInt("pine_targets", pinePlacement).apply();
         }
-        pinePalette = Math.max(0, Math.min(PINE_COLORS.length - 1, p.getInt("pine_palette", 0)));
+        pinePalette = Math.max(0, Math.min(PINE_COLORS.length - 1, p.getInt("pine_palette", 6)));
         pineDensity = Math.max(100, Math.min(170, p.getInt("pine_density", 130)));
         garlandAround = p.getBoolean("garland_around", false);
         pineAround = p.getBoolean("pine_around", false);
@@ -632,22 +632,22 @@ public final class OriGramSnowEngine {
 
         private static final class Key {
             final OriGramAvatarShape shape;
-            final int size, pixels, radius, pineDensity, pinePalette, lightDensity, lightPalette, accent;
-            Key(OriGramAvatarShape shape, int size, int pixels, int radius, int pd, int pp, int ld, int lp, int accent) {
+            final int size, pixels, radius, pineDensity, pinePalette, lightDensity, lightPalette, accent, pineAccent;
+            Key(OriGramAvatarShape shape, int size, int pixels, int radius, int pd, int pp, int ld, int lp, int accent, int pineAccent) {
                 this.shape=shape; this.size=size; this.pixels=pixels; this.radius=radius;
-                pineDensity=pd; pinePalette=pp; lightDensity=ld; lightPalette=lp; this.accent=accent;
+                pineDensity=pd; pinePalette=pp; lightDensity=ld; lightPalette=lp; this.accent=accent; this.pineAccent=pineAccent;
             }
             @Override public boolean equals(Object obj) {
                 if (!(obj instanceof Key)) return false;
                 Key k=(Key)obj;
                 return shape==k.shape && size==k.size && pixels==k.pixels && radius==k.radius
                         && pineDensity==k.pineDensity && pinePalette==k.pinePalette
-                        && lightDensity==k.lightDensity && lightPalette==k.lightPalette && accent==k.accent;
+                        && lightDensity==k.lightDensity && lightPalette==k.lightPalette && accent==k.accent && pineAccent==k.pineAccent;
             }
             @Override public int hashCode() {
                 int h=System.identityHashCode(shape);
                 h=31*h+size; h=31*h+pixels; h=31*h+radius; h=31*h+pineDensity;
-                h=31*h+pinePalette; h=31*h+lightDensity; h=31*h+lightPalette; return 31*h+accent;
+                h=31*h+pinePalette; h=31*h+lightDensity; h=31*h+lightPalette; return 31*(31*h+accent)+pineAccent;
             }
         }
         private static final class Batch {
@@ -657,13 +657,13 @@ public final class OriGramSnowEngine {
         }
         static void draw(Canvas canvas, View host, OriGramAvatarShape shape, int frame, float left,
                 float top, float width, float height, float radius, float alpha,
-                int pd, int pp, int ld, int lp, int accent) {
+                int pd, int pp, int ld, int lp, int accent, int pineAccent) {
             final float density = org.telegram.messenger.AndroidUtilities.density;
             final int size = Math.max(16, Math.round(Math.min(width,height)/density/8f)*8);
             final int maxPixels = shape!=null && shape.isAnimated() ? 96 : 160;
             final int pixels = Math.min(maxPixels, Math.max(40, Math.round((size+2*PAD)*density/8f)*8));
             final int normalizedRadius = shape==null ? Math.round(Math.max(0f, Math.min(.5f,radius/Math.min(width,height)))*256) : 0;
-            final Key key = new Key(shape,size,pixels,normalizedRadius,pd,pp,ld,lp,accent);
+            final Key key = new Key(shape,size,pixels,normalizedRadius,pd,pp,ld,lp,accent,pineAccent);
             final Batch batch = cache.get(key);
             if (batch == null) {
                 Long retry=retryAfter.get(key);
@@ -777,7 +777,7 @@ public final class OriGramSnowEngine {
                             (2.3f+.8f*pineRandom(i+71))*scale,i);
                 }
                 paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);
-                int[] colors=pineColors(key.pinePalette,key.accent);
+                int[] colors=key.pinePalette==6?makePineColors(key.pineAccent):PINE_COLORS[key.pinePalette];
                 paint.setColor(colors[0]);paint.setAlpha(245);paint.setStrokeWidth(1.25f*scale);c.drawPath(pine.stems,paint);
                 paint.setColor(colors[1]);paint.setAlpha(250);paint.setStrokeWidth(.78f*scale);c.drawPath(pine.needles,paint);
                 paint.setColor(colors[2]);paint.setAlpha(235);paint.setStrokeWidth(.58f*scale);c.drawPath(pine.tips,paint);
@@ -859,6 +859,7 @@ public final class OriGramSnowEngine {
     public static int decorationAccent() {
         return org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton) | 0xff000000;
     }
+    private static int[] makePineColors(int accent){return new int[]{androidx.core.graphics.ColorUtils.blendARGB(accent,0xff000000,.55f),accent,androidx.core.graphics.ColorUtils.blendARGB(accent,0xffffffff,.36f)};}
     private static final int[] accentPineColors = new int[3];
     private static int cachedPineAccent;
     private static int[] pineColors(int palette,int accent) {
@@ -874,7 +875,7 @@ public final class OriGramSnowEngine {
     private static int cachedGlowAccent;
     private static android.graphics.PorterDuffColorFilter cachedGlowFilter;
     static android.graphics.PorterDuffColorFilter accentGlowFilter(){
-        int accent=decorationAccent();
+        int accent=OriGramDecorColors.color(OriGramDecorColors.SNOW);
         if(cachedGlowFilter==null||cachedGlowAccent!=accent){
             cachedGlowAccent=accent;
             cachedGlowFilter=new android.graphics.PorterDuffColorFilter(accent,android.graphics.PorterDuff.Mode.SRC_IN);
@@ -884,7 +885,7 @@ public final class OriGramSnowEngine {
     public static boolean getAccentSnow(){load();return accentSnow;}
     public static void setAccentSnow(boolean v){load();accentSnow=v;prefs().edit().putBoolean("accent_snow",v).apply();invalidateWeatherHosts();}
     public static int snowTint(int original){
-        load();return accentSnow?(original&0xff000000)|(decorationAccent()&0xffffff):original;
+        load();return accentSnow?(original&0xff000000)|(OriGramDecorColors.color(OriGramDecorColors.SNOW)&0xffffff):original;
     }
 
     public static int getPinePalette() { load(); return pinePalette; }
@@ -899,7 +900,7 @@ public final class OriGramSnowEngine {
     }
 
     private static void paintPine(Canvas canvas, PineShape shape, float alpha, float scale, boolean frozen) {
-        int[] colors = pineColors(pinePalette,decorationAccent());
+        int[] colors = pineColors(pinePalette,OriGramDecorColors.color(OriGramDecorColors.PINE));
         float flash = frozen ? 0f : OriGramStormEngine.flash();
         pinePaint.setStyle(Paint.Style.STROKE);
         pinePaint.setStrokeCap(Paint.Cap.ROUND);
@@ -1042,7 +1043,7 @@ public final class OriGramSnowEngine {
             }
             int count = lightCount((float) (2 * Math.PI * radius / dp(11)), 2, 72);
             int accent = garlandPalette == 1
-                    ? org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton) : 0;
+                    ? OriGramDecorColors.color(OriGramDecorColors.GARLAND) : 0;
             garlandPaint.setStyle(Paint.Style.FILL);
             final float[] positions = ringBulbs(count);
             for (int i = 0; i < count; i++) {
@@ -1344,7 +1345,7 @@ public final class OriGramSnowEngine {
         garlandPaint.setStyle(Paint.Style.FILL);
         int count = geometry.positions.length / 2;
         int accent = garlandPalette == 1
-                ? org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton) : 0;
+                ? OriGramDecorColors.color(OriGramDecorColors.GARLAND) : 0;
         for (int i = 0; i < count; i++) {
             float x = geometry.positions[2*i], y = geometry.positions[2*i+1];
             if (Float.isNaN(x)) continue;
@@ -1428,7 +1429,7 @@ public final class OriGramSnowEngine {
         canvas.drawPath(geometry.wire, garlandPaint);
         garlandPaint.setStyle(Paint.Style.FILL);
         final int accent = garlandPalette == 1
-                ? org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton)
+                ? OriGramDecorColors.color(OriGramDecorColors.GARLAND)
                 : 0;
         for (int i = 0; i < count; i++) {
             float x = geometry.positions[2*i], y = geometry.positions[2*i+1];
@@ -1942,7 +1943,7 @@ public final class OriGramSnowEngine {
         final float opacity = Math.min(1f, alpha) * capCover * localCover;
         if (opacity > .002f) {
             float flash = OriGramStormEngine.flash();
-            paint.setColor(OriGramStormEngine.litColor(accentSnow?androidx.core.graphics.ColorUtils.blendARGB(decorationAccent(),0xff000000,.25f):baseColor, flash*.55f));
+            paint.setColor(OriGramStormEngine.litColor(accentSnow?androidx.core.graphics.ColorUtils.blendARGB(OriGramDecorColors.color(OriGramDecorColors.SNOW),0xff000000,.25f):baseColor, flash*.55f));
             paint.setAlpha(Math.round(Math.min(255f, baseAlpha * (1f+flash*.35f)) * opacity));
             canvas.drawPath(base, paint);
             paint.setColor(OriGramStormEngine.litColor(snowTint(snowColor), flash*.75f));
@@ -3044,7 +3045,7 @@ public final class OriGramSnowEngine {
     private static void drawFrozenCap(Canvas canvas, float x, float y, Path base, Path snow) {
         int save = canvas.save();
         canvas.translate(x,y);
-        frozenPaint.setColor(accentSnow?androidx.core.graphics.ColorUtils.blendARGB(decorationAccent(),0xff000000,.25f):0xffbfdaea);
+        frozenPaint.setColor(accentSnow?androidx.core.graphics.ColorUtils.blendARGB(OriGramDecorColors.color(OriGramDecorColors.SNOW),0xff000000,.25f):0xffbfdaea);
         canvas.drawPath(base, frozenPaint);
         frozenPaint.setColor(snowTint(0xfff5faff));
         canvas.drawPath(snow, frozenPaint);

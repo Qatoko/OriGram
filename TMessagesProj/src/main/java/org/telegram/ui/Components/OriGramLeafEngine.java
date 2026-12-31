@@ -19,7 +19,7 @@ public final class OriGramLeafEngine {
     private static final String[] VALUE_KEYS = {"density", "wind", "size", "opacity"};
     private static final int[] values = {50, 30, 30, 60};
     private static boolean loaded;
-    private static int types = 1, palette = 3;
+    private static int types = 1, palette = 4;
     private static final int MAX = 96;
     private static final Leaf[] leaves = new Leaf[MAX];
     private static int count, width, height, originX, originY;
@@ -60,7 +60,7 @@ public final class OriGramLeafEngine {
         for (int i=0;i<values.length;i++) values[i]=Math.max(0,Math.min(100,p.getInt(VALUE_KEYS[i],values[i])));
         options[2] = true;
         types=p.getInt("types",1)&63; if(types==0)types=1;
-        palette=Math.max(0,Math.min(4,p.getInt("palette",3)));
+        palette=Math.max(0,Math.min(4,p.getInt("palette",4)));
         loaded=true;
         if (options[0]) {
             fadeTo=1f;
@@ -165,7 +165,7 @@ public final class OriGramLeafEngine {
         int type,color,petal,edge;boolean rest,floating,frozen,sinking;
     }
     private static int color(int type){
-        if(palette==4)return OriGramSnowEngine.decorationAccent();
+        if(palette==4)return OriGramDecorColors.color(OriGramDecorColors.LEAVES);
         if(type==4)return PETAL_COLORS[random.nextInt(PETAL_COLORS.length)];
         int[] p=colors[palette==3?random.nextInt(3):palette];
         return p[random.nextInt(p.length)];
@@ -433,7 +433,7 @@ public final class OriGramLeafEngine {
             if (alpha <= 0) continue;
             int leafSave=canvas.save();canvas.translate(l.x,l.y);canvas.rotate(l.angle);canvas.scale(scale*flip*.64f,scale*.64f);
             float lit=flashing ? OriGramStormEngine.lightAt(l.x+originX,l.y+originY)*(1f-.52f*l.immersion) : 0f;
-            int baseColor = palette==4?androidx.core.graphics.ColorUtils.blendARGB(OriGramSnowEngine.decorationAccent(),0xff000000,l.immersion*.35f):wetColor(l);
+            int baseColor = palette==4?androidx.core.graphics.ColorUtils.blendARGB(OriGramDecorColors.color(OriGramDecorColors.LEAVES),0xff000000,l.immersion*.35f):wetColor(l);
             paint.setStyle(Paint.Style.FILL);paint.setColor(flashing ? OriGramStormEngine.litColor(baseColor,lit*.8f) : baseColor);paint.setAlpha(alpha);canvas.drawPath(l.type==4?petals[l.petal]:shapes[l.type],paint);
             if(l.type!=4){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.045f);paint.setColor(0x664a3824);paint.setAlpha(Math.round(102f*alpha/235f));canvas.drawPath(veins[l.type],paint);}
             canvas.restoreToCount(leafSave);
