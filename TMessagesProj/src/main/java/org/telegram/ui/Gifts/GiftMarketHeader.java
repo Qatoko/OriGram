@@ -500,17 +500,42 @@ public class GiftMarketHeader {
 
         private float mix(float a, float b, float t) { return a + (b - a) * t; }
 
+        private final android.text.TextPaint numberPaint = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+
         private void drawLine(Canvas canvas, TextView expanded, TextView compact, float p) {
             bounds(expanded, from);
             bounds(compact, to);
-            float right = mix(from.right, to.right, p);
+            // The action bar itself scrolls away. Anchor the outgoing end to
+            // its rest position, rather than applying its translation twice.
+            if (balanceIsland.getParent() instanceof View)
+                from.offset(0, -((View) balanceIsland.getParent()).getTranslationY());
+            float right = mix(from.right - expanded.getPaddingRight(), to.right - compact.getPaddingRight(), p);
             float center = mix(from.centerY(), to.centerY(), p);
-            // Keep glyphs and currency icons at their natural size. Only a genuinely
-            // narrower destination needs a crossfade to its ellipsized layout.
-            float replace = Math.abs(from.width() - to.width()) > dp(2)
-                    ? smoothStep(p) : 0f;
-            drawLabel(canvas, expanded, right, center, 1f - replace);
-            if (replace > 0f) drawLabel(canvas, compact, right, center, replace);
+            float available = mix(from.width() - expanded.getPaddingLeft() - expanded.getPaddingRight(),
+                    to.width() - compact.getPaddingLeft() - compact.getPaddingRight(), p);
+
+            // Draw the actual number with its own opaque paint. The hidden
+            // endpoint TextViews may have a cached layout/paint at zero alpha.
+            // There is one moving label, not a crossfade of two copies.
+            numberPaint.set(expanded.getPaint());
+            numberPaint.setColor(expanded.getCurrentTextColor());
+            numberPaint.setAlpha(255);
+            numberPaint.setTextAlign(Paint.Align.LEFT);
+            Drawable icon = expanded.getCompoundDrawables()[0];
+            float iconWidth = icon == null ? 0f : icon.getBounds().width() + expanded.getCompoundDrawablePadding();
+            String number = android.text.TextUtils.ellipsize(expanded.getText(), numberPaint,
+                    Math.max(0f, available - iconWidth), android.text.TextUtils.TruncateAt.END).toString();
+            float textWidth = numberPaint.measureText(number);
+            float left = right - textWidth;
+            if (icon != null) {
+                Rect iconBounds = icon.getBounds();
+                int save = canvas.save();
+                canvas.translate(left - iconWidth - iconBounds.left,
+                        center - iconBounds.height() / 2f - iconBounds.top);
+                icon.draw(canvas);
+                canvas.restoreToCount(save);
+            }
+            canvas.drawText(number, left, center - (numberPaint.ascent() + numberPaint.descent()) / 2f, numberPaint);
         }
 
         private float smoothStep(float value) {
@@ -518,37 +543,13 @@ public class GiftMarketHeader {
             return t * t * (3f - 2f * t);
         }
 
-        private void drawLabel(Canvas canvas, TextView label, float right, float center, float alpha) {
-            android.text.Layout layout = label.getLayout();
-            if (alpha <= 0f || layout == null || label.getWidth() <= 0 || label.getHeight() <= 0) return;
-            final int save = canvas.save();
-            canvas.translate(right - label.getWidth(), center - label.getHeight() / 2f);
-            if (alpha < 1f) canvas.saveLayerAlpha(0, 0, label.getWidth(), label.getHeight(), Math.round(alpha * 255f));
-            // Draw the content itself, not the hidden endpoint View/render node.
-            // Endpoint alpha is zero during the morph, but its label must remain visible.
-            Drawable icon = label.getCompoundDrawables()[0];
-            if (icon != null) {
-                final Rect iconBounds = icon.getBounds();
-                final int iconSave = canvas.save();
-                canvas.translate(label.getPaddingLeft() - iconBounds.left,
-                        (label.getHeight() - iconBounds.height()) / 2f - iconBounds.top);
-                icon.draw(canvas);
-                canvas.restoreToCount(iconSave);
-            }
-            final int textSave = canvas.save();
-            canvas.translate(label.getCompoundPaddingLeft(),
-                    (label.getHeight() - layout.getHeight()) / 2f);
-            layout.getPaint().setColor(label.getCurrentTextColor());
-            layout.draw(canvas);
-            canvas.restoreToCount(textSave);
-            canvas.restoreToCount(save);
-        }
-
         @Override protected void onDraw(Canvas canvas) {
             if (!morphOwnsBalance || !canMorphBalance()) return;
             float p = collapsedBalanceProgress;
             getLocationInWindow(origin);
             bounds(balanceIsland, from);
+            if (balanceIsland.getParent() instanceof View)
+                from.offset(0, -((View) balanceIsland.getParent()).getTranslationY());
             bounds(compactBalance, to);
             to.inset(-dp(BALANCE_GLASS_PAD), -dp(BALANCE_GLASS_PAD));
             current.set(mix(from.left, to.left, p), mix(from.top, to.top, p),
@@ -576,9 +577,11 @@ public class GiftMarketHeader {
         int visibility = show && compactFits ? View.VISIBLE : View.INVISIBLE;
         if (compactBalance.getVisibility() != visibility) compactBalance.setVisibility(visibility);
         boolean morph = show && compactFits && collapsedBalanceProgress < 1f && canMorphBalance();
-        balanceIsland.setAlpha(morph ? 0f : 1f);
+        balanceIsland.setAlpha(morph || show && compactFits ? 0f : 1f);
         morphOwnsBalance = morph;
-        compactBalance.setAlpha(show && !morph ? collapsedBalanceProgress : 0f);
+        // If a layout is temporarily unavailable, keep a real label visible
+        // instead of fading both endpoints out while the morph is rebuilt.
+        compactBalance.setAlpha(show && compactFits && !morph ? 1f : 0f);
         balanceIsland.setClickable(!morph && collapsedBalanceProgress == 0f);
         balanceIsland.setImportantForAccessibility(morph ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         if (balanceMorph != null) balanceMorph.invalidate();
