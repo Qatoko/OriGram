@@ -1883,9 +1883,19 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             return;
         }
         if (!predictiveInput) return;
-        final float distance = predictiveBackStyle == SharedConfig.BACK_MATERIAL ? containerView.getMeasuredWidth() * .35f
-                : predictiveBackStyle == SharedConfig.BACK_CLASSIC ? containerView.getMeasuredWidth() * .9f : dp(56);
-        final float dx = distance * CubicBezierInterpolator.StandardDecelerate.getInterpolation(t);
+        final float progress = Utilities.clamp01(t);
+        final float dx;
+        if (predictiveBackStyle == SharedConfig.BACK_CLASSIC) {
+            // System progress is already normalized over a short edge gesture.
+            // Keep the preview modest and linear; only the commit travels the
+            // remaining screen width. No front-loaded easing while tracking.
+            final float distance = containerView.getMeasuredWidth() * .35f;
+            dx = distance * progress;
+        } else {
+            final float distance = predictiveBackStyle == SharedConfig.BACK_MATERIAL
+                    ? containerView.getMeasuredWidth() * .35f : dp(56);
+            dx = distance * CubicBezierInterpolator.StandardDecelerate.getInterpolation(progress);
+        }
         predictiveBackHasProgress = t > 0;
         containerView.setTranslationX(dx);
         setInnerTranslationX(dx);
