@@ -64,6 +64,12 @@ public final class OriGramSettingsCapsules {
         canvas.drawRoundRect(x, y, view.getWidth() - x, view.getHeight() - y, radius, radius, paint);
     }
 
+    /** Pressable counterpart of drawGridCard, for a child already inset by the grid constants. */
+    public static android.graphics.drawable.Drawable gridCardBackground(Theme.ResourcesProvider provider) {
+        return Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(CONTROL_RADIUS_DP),
+                controlSurfaceColor(provider), Theme.getColor(Theme.key_listSelector, provider), 0xFF000000);
+    }
+
     /** Same foreground accent as the preview tabs; selection does not tint the surface. */
     public static int selectionLabelColor(Theme.ResourcesProvider provider, boolean selected) {
         int foreground = Theme.getColor(selected ? Theme.key_featuredStickers_addButton

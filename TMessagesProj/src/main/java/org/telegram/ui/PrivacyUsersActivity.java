@@ -11,9 +11,10 @@ package org.telegram.ui;
 import org.telegram.messenger.FileLog;
 import android.content.Context;
 import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.widget.LinearLayout;
+import android.widget.ImageView;
+import org.telegram.ui.Components.OriGramSettingsCapsules;
 import androidx.recyclerview.widget.GridLayoutManager;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
@@ -260,10 +261,12 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             layoutManager = grid;
             listView.setPadding(AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6), 0);
             listView.setClipToPadding(false);
-            org.telegram.ui.Components.OriGramSettingsCapsules.installGridSection(listView, getResourceProvider(),
-                    position -> usersHeaderRow >= 0 && position >= usersHeaderRow
-                            && (position < usersEndRow || position == blockedEmptyRow),
-                    dp(12), dp(2));
+            OriGramSettingsCapsules.installGridSection(listView, getResourceProvider(),
+                    position -> (unblockAllRow >= 0 && position == unblockAllRow)
+                            || (blockUserRow >= 0 && position == blockUserRow)
+                            || (usersHeaderRow >= 0 && position >= usersHeaderRow
+                            && (position < usersEndRow || position == blockedEmptyRow)),
+                    dp(OriGramSettingsCapsules.SECTION_SIDE_DP), dp(OriGramSettingsCapsules.GRID_SECTION_INNER_DP));
             listView.setDisableHighlightState(true);
             DefaultItemAnimator animator = new DefaultItemAnimator();
             animator.setSupportsChangeAnimations(false);
@@ -791,21 +794,11 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         return AndroidUtilities.dp(value);
     }
 
-    private GradientDrawable blockedSurface(boolean selected) {
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(16));
-        int base = getThemedColor(Theme.key_windowBackgroundWhite);
-        int accent = getThemedColor(Theme.key_featuredStickers_addButton);
-        bg.setColor(selected ? androidx.core.graphics.ColorUtils.blendARGB(base, accent, .22f) : base);
-        if (selected) bg.setStroke(dp(2), accent);
-        return bg;
-    }
-
     private TextView blockedCaption(Context context) {
         TextView text = new TextView(context);
         text.setGravity(Gravity.CENTER);
-        text.setTextSize(13);
-        text.setPadding(dp(12), dp(10), dp(12), dp(10));
+        text.setTextSize(12);
+        text.setPadding(dp(12), dp(6), dp(12), dp(6));
         ThemeBind.textColor(text, Theme.key_windowBackgroundWhiteGrayText);
         text.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
         return text;
@@ -813,44 +806,42 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
 
     private final class BlockedFilters extends LinearLayout {
         final OriGramToggleButton[] buttons = new OriGramToggleButton[5];
-        final LinearLayout panel;
         BlockedFilters(Context context) {
             super(context);
             setOrientation(VERTICAL);
-            setPadding(dp(4), dp(4), dp(4), dp(4));
+            setPadding(dp(OriGramSettingsCapsules.ROW_SIDE_DP), 0, dp(OriGramSettingsCapsules.ROW_SIDE_DP), 0);
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-            panel = new LinearLayout(context);
-            panel.setOrientation(VERTICAL);
-            panel.setPadding(dp(6), dp(6), dp(6), dp(6));
-            addView(panel, new LinearLayout.LayoutParams(-1, -2));
-            TextView title = blockedCaption(context);
-            title.setText(bulkText("Категории", "Categories"));
-            title.setPadding(0, dp(3), 0, dp(8));
-            panel.addView(title, new LinearLayout.LayoutParams(-1, -2));
+            TextView title = OriGramSettingsCapsules.heading(context, getResourceProvider(), bulkText("Категории", "Categories"));
+            title.setTextSize(12);
             String[] labels = {bulkText("Люди", "People"), bulkText("Боты", "Bots"),
                     bulkText("Удалённые", "Deleted"), bulkText("Группы", "Groups"), bulkText("Каналы", "Channels")};
+            int[] icons = {R.drawable.msg_contacts, R.drawable.origram_filter_bots, R.drawable.msg_delete,
+                    R.drawable.msg_groups, R.drawable.msg_channel};
+            View[] rows = new View[2];
             for (int line = 0; line < 2; line++) {
                 LinearLayout row = new LinearLayout(context);
                 row.setOrientation(HORIZONTAL);
-                LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
-                if (line > 0) rowParams.topMargin = dp(4);
-                panel.addView(row, rowParams);
+                rows[line] = row;
+                addView(row, new LinearLayout.LayoutParams(-1, -2));
                 for (int i = line == 0 ? 0 : 3; i < (line == 0 ? 3 : 5); i++) {
                     final int category = 1 << i;
-                    OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), labels[i]);
-                    button.setTextSize(13);
+                    OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(),
+                            i == 2 ? bulkText("Удал.", "Deleted") : labels[i]);
+                    button.setTextSize(12);
+                    button.setLabelIcon(icons[i]);
+                    button.setContentDescription(labels[i]);
                     button.setPadding(dp(4), dp(6), dp(4), dp(6));
                     button.setMinHeight(dp(40));
                     button.setOnClickListener(v -> toggleBlockedCategory(category));
                     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-                    if (i != (line == 0 ? 0 : 3)) lp.leftMargin = dp(4);
+                    if (i != (line == 0 ? 0 : 3)) lp.leftMargin = dp(OriGramSettingsCapsules.ROW_SIDE_DP);
                     row.addView(button, lp);
                     buttons[i] = button;
                 }
             }
+            OriGramSettingsCapsules.wrap(this, getResourceProvider(), title, rows);
         }
         void bind() {
-            panel.setBackground(blockedSurface(false));
             for (int i = 0; i < buttons.length; i++) {
                 buttons[i].setChecked((blockedCategories & (1 << i)) != 0);
                 buttons[i].setEnabled(!bulkLoading && !bulkRunning);
@@ -863,7 +854,8 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         private int boundPosition = -1;
         BlockedAction(Context context) {
             super(context);
-            setPadding(dp(4), dp(3), dp(4), dp(3));
+            OriGramSettingsCapsules.applyRowInsets(this, OriGramSettingsCapsules.ROW_HALF_GAP_DP,
+                    OriGramSettingsCapsules.ROW_HALF_GAP_DP);
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
         }
         void bind(int position) {
@@ -872,6 +864,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                 boolean destructive = position == unblockAllRow;
                 button = new OriGramActionButton(getContext(), getResourceProvider(), destructive
                         ? OriGramActionButton.Kind.DESTRUCTIVE : OriGramActionButton.Kind.ACTION, "");
+                button.setTextSize(13);
                 button.setOnClickListener(v -> {
                     if (bulkLoading || bulkRunning) return;
                     if (boundPosition == blockUserRow) presentFragment(new DialogOrContactPickerActivity());
@@ -892,13 +885,14 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         final LinearLayout card;
         final BackupImageView avatar;
         final AvatarDrawable placeholder;
-        final TextView name, status;
+        final TextView name;
+        final ImageView status;
         final CheckBox2 checkBox;
         long peerId;
         boolean bound;
         BlockedTile(Context context) {
             super(context);
-            setLayoutParams(new RecyclerView.LayoutParams(-1, dp(142)));
+            setLayoutParams(new RecyclerView.LayoutParams(-1, dp(126)));
             card = new LinearLayout(context) {
                 private final OriGramPressMotion press = new OriGramPressMotion(this);
                 @Override public void setPressed(boolean value) {
@@ -918,9 +912,11 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             };
             card.setOrientation(LinearLayout.VERTICAL);
             card.setGravity(Gravity.CENTER_HORIZONTAL);
-            card.setPadding(dp(5), dp(10), dp(5), dp(7));
+            card.setPadding(dp(5), dp(8), dp(5), dp(6));
             FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(-1, -1);
-            cardParams.setMargins(dp(4), dp(4), dp(4), dp(4));
+            int horizontal = dp(OriGramSettingsCapsules.GRID_CARD_HORIZONTAL_DP);
+            int vertical = dp(OriGramSettingsCapsules.GRID_CARD_VERTICAL_DP);
+            cardParams.setMargins(horizontal, vertical, horizontal, vertical);
             addView(card, cardParams);
             placeholder = new AvatarDrawable(getResourceProvider());
             avatar = new BackupImageView(context);
@@ -928,7 +924,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             card.addView(avatar, new LinearLayout.LayoutParams(dp(58), dp(58)));
             name = new TextView(context);
             name.setGravity(Gravity.CENTER);
-            name.setTextSize(13);
+            name.setTextSize(12);
             name.setTypeface(AndroidUtilities.bold());
             name.setMaxLines(2);
             name.setEllipsize(TextUtils.TruncateAt.END);
@@ -936,13 +932,9 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, 0, 1f);
             np.topMargin = dp(4);
             card.addView(name, np);
-            status = new TextView(context);
-            status.setGravity(Gravity.CENTER);
-            status.setTextSize(11);
-            status.setSingleLine(true);
-            status.setEllipsize(TextUtils.TruncateAt.END);
-            ThemeBind.textColor(status, Theme.key_windowBackgroundWhiteGrayText);
-            card.addView(status, new LinearLayout.LayoutParams(-1, -2));
+            status = new ImageView(context);
+            status.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            card.addView(status, new LinearLayout.LayoutParams(dp(16), dp(16)));
             checkBox = new CheckBox2(context, 21);
             checkBox.setDrawUnchecked(false);
             checkBox.setDrawBackgroundAsArc(7);
@@ -953,13 +945,17 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             cp.rightMargin = dp(7);
             addView(checkBox, cp);
         }
+        private void setPeerType(int icon, CharSequence label) {
+            OriGramInlineLabelIcon.setImage(status, icon);
+            status.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+            status.setContentDescription(label);
+        }
         void bind(long id) {
             boolean animate = bound && peerId == id;
             peerId = id;
             bound = true;
             boolean selected = selectedBlocked.contains(id);
-            card.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16),
-                    getThemedColor(Theme.key_windowBackgroundWhite), getThemedColor(Theme.key_listSelector), 0xFF000000));
+            card.setBackground(OriGramSettingsCapsules.gridCardBackground(getResourceProvider()));
             checkBox.setColor(Theme.key_checkbox, Theme.key_checkbox, Theme.key_checkboxCheck);
             checkBox.setChecked(selected, animate);
             setSelected(selected);
@@ -969,18 +965,25 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                 placeholder.setInfo(currentAccount, user);
                 avatar.setForUserOrChat(user, placeholder);
                 name.setText(UserObject.getUserName(user));
-                status.setText(UserObject.isDeleted(user) ? bulkText("Удалённый", "Deleted") : user.bot
-                        ? LocaleController.getString(R.string.Bot) : bulkText("Пользователь", "User"));
+                if (UserObject.isDeleted(user)) {
+                    setPeerType(R.drawable.msg_delete, bulkText("Удалённый", "Deleted"));
+                } else if (user.bot) {
+                    setPeerType(R.drawable.origram_filter_bots, LocaleController.getString(R.string.Bot));
+                } else {
+                    setPeerType(R.drawable.msg_contacts, bulkText("Пользователь", "User"));
+                }
             } else if (chat != null) {
                 placeholder.setInfo(currentAccount, chat);
                 avatar.setForUserOrChat(chat, placeholder);
                 name.setText(chat.title);
-                status.setText(blockedCategory(id) == 16 ? bulkText("Канал", "Channel") : bulkText("Группа", "Group"));
+                boolean channel = blockedCategory(id) == 16;
+                setPeerType(channel ? R.drawable.msg_channel : R.drawable.msg_groups,
+                        channel ? bulkText("Канал", "Channel") : bulkText("Группа", "Group"));
             } else {
                 placeholder.setInfo(id);
                 avatar.setImageDrawable(placeholder);
                 name.setText(Long.toString(id));
-                status.setText(bulkText("Неизвестный", "Unknown"));
+                setPeerType(R.drawable.msg2_help, bulkText("Неизвестный", "Unknown"));
             }
         }
     }
@@ -1065,11 +1068,12 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                 case TYPE_BLOCKED_CAPTION: {
                     TextView label = (TextView) holder.itemView;
                     if (position == blockUserDetailRow) {
-                        label.setText(LocaleController.getString(R.string.BlockedUsersInfo));
+                        label.setText(bulkText("Не могут писать вам, приглашать в группы и видеть фото, истории и время последнего захода.",
+                                "Cannot message you, invite you to groups, or see your photo, stories and last seen."));
                     } else if (position == usersHeaderRow) {
                         int total = getMessagesController().totalBlockedCount;
                         if (blockedCategories == ALL_BLOCKED_CATEGORIES && blockedQuery.isEmpty() && total >= 0) {
-                            label.setText(LocaleController.formatPluralString("BlockedUsersCount", total));
+                            label.setText(bulkText("Заблокировано: ", "Blocked: ") + total);
                         } else {
                             label.setText(bulkText("Показано: ", "Shown: ") + blockedMatches.size() + (total >= 0 ? " / " + total : ""));
                         }
