@@ -16,7 +16,7 @@ public final class OriGramDisplayText {
         if (start < 0) return text;
         SpannableString display = new SpannableString(text);
         do {
-            int end = start + 5;
+            int end = start + 3;
             while (end < text.length() && OriGramTextTools.decorative(text.charAt(end))) end++;
             if (display.getSpans(start - 1, end, ReplacementSpan.class).length == 0) {
                 display.setSpan(new HiddenMarks(), start + 2, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

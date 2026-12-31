@@ -9,7 +9,7 @@ public final class OriGramTextTools {
     private OriGramTextTools() {}
 
     /** Settings demonstration: only text affected by the distorted-text filter. */
-    public static final String ZALGO_SAMPLE = "O\u0301\u0323\u0336\u0338\u0334\u0308\u0305\u0332riG\u0301\u0323\u0336\u0338\u0334\u0308\u0305\u0332raM\u0301\u0323\u0336\u0338\u0334\u0308\u0305\u0332";
+    public static final String ZALGO_SAMPLE = "O\u0326r\u0365\u033b\u032ai\u030b\u0325G\u0314\u0342\u0345r\u036a\u0364\u0324\u032da\u0309\u0320m\u0369\u0352\u031c\u0348";
 
     private static final Pattern TRACKER = Pattern.compile(
             "utm_(source|medium|campaign|term|content|id|source_platform|creative_format|marketing_tactic)|gclid|dclid|fbclid|msclkid|yclid|gbraid|wbraid|mc_cid|mc_eid");
@@ -76,18 +76,47 @@ public final class OriGramTextTools {
                 + (fragment < 0 ? "" : raw.substring(fragment));
     }
 
-    /** Only excessive runs of decorative combining marks on Latin, Greek or Cyrillic letters. */
+    /** Excessive combining runs, including densely decorated adjacent Latin, Greek or Cyrillic letters. */
     public static int nextRun(CharSequence text, int start) {
-        for (int i = start + 1, n = text.length(); i + 4 < n; i++) {
+        for (int i = start + 1, n = text.length(); i + 2 < n; i++) {
             if (!decorative(text.charAt(i))) continue;
             char base = text.charAt(i - 1);
             if (!supportedDecorativeBase(base)) continue;
             int end = i + 1;
             while (end < n && decorative(text.charAt(end))) end++;
-            if (end - i >= 5) return i;
+            int count = end - i;
+            if (count >= 5 || count >= 3 && denseDecoratedNeighbors(text, i - 1, end)) return i;
             i = end - 1;
         }
         return -1;
+    }
+
+    /** Short runs qualify only within a cluster of decorated letters, not in isolation.
+     * Inspect at most two neighboring letters on each side; preserve ordinary diacritics. */
+    private static boolean denseDecoratedNeighbors(CharSequence text, int base, int end) {
+        int decorated = 1, strong = 1;
+        int previous = base;
+        for (int step = 0; step < 2; step++) {
+            int p = previous - 1;
+            while (p >= 0 && decorative(text.charAt(p))) p--;
+            int marks = previous - p - 1;
+            if (marks < 2 || p < 0 || !supportedDecorativeBase(text.charAt(p))) break;
+            decorated++;
+            if (marks >= 3) strong++;
+            previous = p;
+        }
+        int next = end;
+        for (int step = 0; step < 2 && next < text.length(); step++) {
+            if (!supportedDecorativeBase(text.charAt(next))) break;
+            int p = next + 1;
+            while (p < text.length() && decorative(text.charAt(p))) p++;
+            int marks = p - next - 1;
+            if (marks < 2) break;
+            decorated++;
+            if (marks >= 3) strong++;
+            next = p;
+        }
+        return decorated >= 3 && strong >= 2;
     }
 
     private static boolean supportedDecorativeBase(char c) {

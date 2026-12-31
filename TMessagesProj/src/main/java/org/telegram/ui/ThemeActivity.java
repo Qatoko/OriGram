@@ -5119,6 +5119,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     @Override protected boolean usesOriGramTitleAppearance() { return true; }
                     @Override public boolean dispatchTouchEvent(MotionEvent event) { return false; }
                 };
+        // Embedded samples have no status-bar area; the native renderer must not offset its content into it.
+        header.setOccupyStatusBar(false);
         header.setTitle(title);
         View subtitle = header.getSubtitleTextView();
         if (subtitle instanceof org.telegram.ui.Components.AnimatedTextView) {

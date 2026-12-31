@@ -77,22 +77,31 @@ public class OriGramTextToolsTest {
         assertEquals(-1, nextRun("x\u0301\u0302\u20e3\u0303\u0304\u0305", 0));
     }
 
-    @Test public void settingsSampleDemonstratesThreeExcessiveRuns() {
+    @Test public void settingsSampleDemonstratesDenseShortRuns() {
         StringBuilder plain = new StringBuilder();
         for (int i = 0; i < ZALGO_SAMPLE.length(); i++) {
             char c = ZALGO_SAMPLE.charAt(i);
             if (!decorative(c)) plain.append(c);
         }
-        assertEquals("OriGraM", plain.toString());
+        assertEquals("OriGram", plain.toString());
+        int[] expectedLengths = {3, 3, 4, 4};
         int start = 0, runs = 0;
         while ((start = nextRun(ZALGO_SAMPLE, start)) >= 0) {
             int end = start;
             while (end < ZALGO_SAMPLE.length() && decorative(ZALGO_SAMPLE.charAt(end))) end++;
-            assertEquals(8, end - start);
+            assertTrue(runs < expectedLengths.length);
+            assertEquals(expectedLengths[runs], end - start);
             runs++;
             start = end;
         }
-        assertEquals(3, runs);
+        assertEquals(expectedLengths.length, runs);
+    }
+
+    @Test public void preservesIsolatedShortCombiningRuns() {
+        String three = "\u0301\u0302\u0303";
+        assertEquals(-1, nextRun("x" + three, 0));
+        assertEquals(-1, nextRun("x" + three + "y" + three, 0));
+        assertEquals(-1, nextRun("x" + three + " y" + three + "z" + three, 0));
     }
 
     @Test public void findsOnlyExcessiveRuns() {
