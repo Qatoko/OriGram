@@ -556,6 +556,476 @@ public final class OriGramMessageMenuEditor extends Dialog {
         popup.applyOriGramHorizontalRows(members);
     }
 
+
+    // Same preference model for live chats and the native appearance editor.
+    private static String localized(String ru, String en) {
+        return "ru".equals(OriGramSettingsStrings.language()) ? ru : en;
+    }
+
+    public static String headerMenuLabel() { return localized("Меню шапки", "Header menu"); }
+
+    private static String compactGestureLabel(int gesture) {
+        return gesture == GESTURE_DOUBLE_TAP ? localized("Двойное нажатие", "Double tap")
+                : gesture == GESTURE_LEFT ? localized("Свайп влево", "Swipe left")
+                : localized("Свайп вправо", "Swipe right");
+    }
+
+    private static String compactActionLabel(String action) {
+        if (GESTURE_NATIVE.equals(action)) return localized("По умолчанию", "Default");
+        if (GESTURE_NONE.equals(action)) return localized("Отключено", "Disabled");
+        if (GESTURE_REACTION.equals(action)) return localized("Реакция", "Reaction");
+        for (Entry e : ALL_MESSAGE_ENTRIES) if (e.key.equals(action)) return displayLabel(e, false).toString();
+        return localized("По умолчанию", "Default");
+    }
+
+    private static String configuredGesture(boolean own, int gesture) {
+        String action = prefs(false).getString(gesturePreference(gestureSlot(own, gesture)), GESTURE_NATIVE);
+        if (!isGestureSideAllowed(action, own)) return GESTURE_NATIVE;
+        return GESTURE_NATIVE.equals(action) || GESTURE_NONE.equals(action) || GESTURE_REACTION.equals(action)
+                || canAssign(gestureEntry(action, false)) || canAssign(gestureEntry(action, true))
+                ? action : GESTURE_NATIVE;
+    }
+
+    public static OriGramDropdown compactGesture(Context context, Theme.ResourcesProvider provider, int gesture,
+            org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay overlay) {
+        ArrayList<String> labels = new ArrayList<>(), actions = new ArrayList<>();
+        ArrayList<Boolean> sides = new ArrayList<>();
+        ArrayList<Integer> icons = new ArrayList<>();
+        for (boolean own : new boolean[]{false, true}) {
+            String prefix = own ? localized("Свои", "Own") : localized("Чужие", "Others");
+            ArrayList<String> available = new ArrayList<>();
+            Collections.addAll(available, GESTURE_NATIVE, GESTURE_NONE, GESTURE_REACTION);
+            for (Entry e : ALL_MESSAGE_ENTRIES) {
+                if (isGestureSideAllowed(e.key, own)
+                        && (canAssign(gestureEntry(e.key, false)) || canAssign(gestureEntry(e.key, true)))) {
+                    available.add(e.key);
+                }
+            }
+            for (String action : available) {
+                labels.add(prefix + " · " + compactActionLabel(action));
+                actions.add(action);
+                sides.add(own);
+                icons.add(GESTURE_NATIVE.equals(action) ? R.drawable.ic_ab_back
+                        : GESTURE_NONE.equals(action) ? R.drawable.msg_cancel
+                        : GESTURE_REACTION.equals(action) ? R.drawable.smiles_tab_smiles
+                        : Math.max(gestureIcon(false, action), gestureIcon(true, action)));
+            }
+        }
+        OriGramDropdown control = new OriGramDropdown(context, provider, compactGestureLabel(gesture),
+                labels.toArray(new String[0]),
+                i -> actions.get(i).equals(configuredGesture(sides.get(i), gesture)),
+                i -> prefs(false).edit().putString(gesturePreference(gestureSlot(sides.get(i), gesture)), actions.get(i)).apply(),
+                true, null);
+        control.setStandaloneOverlay(overlay);
+        control.setMenuMaxHeightDp(360);
+        control.setShowChoiceChecks(true);
+        int[] resources = new int[icons.size()];
+        for (int i = 0; i < resources.length; i++) resources[i] = icons.get(i);
+        control.setChoiceIcons(resources);
+        control.setLabelIcon(gesture == GESTURE_DOUBLE_TAP ? R.drawable.msg_reactions
+                : gesture == GESTURE_LEFT ? R.drawable.msg_arrow_back : R.drawable.msg_arrowright);
+        control.setMultipleSummary(count -> {
+            String incoming = compactActionLabel(configuredGesture(false, gesture));
+            String outgoing = compactActionLabel(configuredGesture(true, gesture));
+            return incoming.equals(outgoing) ? incoming : incoming + " / " + outgoing;
+        });
+        return control;
+    }
+
+    public static void resetCompactGesture(int gesture) {
+        prefs(false).edit().remove(gesturePreference(gestureSlot(false, gesture)))
+                .remove(gesturePreference(gestureSlot(true, gesture))).apply();
+    }
+
+    public static void resetCompactMenu(boolean overflow) {
+        SharedPreferences.Editor editor = (overflow ? chatPrefs(OVERFLOW_PRIVATE) : prefs(false)).edit()
+                .remove(ORDER).remove(HIDDEN).remove(HORIZONTAL);
+        if (!overflow) editor.remove(REACTION_HIDDEN).remove(REACTION_BOTTOM);
+        editor.apply();
+    }
+
+    public static OriGramDropdown compactMenu(Context context, Theme.ResourcesProvider provider, boolean overflow,
+            org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay overlay) {
+        SharedPreferences config = overflow ? chatPrefs(OVERFLOW_PRIVATE) : prefs(false);
+        Entry[] entries = overflow ? CHAT_ENTRIES : ALL_MESSAGE_ENTRIES;
+        OriGramDropdown control = new OriGramDropdown(context, provider,
+                overflow ? localized("Меню шапки", "Header menu") : localized("Контекстное меню", "Context menu"),
+                new String[0], i -> false, i -> {}, true, null);
+        control.setStandaloneOverlay(overlay);
+        control.setLabelIcon(R.drawable.msg_actions);
+        control.setMenuMaxHeightDp(420);
+        control.setCustomPopup(popup -> {
+            if (!overflow) {
+                OriGramToggleButton reactions = new OriGramToggleButton(context, provider, localized("Реакции", "Reactions"));
+                reactions.setLabelIcon(R.drawable.msg_reactions);
+                reactions.setChecked(reactionsVisible(false));
+                OriGramToggleButton below = new OriGramToggleButton(context, provider, localized("Реакции снизу", "Reactions below"));
+                below.setLabelIcon(R.drawable.origram_menu_arrow_down);
+                below.setChecked(reactionsBelow(false));
+                below.setEnabled(reactions.isChecked());
+                reactions.setOnClickListener(v -> {
+                    boolean show = !reactions.isChecked();
+                    config.edit().putBoolean(REACTION_HIDDEN, !show).apply();
+                    reactions.setChecked(show);
+                    below.setEnabled(show);
+                });
+                below.setOnClickListener(v -> {
+                    boolean bottom = !below.isChecked();
+                    config.edit().putBoolean(REACTION_BOTTOM, bottom).apply();
+                    below.setChecked(bottom);
+                });
+                popup.addView(reactions, new LinearLayout.LayoutParams(-1, dp(44)));
+                popup.addView(below, new LinearLayout.LayoutParams(-1, dp(44)));
+            }
+            RecyclerView list = new RecyclerView(context);
+            list.setLayoutManager(new LinearLayoutManager(context));
+            list.setNestedScrollingEnabled(false);
+            list.setVerticalScrollBarEnabled(false);
+            list.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            CompactMenuAdapter adapter = new CompactMenuAdapter(config, entries, provider, overflow, control::refresh);
+            list.setAdapter(adapter);
+            adapter.attach(list);
+            popup.addView(list, new LinearLayout.LayoutParams(Math.max(dp(180), control.getWidth() - dp(10)), dp(270)));
+        }, () -> visible(config, entries).size() + " / " + entries.length);
+        return control;
+    }
+
+    /** Active rows keep their saved order. Hidden actions can be enabled in
+     * the same overlay. Group membership remains consecutive and bounded. */
+    private static final class CompactMenuAdapter extends RecyclerView.Adapter<CompactMenuHolder> {
+        private final SharedPreferences config;
+        private final Theme.ResourcesProvider provider;
+        private final boolean overflow;
+        private final Runnable changed;
+        private final ArrayList<Entry> rows = new ArrayList<>();
+        private final java.util.HashMap<String, String> groups;
+        private int activeCount;
+        private ItemTouchHelper drag;
+
+        CompactMenuAdapter(SharedPreferences config, Entry[] entries, Theme.ResourcesProvider provider,
+                           boolean overflow, Runnable changed) {
+            this.config = config;
+            this.provider = provider;
+            this.overflow = overflow;
+            this.changed = changed;
+            rows.addAll(visible(config, entries));
+            activeCount = rows.size();
+            groups = readHorizontal(config);
+            for (Entry e : entries) if (!rows.contains(e)) rows.add(e);
+            setHasStableIds(true);
+        }
+
+        void attach(RecyclerView list) {
+            drag = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0) {
+                private final OriGramReorderFollow follow = new OriGramReorderFollow();
+                @Override public boolean isLongPressDragEnabled() { return false; }
+                @Override public int getMovementFlags(RecyclerView recycler, RecyclerView.ViewHolder holder) {
+                    int pos = holder.getAdapterPosition();
+                    return pos >= 0 && pos < activeCount ? super.getMovementFlags(recycler, holder) : 0;
+                }
+                @Override public boolean canDropOver(RecyclerView recycler, RecyclerView.ViewHolder from, RecyclerView.ViewHolder to) {
+                    int pos = to.getAdapterPosition();
+                    return pos >= 0 && pos < activeCount;
+                }
+                @Override public boolean onMove(RecyclerView recycler, RecyclerView.ViewHolder from, RecyclerView.ViewHolder to) {
+                    int a = from.getAdapterPosition(), b = to.getAdapterPosition();
+                    if (a < 0 || b < 0 || a >= activeCount || b >= activeCount || a == b) return false;
+                    String source = rows.get(a).key, target = rows.get(b).key;
+                    String sourceGroup = groups.get(source), targetGroup = groups.get(target);
+                    if (sourceGroup == null || !sourceGroup.equals(targetGroup)) {
+                        groups.remove(source);
+                        if (targetGroup != null) {
+                            if (a < b) while (b + 1 < activeCount && targetGroup.equals(groups.get(rows.get(b + 1).key))) b++;
+                            else while (b > 0 && targetGroup.equals(groups.get(rows.get(b - 1).key))) b--;
+                        }
+                    }
+                    rows.add(b, rows.remove(a));
+                    notifyItemMoved(a, b);
+                    save();
+                    return true;
+                }
+                @Override public void onSwiped(RecyclerView.ViewHolder holder, int direction) {}
+                @Override public void onChildDraw(Canvas canvas, RecyclerView recycler, RecyclerView.ViewHolder holder,
+                        float dx, float dy, int state, boolean active) {
+                    super.onChildDraw(canvas, recycler, holder, dx, dy, state, active);
+                    follow.draw(recycler, holder, dx, dy, state, active);
+                }
+                @Override public void clearView(RecyclerView recycler, RecyclerView.ViewHolder holder) {
+                    follow.clear(holder);
+                    super.clearView(recycler, holder);
+                    recycler.post(() -> notifyDataSetChanged());
+                }
+            });
+            drag.attachToRecyclerView(list);
+        }
+
+        private void save() {
+            ArrayList<String> order = new ArrayList<>(), horizontal = new ArrayList<>();
+            Set<String> hidden = new HashSet<>();
+            for (int i = 0; i < rows.size(); i++) {
+                if (i < activeCount) order.add(rows.get(i).key);
+                else hidden.add(rows.get(i).key);
+            }
+            java.util.HashMap<String, String> normalized = new java.util.HashMap<>();
+            for (int i = 0; i < activeCount;) {
+                String group = groups.get(rows.get(i).key);
+                int end = i + 1;
+                if (group != null) while (end < activeCount && end - i < MAX_HORIZONTAL
+                        && group.equals(groups.get(rows.get(end).key))) end++;
+                if (end - i > 1) {
+                    String id = "compact_" + i;
+                    for (int j = i; j < end; j++) {
+                        String key = rows.get(j).key;
+                        normalized.put(key, id);
+                        horizontal.add(key + ":" + id);
+                    }
+                }
+                i = end;
+            }
+            groups.clear();
+            groups.putAll(normalized);
+            config.edit().putString(ORDER, android.text.TextUtils.join(",", order))
+                    .putStringSet(HIDDEN, hidden).putString(HORIZONTAL, android.text.TextUtils.join(",", horizontal)).apply();
+            changed.run();
+        }
+
+        private void toggle(int pos) {
+            if (pos < 0 || pos >= rows.size() || pos < activeCount && activeCount <= 1) return;
+            Entry e = rows.remove(pos);
+            if (pos < activeCount) {
+                activeCount--;
+                groups.remove(e.key);
+                rows.add(activeCount, e);
+            } else {
+                rows.add(activeCount++, e);
+            }
+            save();
+            notifyDataSetChanged();
+        }
+
+        private boolean canJoin(int pos) {
+            if (pos <= 0 || pos >= activeCount) return false;
+            String group = groups.get(rows.get(pos - 1).key);
+            if (group == null) return true;
+            int count = 0;
+            for (String member : groups.values()) if (group.equals(member)) count++;
+            return count < MAX_HORIZONTAL;
+        }
+
+        private void toggleGroup(int pos) {
+            if (pos < 0 || pos >= activeCount) return;
+            String key = rows.get(pos).key;
+            if (groups.containsKey(key)) {
+                groups.remove(key);
+            } else if (canJoin(pos)) {
+                String previous = rows.get(pos - 1).key;
+                String group = groups.get(previous);
+                if (group == null) {
+                    group = "new_" + pos;
+                    groups.put(previous, group);
+                }
+                groups.put(key, group);
+            } else return;
+            save();
+            notifyDataSetChanged();
+        }
+
+        @Override public int getItemCount() { return rows.size(); }
+        @Override public long getItemId(int position) { return rows.get(position).key.hashCode(); }
+
+        @Override public CompactMenuHolder onCreateViewHolder(ViewGroup parent, int type) {
+            Context context = parent.getContext();
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setLayoutParams(new RecyclerView.LayoutParams(-1, dp(48)));
+            ImageView grip = new ImageView(context);
+            grip.setImageResource(R.drawable.origram_menu_reorder);
+            grip.setScaleType(ImageView.ScaleType.CENTER);
+            grip.setColorFilter(Theme.getColor(Theme.key_dialogTextGray2, provider));
+            grip.setContentDescription(localized("Изменить порядок", "Reorder"));
+            row.addView(grip, new LinearLayout.LayoutParams(dp(36), -1));
+            OriGramToggleButton action = new OriGramToggleButton(context, provider, "");
+            row.addView(action, new LinearLayout.LayoutParams(0, -1, 1));
+            ImageView group = new ImageView(context);
+            group.setImageResource(R.drawable.msg_link);
+            group.setScaleType(ImageView.ScaleType.CENTER);
+            row.addView(group, new LinearLayout.LayoutParams(dp(36), -1));
+            CompactMenuHolder holder = new CompactMenuHolder(row, grip, action, group);
+            action.setOnClickListener(v -> toggle(holder.getAdapterPosition()));
+            action.setOnLongClickListener(v -> {
+                int pos = holder.getAdapterPosition();
+                if (pos < 0 || pos >= activeCount || drag == null) return false;
+                drag.startDrag(holder);
+                return true;
+            });
+            grip.setOnTouchListener((v, event) -> {
+                int pos = holder.getAdapterPosition();
+                if (event.getActionMasked() != MotionEvent.ACTION_DOWN || pos < 0 || pos >= activeCount || drag == null) return false;
+                drag.startDrag(holder);
+                return true;
+            });
+            group.setOnClickListener(v -> toggleGroup(holder.getAdapterPosition()));
+            return holder;
+        }
+
+        @Override public void onBindViewHolder(CompactMenuHolder holder, int position) {
+            Entry e = rows.get(position);
+            boolean enabled = position < activeCount;
+            boolean grouped = groups.containsKey(e.key);
+            holder.action.setText(displayLabel(e, overflow));
+            holder.action.setLabelIcon(e.icon);
+            holder.action.setChecked(enabled);
+            holder.grip.setVisibility(enabled ? View.VISIBLE : View.INVISIBLE);
+            holder.group.setVisibility(enabled ? View.VISIBLE : View.INVISIBLE);
+            holder.group.setEnabled(enabled && (grouped || canJoin(position)));
+            holder.group.setAlpha(holder.group.isEnabled() ? 1f : .35f);
+            holder.group.setColorFilter(Theme.getColor(grouped ? Theme.key_featuredStickers_addButton : Theme.key_dialogTextGray2, provider));
+            holder.group.setContentDescription(grouped ? localized("Разъединить", "Ungroup") : localized("Объединить с предыдущим", "Group with previous"));
+        }
+    }
+
+    private static final class CompactMenuHolder extends RecyclerView.ViewHolder {
+        final ImageView grip, group;
+        final OriGramToggleButton action;
+        CompactMenuHolder(View item, ImageView grip, OriGramToggleButton action, ImageView group) {
+            super(item);
+            this.grip = grip;
+            this.action = action;
+            this.group = group;
+        }
+    }
+
+    /** Open inert, theme-aware menu rows against the actual native sample cell. */
+    public static org.telegram.ui.ActionBar.ActionBarPopupWindow showMessageSample(
+            org.telegram.ui.Cells.ChatMessageCell cell, Theme.ResourcesProvider provider, boolean post) {
+        org.telegram.messenger.MessageObject message = cell.getMessageObject();
+        if (message == null) return null;
+        boolean own = message.isOutOwner() || message.isOut();
+        ArrayList<String> keys = new ArrayList<>();
+        if (!post) Collections.addAll(keys, "reply", "forward", "save_to_saved", "pin", "delete");
+        else Collections.addAll(keys, "copy_link", "forward", "save_to_saved", "pin", "delete");
+        if (own) keys.add("edit");
+        else if (post) Collections.addAll(keys, "report", "fact_check");
+        else keys.add("block_peer");
+        switch (message.type) {
+            case org.telegram.messenger.MessageObject.TYPE_PHOTO:
+            case org.telegram.messenger.MessageObject.TYPE_VIDEO:
+                Collections.addAll(keys, "save_gallery", "save_file", "share");
+                break;
+            case org.telegram.messenger.MessageObject.TYPE_FILE:
+            case org.telegram.messenger.MessageObject.TYPE_MUSIC:
+                Collections.addAll(keys, "save_file", "share");
+                break;
+            case org.telegram.messenger.MessageObject.TYPE_GIF: keys.add("gif"); break;
+            case org.telegram.messenger.MessageObject.TYPE_STICKER:
+            case org.telegram.messenger.MessageObject.TYPE_ANIMATED_STICKER:
+                Collections.addAll(keys, "stickers", "favorite"); break;
+            case org.telegram.messenger.MessageObject.TYPE_CONTACT:
+                Collections.addAll(keys, "add_contact", "copy_phone", "call_contact"); break;
+            case org.telegram.messenger.MessageObject.TYPE_POLL:
+                Collections.addAll(keys, "poll_stats", "unvote", "stop_poll"); break;
+            case org.telegram.messenger.MessageObject.TYPE_TEXT:
+            case org.telegram.messenger.MessageObject.TYPE_EMOJIS:
+                Collections.addAll(keys, "copy", "translate"); break;
+        }
+        return openCompactSample(cell, provider, false, OVERFLOW_PRIVATE, post, own, keys);
+    }
+
+    public static org.telegram.ui.ActionBar.ActionBarPopupWindow showHeaderSample(View anchor,
+            Theme.ResourcesProvider provider, int type) {
+        ArrayList<String> keys = new ArrayList<>();
+        if (type == OVERFLOW_CHANNEL) Collections.addAll(keys, "mute", "direct", "search", "boost", "translate", "report", "wallpaper", "clear", "delete");
+        else Collections.addAll(keys, "mute", "call", "video_call", "search", "translate", "contact", "timer", "wallpaper", "shortcut", "clear", "delete");
+        return openCompactSample(anchor, provider, true, type, false, true, keys);
+    }
+
+    private static org.telegram.ui.ActionBar.ActionBarPopupWindow openCompactSample(View anchor,
+            Theme.ResourcesProvider provider, boolean overflow, int type, boolean post, boolean own, ArrayList<String> keys) {
+        if (!anchor.isAttachedToWindow()) return null;
+        Context context = anchor.getContext();
+        SharedPreferences config = overflow ? chatPrefs(type) : prefs(post);
+        ArrayList<Entry> available = new ArrayList<>();
+        for (Entry entry : overflow ? chatEntries(type) : entries(post)) {
+            if (keys.contains(entry.key) && (!isOptionalAction(entry.key) || explicitlyEnabled(config, entry.key))) available.add(entry);
+        }
+        ArrayList<Entry> rows = visible(config, available.toArray(new Entry[0]));
+        if (rows.isEmpty()) rows.addAll(available);
+        boolean reactions = !overflow && reactionsVisible(post);
+        boolean below = reactions && reactionsBelow(post);
+        org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout content =
+                new org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout(context, provider);
+        content.setFitItems(true);
+        content.setAnimationEnabled(false);
+        org.telegram.ui.ActionBar.ActionBarPopupWindow[] holder = new org.telegram.ui.ActionBar.ActionBarPopupWindow[1];
+        Runnable dismiss = () -> { if (holder[0] != null) holder[0].dismiss(); };
+        if (reactions && !below) content.addView(compactSampleReactions(context, provider, dismiss), new LinearLayout.LayoutParams(-1, dp(44)));
+        java.util.HashMap<String, String> groups = readHorizontal(config);
+        java.util.HashMap<View, String> members = new java.util.HashMap<>();
+        for (Entry entry : rows) {
+            org.telegram.ui.ActionBar.ActionBarMenuSubItem item =
+                    new org.telegram.ui.ActionBar.ActionBarMenuSubItem(context, false, false, provider);
+            item.setTextAndIcon(displayLabel(entry, overflow), entry.icon);
+            boolean danger = isDangerousAction(entry.key);
+            item.setColorKeys(danger ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem,
+                    danger ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItemIcon);
+            item.setOnClickListener(v -> dismiss.run());
+            content.addView(item, new LinearLayout.LayoutParams(-1, -2));
+            if (groups.containsKey(entry.key)) members.put(item, groups.get(entry.key));
+        }
+        if (reactions && below) content.addView(compactSampleReactions(context, provider, dismiss), new LinearLayout.LayoutParams(-1, dp(44)));
+        content.applyOriGramHorizontalRows(members);
+        if (rows.isEmpty() && !reactions) return null;
+        android.graphics.Rect visible = new android.graphics.Rect();
+        anchor.getWindowVisibleDisplayFrame(visible);
+        int width = Math.min(dp(280), Math.max(dp(160), visible.width() - dp(16)));
+        int maxHeight = Math.max(dp(120), visible.height() - dp(24));
+        content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST));
+        int height = Math.min(maxHeight, Math.max(dp(48), content.getMeasuredHeight()));
+        int[] at = new int[2];
+        anchor.getLocationOnScreen(at);
+        int right = anchor.getWidth(), left = 0;
+        if (anchor instanceof org.telegram.ui.Cells.ChatMessageCell) {
+            org.telegram.ui.Cells.ChatMessageCell cell = (org.telegram.ui.Cells.ChatMessageCell) anchor;
+            right = (int) cell.getBackgroundDrawableRight();
+            left = (int) cell.getBackgroundDrawableLeft();
+        }
+        int x = Math.max(visible.left, Math.min(visible.right - width, at[0] + (overflow || own ? right - width : left)));
+        int y = at[1] + anchor.getHeight();
+        if (y + height > visible.bottom) y = at[1] - height;
+        y = Math.max(visible.top, Math.min(visible.bottom - height, y));
+        org.telegram.ui.ActionBar.ActionBarPopupWindow popup =
+                new org.telegram.ui.ActionBar.ActionBarPopupWindow(content, width, height, true);
+        holder[0] = popup;
+        popup.setAnimationEnabled(false);
+        popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setClippingEnabled(true);
+        try {
+            popup.showAtLocation(anchor, Gravity.TOP | Gravity.LEFT, x, y);
+            return popup;
+        } catch (RuntimeException e) {
+            org.telegram.messenger.FileLog.e(e);
+            return null;
+        }
+    }
+
+    private static LinearLayout compactSampleReactions(Context context, Theme.ResourcesProvider provider, Runnable dismiss) {
+        LinearLayout row = new LinearLayout(context);
+        row.setGravity(Gravity.CENTER);
+        for (String emoji : new String[]{"👍", "❤️", "🔥", "😂", "😮", "😢"}) {
+            TextView label = new TextView(context);
+            label.setTextSize(23);
+            label.setTextColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider));
+            label.setGravity(Gravity.CENTER);
+            label.setText(org.telegram.messenger.Emoji.replaceEmoji(emoji, label.getPaint().getFontMetricsInt(), false));
+            row.addView(label, new LinearLayout.LayoutParams(0, -1, 1));
+            label.setOnClickListener(v -> dismiss.run());
+        }
+        return row;
+    }
+
     private final Theme.ResourcesProvider provider;
     private final ArrayList<Entry> active = new ArrayList<>();
     private final java.util.HashMap<String, String> horizontal = new java.util.HashMap<>();

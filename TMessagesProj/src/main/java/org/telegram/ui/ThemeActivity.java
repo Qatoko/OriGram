@@ -1283,6 +1283,25 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private ChatMessageCell gestureCell, lastTapCell, indicatorCell;
+        private Runnable pendingSampleTap, pendingSampleHold;
+        private org.telegram.ui.ActionBar.ActionBarPopupWindow sampleMenu;
+
+        private void cancelSampleTap() {
+            if (pendingSampleTap != null) removeCallbacks(pendingSampleTap);
+            pendingSampleTap = null;
+        }
+
+        private void cancelSampleHold() {
+            if (pendingSampleHold != null) removeCallbacks(pendingSampleHold);
+            pendingSampleHold = null;
+        }
+
+        private void openSampleMenu(ChatMessageCell cell) {
+            if (!isAttachedToWindow() || !isShown() || cell == null || !cell.isShown()) return;
+            if (sampleMenu != null) sampleMenu.dismiss();
+            sampleMenu = OriGramMessageMenuEditor.showMessageSample(cell, ThemeActivity.this.getResourceProvider(), posts);
+        }
+
         private ReactionsLayoutInBubble.VisibleReaction pressedPreviewReaction;
         private float gestureX, gestureY, lastTapX, lastTapY, indicatorX, indicatorY, indicatorAlpha;
         private long lastTapTime;
@@ -1492,7 +1511,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
 
         private String actionFor(ChatMessageCell cell, int gesture) {
-            return OriGramMessageMenuEditor.gestureAction(false, cell.getMessageObject().isOutOwner()
+            return OriGramMessageMenuEditor.gestureAction(posts, cell.getMessageObject().isOutOwner()
                     || cell.getMessageObject().isOut(), gesture);
         }
 
@@ -1541,7 +1560,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void setGestureIcon(String action) {
-            int icon = OriGramMessageMenuEditor.gestureIcon(false, action);
+            int icon = OriGramMessageMenuEditor.gestureIcon(posts, action);
             gestureIcon = icon == 0 ? null : getContext().getDrawable(icon);
             if (gestureIcon != null) {
                 gestureIcon = gestureIcon.mutate();
@@ -1708,16 +1727,18 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         public boolean dispatchTouchEvent(MotionEvent event) {
-            // The synthetic post counters and paid reactions are display-only.
-            if (posts) return false;
+            // The samples never invoke actual chat actions. Posts can open their
+            // configured menu too, without toggling synthetic paid reactions.
             final int action = event.getActionMasked();
             final float x = event.getX(), y = event.getY();
             final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
             if (action == MotionEvent.ACTION_DOWN) {
+                cancelSampleTap();
+                cancelSampleHold();
                 clearGestureAnimation();
                 pressedPreviewReaction = null;
                 gestureCell = null;
-                for (ChatMessageCell cell : getCells()) {
+                if (!posts) for (ChatMessageCell cell : getCells()) {
                     if (cell == null || cell.getMessageObject() == null) continue;
                     final TLRPC.Reaction reaction = previewReactionAt(cell, x, y);
                     if (reaction != null) {
@@ -1735,10 +1756,22 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 gestureAction = null;
                 if (gestureCell == null || gestureCell != lastTapCell
                         || event.getEventTime() - lastTapTime > ViewConfiguration.getDoubleTapTimeout()) lastTapCell = null;
+                if (gestureCell != null && pressedPreviewReaction == null) {
+                    ChatMessageCell target = gestureCell;
+                    pendingSampleHold = () -> {
+                        pendingSampleHold = null;
+                        if (gestureCell != target || gestureRejected || gestureDirection != 0) return;
+                        gestureRejected = true;
+                        lastTapCell = null;
+                        openSampleMenu(target);
+                    };
+                    postDelayed(pendingSampleHold, ViewConfiguration.getLongPressTimeout());
+                }
                 return gestureCell != null;
             }
             if (gestureCell == null) return false;
             final float dx = x - gestureX, dy = y - gestureY;
+            if (action != MotionEvent.ACTION_MOVE || Math.abs(dx) > slop || Math.abs(dy) > slop) cancelSampleHold();
             if (pressedPreviewReaction != null) {
                 // A reaction pill is an independent single-tap target.
                 if (action == MotionEvent.ACTION_MOVE) {
@@ -1810,12 +1843,19 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     if (lastTapCell == cell && event.getDownTime() - lastTapTime <= ViewConfiguration.getDoubleTapTimeout()
                             && Math.hypot(x - lastTapX, y - lastTapY) <= ViewConfiguration.get(getContext()).getScaledDoubleTapSlop()) {
                         lastTapCell = null;
-                        previewDoubleTap(cell, x, y);
+                        if (!posts) previewDoubleTap(cell, x, y);
+                        else openSampleMenu(cell);
                     } else {
                         lastTapCell = cell;
                         lastTapTime = event.getEventTime();
                         lastTapX = x;
                         lastTapY = y;
+                        pendingSampleTap = () -> {
+                            pendingSampleTap = null;
+                            lastTapCell = null;
+                            openSampleMenu(cell);
+                        };
+                        postDelayed(pendingSampleTap, ViewConfiguration.getDoubleTapTimeout());
                     }
                 } else lastTapCell = null;
                 gestureDirection = 0;
@@ -1853,6 +1893,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         protected void onDetachedFromWindow() {
+            cancelSampleTap();
+            cancelSampleHold();
+            if (sampleMenu != null) { sampleMenu.dismiss(); sampleMenu = null; }
             if (styleAnimator != null) styleAnimator.cancel();
             clearGestureAnimation();
             lastTapCell = gestureCell = null;
@@ -3105,6 +3148,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final ChatAppearancePreview preview, postPreview;
         final LinearLayout messagePreviewContent, headerPreviewContent, composerPreviewContent;
         final org.telegram.ui.Components.OriGramComposerPreview composerPreview;
+        OriGramDropdown messageMenuSetting, headerMenuSetting;
+        final OriGramDropdown[] gestureSettings = new OriGramDropdown[3];
         final org.telegram.ui.Components.ChatAvatarContainer userHeaderPreview, channelHeaderPreview;
         final HeaderGestureSample userHeaderGesture, channelHeaderGesture;
         private CharSequence previewUserSubtitle, previewChannelSubtitle;
@@ -3482,7 +3527,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 int resetTarget = -1;
                 @Override public boolean dispatchTouchEvent(MotionEvent event) {
                     if (pendingTab >= 0 && event.getActionMasked() != MotionEvent.ACTION_CANCEL) return true;
-                    if (!resetMode || selectedTab != 0 && selectedTab != POSTS_TAB && !isChatUiTab(selectedTab)) return super.dispatchTouchEvent(event);
+                    if (!resetMode || selectedTab != 0 && selectedTab != 3 && selectedTab != POSTS_TAB && !isChatUiTab(selectedTab)) return super.dispatchTouchEvent(event);
                     switch (event.getActionMasked()) {
                         case MotionEvent.ACTION_DOWN:
                             resetX = event.getRawX();
@@ -3540,7 +3585,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     resetMenuOverlay.showControl((FrameLayout) getParent(), target, getResourceProvider(),
                             () -> resetChatControl(-1), this::resetAllChatControls);
             }, () -> !closing && pendingTab < 0 && bodyMorph == null && !resetMenuOverlay.isOpen()
-                    && (selectedTab == 0 || selectedTab == POSTS_TAB || isChatUiTab(selectedTab))
+                    && (selectedTab == 0 || selectedTab == 3 || selectedTab == POSTS_TAB || isChatUiTab(selectedTab))
                     && getParent() instanceof FrameLayout);
             settingsScroll.setVerticalScrollBarEnabled(false);
             settingsScroll.setFillViewport(false);
@@ -3643,6 +3688,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             quickReactionCell = quickReactionEditor.createEmbeddedReactionCell(context, ThemeActivity.this);
             pages[3].addView(quickReactionCell, LayoutHelper.createLinear(-1, -2));
             OriGramSettingsCapsules.wrap(pages[3], getResourceProvider(), null, quickReactionCell);
+            messageMenuSetting = OriGramMessageMenuEditor.compactMenu(context, getResourceProvider(), false, getSimpleMenuOverlay());
+            pages[3].addView(messageMenuSetting, LayoutHelper.createLinear(-1, -2));
+            OriGramSettingsCapsules.wrap(pages[3], getResourceProvider(), null, messageMenuSetting);
+            for (int gesture = 0; gesture < gestureSettings.length; gesture++) {
+                gestureSettings[gesture] = OriGramMessageMenuEditor.compactGesture(context, getResourceProvider(), gesture, getSimpleMenuOverlay());
+                pages[3].addView(gestureSettings[gesture], LayoutHelper.createLinear(-1, -2));
+            }
+            OriGramSettingsCapsules.wrap(pages[3], getResourceProvider(), null, gestureSettings);
             postForwards = postSwitch(context, R.string.OriGramPostForwardCount, MessageOption.POST_FORWARD_COUNT, R.drawable.msg_forward);
             postReactions = postSwitch(context, R.string.OriGramPostReactionTotal, MessageOption.POST_REACTION_TOTAL, R.drawable.msg_reactions);
             postMultipleTypes = postSwitch(context, R.string.OriGramPostReactionMultipleTypes, MessageOption.POST_REACTION_MULTIPLE_TYPES, R.drawable.msg_reactions);
@@ -3744,6 +3797,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             private final int baseAvatar;
             private final FrameLayout movingContent;
             private final TextView unreadBadge;
+            private final ImageView moreButton;
+            private org.telegram.ui.ActionBar.ActionBarPopupWindow sampleMenu;
             private final java.util.List<Integer> sampleOrder = java.util.Arrays.asList(0, 1, 2, 3, 4);
             private final org.telegram.messenger.OriGramQuickSwipe.SampleVisits sampleVisits =
                     new org.telegram.messenger.OriGramQuickSwipe.SampleVisits(java.util.Arrays.asList(2, 4, 0, 3, 1));
@@ -3783,13 +3838,24 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     }
                 };
                 addView(movingContent, LayoutHelper.createFrame(-1, -1));
-                movingContent.addView(header, LayoutHelper.createFrame(-1, 56, Gravity.TOP | Gravity.LEFT, 0, 0, 36, 0));
+                movingContent.addView(header, LayoutHelper.createFrame(-1, 56, Gravity.TOP | Gravity.LEFT, 0, 0, 76, 0));
                 unreadBadge = new TextView(context);
                 unreadBadge.setTextSize(12);
                 unreadBadge.setTypeface(AndroidUtilities.bold());
                 unreadBadge.setGravity(Gravity.CENTER);
                 unreadBadge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                movingContent.addView(unreadBadge, LayoutHelper.createFrame(24, 22, Gravity.RIGHT | Gravity.TOP, 0, 17, 8, 0));
+                movingContent.addView(unreadBadge, LayoutHelper.createFrame(24, 22, Gravity.RIGHT | Gravity.TOP, 0, 17, 44, 0));
+                moreButton = new ImageView(context);
+                moreButton.setImageResource(R.drawable.msg_actions);
+                moreButton.setScaleType(ImageView.ScaleType.CENTER);
+                moreButton.setColorFilter(getThemedColor(Theme.key_actionBarDefaultIcon));
+                moreButton.setContentDescription(OriGramMessageMenuEditor.headerMenuLabel());
+                moreButton.setOnClickListener(v -> {
+                    if (sampleMenu != null) sampleMenu.dismiss();
+                    sampleMenu = OriGramMessageMenuEditor.showHeaderSample(moreButton, getResourceProvider(),
+                            baseAvatar == 1 ? OriGramMessageMenuEditor.OVERFLOW_CHANNEL : OriGramMessageMenuEditor.OVERFLOW_PRIVATE);
+                });
+                movingContent.addView(moreButton, LayoutHelper.createFrame(40, 56, Gravity.RIGHT | Gravity.TOP));
                 updateUnreadBadge();
                 setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
                 refreshDescription();
@@ -4132,6 +4198,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
 
             @Override protected void onDetachedFromWindow() {
+                if (sampleMenu != null) { sampleMenu.dismiss(); sampleMenu = null; }
                 releaseParent();
                 resetMotion();
                 super.onDetachedFromWindow();
@@ -4147,6 +4214,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             channelHeaderPreview.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
             userHeaderGesture.refreshThemeAndOptions();
             channelHeaderGesture.refreshThemeAndOptions();
+            userHeaderGesture.moreButton.setColorFilter(getThemedColor(Theme.key_actionBarDefaultIcon));
+            channelHeaderGesture.moreButton.setColorFilter(getThemedColor(Theme.key_actionBarDefaultIcon));
             long age = Math.max(0, org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).getCurrentTime() - (long) sampleSeenTime);
             CharSequence userSubtitle = MessageOption.RELATIVE_SEEN.enabled() && age < 86400
                     ? LocaleController.formatString(R.string.LastSeenFormatted, LocaleController.formatRelativeDate(age))
@@ -4229,6 +4298,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             headerRecentDependency.setExpanded(MessageOption.HEADER_SWIPE_HORIZONTAL.enabled(), false);
             headerDownDependency = OriGramSettingsCapsules.dependentRows(gestures, down, downSearch);
             headerDownDependency.setExpanded(MessageOption.HEADER_SWIPE_DOWN.enabled(), false);
+            headerMenuSetting = OriGramMessageMenuEditor.compactMenu(context, getResourceProvider(), true, getSimpleMenuOverlay());
+            content.addView(headerMenuSetting, LayoutHelper.createLinear(-1, -2));
+            OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, headerMenuSetting);
             content = pages[COMPOSER_TAB];
             composerTextSize = new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(),
                     ogText("composer_text_size"), value -> Integer.toString(value), value -> {
@@ -4282,7 +4354,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void setResetMode(boolean value) {
-            resetMode = value && (selectedTab == 0 || selectedTab == POSTS_TAB || isChatUiTab(selectedTab)) && pendingTab < 0;
+            resetMode = value && (selectedTab == 0 || selectedTab == 3 || selectedTab == POSTS_TAB || isChatUiTab(selectedTab)) && pendingTab < 0;
             updatePanelTitle();
         }
 
@@ -4296,11 +4368,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         private View[] chatUiResetControls(int tab) {
             java.util.ArrayList<View> controls = new java.util.ArrayList<>(chatUiControlsForTab(tab).values());
+            if (tab == HEADER_TAB) controls.add(headerMenuSetting);
             if (tab == COMPOSER_TAB) controls.add(composerTextSize);
             return controls.toArray(new View[0]);
         }
 
         private View[] resetControls() {
+            if (selectedTab == 3) return new View[]{messageMenuSetting, gestureSettings[0], gestureSettings[1], gestureSettings[2]};
             return isChatUiTab(selectedTab) ? chatUiResetControls(selectedTab)
                     : selectedTab == POSTS_TAB ? new View[]{postForwards, postReactions, postMultipleTypes, postPaid,
                     postFontSize, postBubbleRadius, postSeconds,
@@ -4323,6 +4397,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void resetAllChatControls() {
+            OriGramMessageMenuEditor.resetCompactMenu(false);
+            OriGramMessageMenuEditor.resetCompactMenu(true);
+            for (int gesture = 0; gesture < gestureSettings.length; gesture++) OriGramMessageMenuEditor.resetCompactGesture(gesture);
             for (MessageOption option : chatUiControls.keySet()) option.set(option.defaultEnabled());
             for (MessageOption option : postAppearanceControls.keySet()) option.set(option.defaultEnabled());
             for (MessageOption option : new MessageOption[]{
@@ -4352,6 +4429,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void resetChatControl(int which) {
+            if (selectedTab == 3) {
+                if (which == -1 || which == 0) OriGramMessageMenuEditor.resetCompactMenu(false);
+                for (int gesture = 0; gesture < gestureSettings.length; gesture++) {
+                    if (which == -1 || which == gesture + 1) OriGramMessageMenuEditor.resetCompactGesture(gesture);
+                }
+                updateEditorColors();
+                return;
+            }
             if (isChatUiTab(selectedTab)) {
                 int index = 0;
                 boolean headerChanged = false;
@@ -4365,6 +4450,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         }
                     }
                     index++;
+                }
+                if (selectedTab == HEADER_TAB && (which == -1 || which == index)) {
+                    OriGramMessageMenuEditor.resetCompactMenu(true);
                 }
                 if (selectedTab == COMPOSER_TAB && (which == -1 || which == index)) {
                     SharedConfig.setOriGramComposerTextSize(SharedConfig.ORIGRAM_COMPOSER_TEXT_DEFAULT);
@@ -4467,7 +4555,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void showChatAppearanceReset() {
-            if (getParentActivity() == null || closing || pendingTab >= 0 || bodyMorph != null || selectedTab != 0 && selectedTab != POSTS_TAB && !isChatUiTab(selectedTab)) return;
+            if (getParentActivity() == null || closing || pendingTab >= 0 || bodyMorph != null || selectedTab != 0 && selectedTab != 3 && selectedTab != POSTS_TAB && !isChatUiTab(selectedTab)) return;
             if (resetMode) {
                 setResetMode(false);
                 return;
@@ -4848,6 +4936,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         void updateEditorColors() {
             resetButton.updateColors();
             for (LinearLayout page : pages) if (page != null) OriGramSettingsCapsules.refreshGroups(page);
+            for (OriGramDropdown control : gestureSettings) if (control != null) { control.updateColors(); control.refresh(); }
+            if (messageMenuSetting != null) { messageMenuSetting.updateColors(); messageMenuSetting.refresh(); }
+            if (headerMenuSetting != null) { headerMenuSetting.updateColors(); headerMenuSetting.refresh(); }
             int alpha = editorBackground.getAlpha();
             editorBackground.setColor(OriGramPreviewLayout.previewBackdropColor(getResourceProvider()));
             editorBackground.setAlpha(alpha);
@@ -5254,8 +5345,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
             chatAppearancePreviewRow = rowCount++;
             newThemeInfoRow = rowCount++;
-            messageMenuEditorRow = rowCount++;
-            messageMenuInfoRow = rowCount++;
 
             // The chat-list editor owns its layout and swipe controls.
             chatListRow = rowCount++;

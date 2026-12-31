@@ -98,6 +98,17 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     private int[] choiceIcons;
     private int[] choiceColors;
     private java.util.function.IntFunction<String> multipleSummary;
+    private java.util.function.Consumer<ActionBarPopupWindow.ActionBarPopupWindowLayout> customPopup;
+    private java.util.function.Supplier<String> customSummary;
+
+    /** A compact editor can reuse the same stationary anchor and overlay morph. */
+    public void setCustomPopup(java.util.function.Consumer<ActionBarPopupWindow.ActionBarPopupWindowLayout> builder,
+                               java.util.function.Supplier<String> summary) {
+        releaseHost();
+        customPopup = builder;
+        customSummary = summary;
+        refresh();
+    }
 
     private static int dp(float value) { return AndroidUtilities.dp(value); }
 
@@ -317,6 +328,10 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     }
 
     public void refresh() {
+        if (customSummary != null) {
+            setDisplayedValue(customSummary.get());
+            return;
+        }
         float nextAccent = 0f;
         StringBuilder value = new StringBuilder();
         int selectedCount = 0;
@@ -570,6 +585,11 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         ActionBarPopupWindow.ActionBarPopupWindowLayout popup =
                 new ActionBarPopupWindow.ActionBarPopupWindowLayout(getContext(), provider);
         final SimpleButtonMenuHost menuHost = host;
+        if (customPopup != null) {
+            customPopup.accept(popup);
+            overlay.open(menuHost, popup);
+            return;
+        }
         ChoiceRow[] rows = new ChoiceRow[choices.length];
         for (int i = 0; i < choices.length; i++) {
             final int index = i;
