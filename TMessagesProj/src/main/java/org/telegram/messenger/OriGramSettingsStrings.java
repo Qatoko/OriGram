@@ -24,6 +24,8 @@ public final class OriGramSettingsStrings {
     private static final SparseArray<String> RESOURCE_KEYS = new SparseArray<>();
     private static final HashMap<String, String> NAMED_KEYS = new HashMap<>();
     static {
+        register(R.string.OriGramPredictiveBackStyle, "OriGramPredictiveBackStyle", "predictive_back_style");
+        register(R.string.OriGramPredictiveBackClassic, "OriGramPredictiveBackClassic", "predictive_back_classic");
         register(R.string.OriGramStyleInstalled, "OriGramStyleInstalled", "style_installed");
         register(R.string.OriGramMapStyleAuto, "OriGramMapStyleAuto", "map_style_auto");
         register(R.string.OriGramMapStyle, "OriGramMapStyle", "map_style");

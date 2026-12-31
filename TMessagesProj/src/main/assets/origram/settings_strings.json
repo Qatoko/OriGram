@@ -1,5 +1,8 @@
 {
   "en": {
+    "predictive_back_style": "Back gesture animation",
+    "predictive_back_classic": "Classic",
+    "predictive_back_no_preview": "Without preview",
     "decor_custom_color": "Custom color",
     "decor_color_brightness": "Brightness",
     "decor_saved_colors": "Saved colors",
@@ -521,6 +524,9 @@
     "smooth_section_transitions": "Smooth transitions between sections"
   },
   "ru": {
+    "predictive_back_style": "Анимация жеста назад",
+    "predictive_back_classic": "Классическая",
+    "predictive_back_no_preview": "Без предпросмотра",
     "decor_custom_color": "Свой цвет",
     "decor_color_brightness": "Яркость",
     "decor_saved_colors": "Сохранённые цвета",

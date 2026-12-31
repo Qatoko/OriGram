@@ -8053,8 +8053,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     dropdown = new OriGramDropdown(getContext(), getResourceProvider(), ogText("video_seek_interval"), labels,
                             i -> values[i] == SharedConfig.videoSeekSeconds(), i -> SharedConfig.setVideoSeekSeconds(values[i]), false, null);
                 } else if (kind == 3) {
-                    dropdown = new OriGramDropdown(getContext(), getResourceProvider(), getString(R.string.OriGramPredictiveBackStyle),
-                            new String[]{"Telegram", "Material 3", getString(R.string.OriGramPredictiveBackClassic)},
+                    dropdown = new OriGramDropdown(getContext(), getResourceProvider(), ogText("predictive_back_style"),
+                            new String[]{"Telegram", "Material 3", ogText("predictive_back_classic"), ogText("predictive_back_no_preview")},
                             i -> SharedConfig.getOriGramBackStyle() == i, SharedConfig::setOriGramBackStyle, false, null);
                 } else {
                     dropdown = new OriGramDropdown(getContext(), getResourceProvider(), getString(R.string.MicrophoneForVoiceMessages),

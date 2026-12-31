@@ -323,7 +323,7 @@ public class SharedConfig {
     private static volatile boolean oriGramQuickArchive, oriGramPreventSwipeUnarchive;
     private static volatile boolean oriGramArchiveInFolderMenu;
 
-    public static final int BACK_TELEGRAM = 0, BACK_MATERIAL = 1, BACK_CLASSIC = 2;
+    public static final int BACK_TELEGRAM = 0, BACK_MATERIAL = 1, BACK_CLASSIC = 2, BACK_NO_PREVIEW = 3;
     private static volatile int oriGramBackStyle = BACK_TELEGRAM;
 
     public static int getOriGramBackStyle() { return oriGramBackStyle; }
@@ -332,7 +332,7 @@ public class SharedConfig {
         MessagesController.getGlobalMainSettings().edit().putInt("oriGramBackStyle", oriGramBackStyle).apply();
     }
     private static int normalizeOriGramBackStyle(int style) {
-        return style >= BACK_TELEGRAM && style <= BACK_CLASSIC ? style : BACK_TELEGRAM;
+        return style >= BACK_TELEGRAM && style <= BACK_NO_PREVIEW ? style : BACK_TELEGRAM;
     }
 
     public static boolean isOriGramArchiveInFolderMenu() { return oriGramArchiveInFolderMenu; }

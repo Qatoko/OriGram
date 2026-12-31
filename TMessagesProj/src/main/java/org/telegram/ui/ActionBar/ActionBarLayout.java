@@ -1332,27 +1332,33 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             bottomSheetTabsClip.clip(canvas, withShadow, isKeyboardVisible, getWidth(), (int) getY() + getHeight(), 1.0f);
             withShadow = false;
         }
-        // Material-style spatial return: draw both live fragments as independent surfaces.
-        // Keep the native stack, gesture cancellation, panel routing and completion animator.
+        // Material 3: both live pages share the same scale during the gesture.
+        // On commit the destination expands, the outgoing page fades and slides away.
         if (predictiveBackInProgress && predictiveBackStyle == SharedConfig.BACK_MATERIAL
                 && !isSheet && (child == containerView || child == containerViewBack) && width > 0) {
             float progress = Utilities.clamp01(innerTranslationX / Math.max(1f, containerView.getMeasuredWidth()));
-            float gesture = Utilities.clamp01(progress / .35f);
-            float finish = Utilities.clamp01((progress - .35f) / .65f);
+            float gesture = materialBackCommitProgress >= 0f
+                    ? materialBackCommitStart : Utilities.clamp01(progress / .35f);
+            float finish = Math.max(0f, materialBackCommitProgress);
             float direction = predictiveBackLeft ? 1f : -1f;
-            float scale;
-            float offset;
+            float scale = 1f - .10f * gesture * (1f - finish);
+            float enterOffset = dp(96);
+            float offset = child == containerViewBack
+                    ? -enterOffset * (1f - finish)
+                    : (predictiveBackLeft ? Math.max(0, width * .05f - dp(16)) * gesture : 0f)
+                            + direction * enterOffset * finish;
             if (child == containerViewBack) {
                 canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundGray));
-                scale = 1f - .22f * (1f - finish);
-                offset = -direction * width * .23f * (1f - finish);
-            } else {
-                scale = 1f - .12f * gesture;
-                offset = direction * width * (.12f * gesture + .98f * finish);
             }
+            final int spatialSave = canvas.save();
             canvas.translate(offset - child.getTranslationX(), 0f);
             canvas.scale(scale, scale, child.getLeft() + child.getWidth() / 2f, child.getTop() + child.getHeight() / 2f);
             boolean drawn = super.drawChild(canvas, child, drawingTime);
+            canvas.restoreToCount(spatialSave);
+            if (child == containerViewBack && gesture > 0f) {
+                int scrim = Math.round(77 * gesture * Math.max(0f, 1f - finish * 2f));
+                canvas.drawColor(scrim << 24);
+            }
             canvas.restoreToCount(restoreCount2);
             return drawn;
         }
@@ -1812,6 +1818,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private boolean predictiveBackLeft;
     // Snapshot the style at gesture start; changing preferences never changes an in-flight transition.
     private int predictiveBackStyle = SharedConfig.BACK_TELEGRAM;
+    private float materialBackCommitStart;
+    private float materialBackCommitProgress = -1f;
     public boolean onBackStarted(float touchX, float touchY) {
         if (animationInProgress) {
             if (backAnimator != null) {
@@ -1854,7 +1862,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             return false;
         }
         predictiveBackHasProgress = false;
+        materialBackCommitProgress = -1f;
         predictiveBackStyle = SharedConfig.getOriGramBackStyle();
+        if (predictiveBackStyle == SharedConfig.BACK_NO_PREVIEW) return false;
         predictiveBackInProgress = true;
         predictiveInput = true;
         predictiveBackLeft = touchX < AndroidUtilities.displaySize.x / 2f;
@@ -1926,12 +1936,34 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             distToMove = Math.abs(containerView.getMeasuredWidth() - x);
             int duration = Math.max((int) (200.0f / containerView.getMeasuredWidth() * distToMove), newBackTransitions() ? 380 : 50);
             if (!overrideTransition) {
-                animatorSet.playTogether(
-                    ObjectAnimator.ofFloat(containerView, View.TRANSLATION_X, (containerView.getMeasuredWidth() + (predictiveBackInProgress && predictiveBackStyle == SharedConfig.BACK_TELEGRAM ? dp(56) : 0))).setDuration(duration),
-                    ObjectAnimator.ofFloat(this, "innerTranslationX", (float) containerView.getMeasuredWidth()).setDuration(duration)
-                );
-                if (newBackTransitions()) {
-                    animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                if (predictiveBackInProgress && predictiveBackStyle == SharedConfig.BACK_MATERIAL && predictiveBackHasProgress) {
+                    // Continue from the exact last gesture frame, even on a short swipe.
+                    // Keep the existing navigation lifecycle and restore alpha on completion.
+                    float width = containerView.getMeasuredWidth();
+                    float initial = innerTranslationX;
+                    materialBackCommitStart = Utilities.clamp01(initial / Math.max(1f, width * .35f));
+                    materialBackCommitProgress = 0f;
+                    final ValueAnimator motion = ValueAnimator.ofFloat(0f, 1f);
+                    motion.setDuration(300);
+                    motion.setInterpolator(new android.view.animation.LinearInterpolator());
+                    motion.addUpdateListener(a -> {
+                        float f = (float) a.getAnimatedValue();
+                        float eased = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(f);
+                        materialBackCommitProgress = eased;
+                        float position = initial + (width - initial) * eased;
+                        containerView.setTranslationX(position);
+                        setInnerTranslationX(position);
+                        containerView.setAlpha(1f - Utilities.clamp01(f / .2f));
+                    });
+                    animatorSet.playTogether(motion);
+                } else {
+                    animatorSet.playTogether(
+                        ObjectAnimator.ofFloat(containerView, View.TRANSLATION_X, (containerView.getMeasuredWidth() + (predictiveBackInProgress && predictiveBackStyle == SharedConfig.BACK_TELEGRAM ? dp(56) : 0))).setDuration(duration),
+                        ObjectAnimator.ofFloat(this, "innerTranslationX", (float) containerView.getMeasuredWidth()).setDuration(duration)
+                    );
+                    if (newBackTransitions()) {
+                        animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                    }
                 }
             }
         } else {
