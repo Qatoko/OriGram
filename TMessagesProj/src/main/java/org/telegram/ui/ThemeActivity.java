@@ -996,11 +996,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private void beginChatGeometryTransition(boolean font) {
         ChatAppearanceEditor editor = chatAppearanceEditor;
         if (editor == null || editor.closing || editor.standaloneChatUi || editor.bodyMorph != null) return;
-        ChatAppearancePreview visible = editor.selectedTab == ChatAppearanceEditor.POSTS_TAB
-                ? editor.postPreview : editor.preview;
-        boolean inPosts = editor.selectedTab == ChatAppearanceEditor.POSTS_TAB;
-        boolean dragging = font ? (inPosts ? editor.postFontSize : editor.fontSize.control).isDragging()
-                : (inPosts ? editor.postBubbleRadius : editor.bubbleRadius).isDragging();
+        if (editor.selectedTab != 0 || editor.preview == null) return;
+        ChatAppearancePreview visible = editor.preview;
+        boolean dragging = font ? editor.fontSize.control.isDragging() : editor.bubbleRadius.isDragging();
         if (dragging) visible.finishGeometryTransition();
         else visible.beginGeometryTransition();
     }
@@ -3229,9 +3227,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final TextSizeCell fontSize;
         final BubbleRadiusCell bubbleRadius;
         final OriGramToggleButton plainMessageStyle;
-        final AppearanceSlider postFontSize, postBubbleRadius;
-        final org.telegram.ui.Components.OriGramSecondsControl postSeconds;
-        final java.util.LinkedHashMap<MessageOption, OriGramToggleButton> postAppearanceControls = new java.util.LinkedHashMap<>();
         final org.telegram.ui.Components.OriGramCapsuleSlider stickerSize, stickerRadius;
         // All message samples share the native chat preview and its wallpaper.
         private boolean lastMediaPreviewReveal = MessageOption.REVEAL_MEDIA_SPOILERS.enabled();
@@ -3772,36 +3767,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     postReactions, postMultipleTypes, postPaid);
             postReactionDependency = OriGramSettingsCapsules.dependentRows(reactionGroup, postReactions, postMultipleTypes, postPaid);
             postReactionDependency.setExpanded(postReactions.isChecked(), false);
-            LinearLayout postsPage = pages[POSTS_TAB];
-            postFontSize = new AppearanceSlider(context, true);
-            postBubbleRadius = new AppearanceSlider(context, false);
-            postSeconds = new org.telegram.ui.Components.OriGramSecondsControl(context, getResourceProvider(), SharedConfig.SECONDS_CHAT,
-                    () -> beginMessageMetadataTransition(null), () -> {
-                updateSecondsButton();
-                refreshChatAppearancePreview();
-                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
-                notifyEditedIconChanged();
-            });
-            OriGramToggleButton postTails = postAppearanceSwitch(context, MessageOption.NO_TAILS, R.drawable.msg_message);
-            OriGramToggleButton postEdited = postAppearanceSwitch(context, MessageOption.EDITED_ICON, R.drawable.msg_edit);
-            OriGramToggleButton postExact = postAppearanceSwitch(context, MessageOption.EXACT_COUNTS, R.drawable.msg_channel);
-            OriGramToggleButton postText = postAppearanceSwitch(context, MessageOption.REVEAL_TEXT_SPOILERS, R.drawable.msg_message);
-            OriGramToggleButton postMedia = postAppearanceSwitch(context, MessageOption.REVEAL_MEDIA_SPOILERS, R.drawable.msg_message);
-            OriGramToggleButton postSize = postAppearanceSwitch(context, MessageOption.SHOW_MEDIA_SIZE, R.drawable.msg_message);
-            OriGramToggleButton postEffects = postAppearanceSwitch(context, MessageOption.LARGE_REACTION_EFFECTS, R.drawable.msg_reactions);
-            for (View control : new View[]{postFontSize, postBubbleRadius, postTails, postSeconds, postEdited,
-                    postExact, postEffects, postText, postMedia, postSize}) {
-                postsPage.addView(control, LayoutHelper.createLinear(-1, -2));
-            }
-            OriGramSettingsCapsules.wrap(postsPage, getResourceProvider(),
-                    OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.MessagesSettings)),
-                    postFontSize, postBubbleRadius, postTails);
-            OriGramSettingsCapsules.wrap(postsPage, getResourceProvider(),
-                    OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.OriGramChatTabAppearance)),
-                    postSeconds, postEdited, postExact, postEffects);
-            OriGramSettingsCapsules.wrap(postsPage, getResourceProvider(),
-                    OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("spoilers_section")),
-                    postText, postMedia, postSize);
             buildChatUiControls(context);
             if (standaloneChatUi) {
                 pages[0].setVisibility(GONE);
@@ -3814,12 +3779,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         new ScrollView.LayoutParams(-1, -2));
             }
             updateEditorColors();
-        }
-
-        private OriGramToggleButton postAppearanceSwitch(Context context, MessageOption option, int icon) {
-            OriGramToggleButton button = appearanceSwitch(context, option, icon);
-            postAppearanceControls.put(option, button);
-            return button;
         }
 
         private CharSequence tabTitle(int index) {
@@ -4414,15 +4373,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private View[] resetControls() {
             if (selectedTab == 3) return new View[]{messageMenuSetting, gestureSettings[0], gestureSettings[1], gestureSettings[2]};
             return isChatUiTab(selectedTab) ? chatUiResetControls(selectedTab)
-                    : selectedTab == POSTS_TAB ? new View[]{postForwards, postReactions, postMultipleTypes, postPaid,
-                    postFontSize, postBubbleRadius, postSeconds,
-                    postAppearanceControls.get(MessageOption.EDITED_ICON),
-                    postAppearanceControls.get(MessageOption.NO_TAILS),
-                    postAppearanceControls.get(MessageOption.EXACT_COUNTS),
-                    postAppearanceControls.get(MessageOption.REVEAL_TEXT_SPOILERS),
-                    postAppearanceControls.get(MessageOption.REVEAL_MEDIA_SPOILERS),
-                    postAppearanceControls.get(MessageOption.SHOW_MEDIA_SIZE),
-                    postAppearanceControls.get(MessageOption.LARGE_REACTION_EFFECTS)}
+                    : selectedTab == POSTS_TAB ? new View[]{postForwards, postReactions, postMultipleTypes, postPaid}
                     : new View[]{fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects, editedIcon, revealTextSpoilers, revealMediaSpoilers, showMediaSize, stickerSize, stickerRadius, reverseHistory, plainMessageStyle};
         }
 
@@ -4441,12 +4392,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
             OriGramMessageMenuEditor.resetCompactMenu(false);
             for (int gesture = 0; gesture < gestureSettings.length; gesture++) OriGramMessageMenuEditor.resetCompactGesture(gesture);
-            for (MessageOption option : postAppearanceControls.keySet()) option.set(option.defaultEnabled());
             for (MessageOption option : new MessageOption[]{
                     MessageOption.NO_TAILS, MessageOption.FORWARD_DATE, MessageOption.EDITED_ICON,
                     MessageOption.LARGE_REACTION_EFFECTS, MessageOption.REVEAL_TEXT_SPOILERS,
                     MessageOption.REVEAL_MEDIA_SPOILERS, MessageOption.SHOW_MEDIA_SIZE,
-                    MessageOption.REVERSE_MESSAGE_HISTORY, MessageOption.POST_FORWARD_COUNT,
+                    MessageOption.REVERSE_MESSAGE_HISTORY, MessageOption.EXACT_COUNTS, MessageOption.POST_FORWARD_COUNT,
                     MessageOption.POST_REACTION_TOTAL, MessageOption.POST_REACTION_MULTIPLE_TYPES,
                     MessageOption.POST_REACTION_PAID}) option.set(option.defaultEnabled());
             SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT, false);
@@ -4513,24 +4463,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         : which == 1 ? ChatAppearancePreview.POST_TOTAL
                         : which == 2 ? ChatAppearancePreview.POST_MULTIPLE
                         : which == 3 ? ChatAppearancePreview.POST_PAID : 0;
-                if (which == -1 || which >= 4 && which != 12 && which != 13) postPreview.beginGeometryTransition();
-                else beginPostCounterTransition(mask, true);
-                if (which == -1 || which == 4) setFontSize(AndroidUtilities.isTablet() && !AndroidUtilities.isFold() ? 18 : 16);
-                if (which == -1 || which == 5) setBubbleRadius(17, true);
-                if (which == -1 || which == 6) SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT, false);
-                if (which == -1 || which == 7) MessageOption.EDITED_ICON.set(false);
-                if (which == -1 || which == 8) MessageOption.NO_TAILS.set(false);
-                if (which == -1 || which == 9) MessageOption.EXACT_COUNTS.set(false);
-                if (which == -1 || which == 10) MessageOption.REVEAL_TEXT_SPOILERS.set(false);
-                if (which == -1 || which == 11) MessageOption.REVEAL_MEDIA_SPOILERS.set(false);
-                if (which == -1 || which == 12) MessageOption.SHOW_MEDIA_SIZE.set(false);
-                if (which == -1 || which == 13) MessageOption.LARGE_REACTION_EFFECTS.set(false);
-                if (which == -1 || which == 6 || which == 9)
-                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
-                if (which == -1 || which == 0) MessageOption.POST_FORWARD_COUNT.set(false);
-                if (which == -1 || which == 1) MessageOption.POST_REACTION_TOTAL.set(false);
-                if (which == -1 || which == 2) MessageOption.POST_REACTION_MULTIPLE_TYPES.set(false);
-                if (which == -1 || which == 3) MessageOption.POST_REACTION_PAID.set(false);
+                beginPostCounterTransition(mask, true);
+                if (which == -1 || which == 0) MessageOption.POST_FORWARD_COUNT.set(MessageOption.POST_FORWARD_COUNT.defaultEnabled());
+                if (which == -1 || which == 1) MessageOption.POST_REACTION_TOTAL.set(MessageOption.POST_REACTION_TOTAL.defaultEnabled());
+                if (which == -1 || which == 2) MessageOption.POST_REACTION_MULTIPLE_TYPES.set(MessageOption.POST_REACTION_MULTIPLE_TYPES.defaultEnabled());
+                if (which == -1 || which == 3) MessageOption.POST_REACTION_PAID.set(MessageOption.POST_REACTION_PAID.defaultEnabled());
                 postReactionDependency.setExpanded(MessageOption.POST_REACTION_TOTAL.enabled(), true);
                 updateEditorColors();
                 refreshChatAppearancePreview();
@@ -4947,8 +4884,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         void updateSecondsButton() {
             seconds.refresh();
             seconds.updateColors();
-            postSeconds.refresh();
-            postSeconds.updateColors();
         }
 
         private void refreshSharedAppearanceControls(boolean colors) {
@@ -4956,10 +4891,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (colors) plainMessageStyle.updateColors();
             fontSize.reload();
             bubbleRadius.reload();
-            postFontSize.reload();
-            postBubbleRadius.reload();
             seconds.refresh();
-            postSeconds.refresh();
             tails.setChecked(MessageOption.NO_TAILS.enabled());
             editedIcon.setChecked(MessageOption.EDITED_ICON.enabled());
             largeReactionEffects.setChecked(MessageOption.LARGE_REACTION_EFFECTS.enabled());
@@ -4968,16 +4900,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             showMediaSize.setChecked(MessageOption.SHOW_MEDIA_SIZE.enabled());
             reverseHistory.setChecked(MessageOption.REVERSE_MESSAGE_HISTORY.enabled());
             if (colors) reverseHistory.updateColors();
-            for (java.util.Map.Entry<MessageOption, OriGramToggleButton> entry : postAppearanceControls.entrySet()) {
-                entry.getValue().setChecked(entry.getKey().enabled());
-                if (colors) entry.getValue().updateColors();
-            }
             OriGramToggleButton exact = chatUiControls.get(MessageOption.EXACT_COUNTS);
             if (exact != null) exact.setChecked(MessageOption.EXACT_COUNTS.enabled());
-            if (colors) {
-                postFontSize.updateColors();
-                postBubbleRadius.updateColors();
-            }
         }
 
         void updateEditorColors() {
