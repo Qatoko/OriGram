@@ -76,47 +76,73 @@ public final class OriGramTextTools {
                 + (fragment < 0 ? "" : raw.substring(fragment));
     }
 
-    /** Excessive combining runs, including densely decorated adjacent Latin, Greek or Cyrillic letters. */
+    /** Return all visual-only suppression ranges, in UTF-16 coordinates.
+     * A clearly distorted word is cleaned as a whole, including its short runs.
+     * Ordinary accents, script shaping and emoji controls are not rewritten. */
+    public static java.util.ArrayList<int[]> hiddenRuns(CharSequence text) {
+        java.util.ArrayList<int[]> result = new java.util.ArrayList<>();
+        if (text == null) return result;
+        final int length = text.length();
+        for (int i = 0; i < length;) {
+            if (!supportedDecorativeBase(text.charAt(i))) {
+                i++;
+                continue;
+            }
+            int wordStart = i;
+            int decorated = 0, suspicious = 0, strong = 0;
+            while (i < length && supportedDecorativeBase(text.charAt(i))) {
+                int base = i++;
+                while (i < length && decorative(text.charAt(i))) i++;
+                int count = i - base - 1;
+                if (count == 0) continue;
+                decorated++;
+                int evidence = distortionEvidence(text, base, i);
+                if (evidence > 0) suspicious++;
+                if (evidence >= 2) strong++;
+            }
+            int wordEnd = i;
+            // Do not leave a halo of short marks around the obvious Zalgo runs.
+            boolean distortedWord = suspicious >= 2 && (strong > 0 || suspicious >= 3)
+                    || strong > 0 && decorated >= 3;
+            for (int p = wordStart; p < wordEnd;) {
+                int base = p++;
+                while (p < wordEnd && decorative(text.charAt(p))) p++;
+                if (p > base + 1 && (distortedWord || distortionEvidence(text, base, p) >= 2)) {
+                    result.add(new int[]{base + 1, p});
+                }
+            }
+        }
+        return result;
+    }
+
+    /** Compatibility helper for callers that inspect the next hidden range. */
     public static int nextRun(CharSequence text, int start) {
-        for (int i = start + 1, n = text.length(); i + 2 < n; i++) {
-            if (!decorative(text.charAt(i))) continue;
-            char base = text.charAt(i - 1);
-            if (!supportedDecorativeBase(base)) continue;
-            int end = i + 1;
-            while (end < n && decorative(text.charAt(end))) end++;
-            int count = end - i;
-            if (count >= 5 || count >= 3 && denseDecoratedNeighbors(text, i - 1, end)) return i;
-            i = end - 1;
+        for (int[] range : hiddenRuns(text)) {
+            if (range[0] >= start) return range[0];
         }
         return -1;
     }
 
-    /** Short runs qualify only within a cluster of decorated letters, not in isolation.
-     * Inspect at most two neighboring letters on each side; preserve ordinary diacritics. */
-    private static boolean denseDecoratedNeighbors(CharSequence text, int base, int end) {
-        int decorated = 1, strong = 1;
-        int previous = base;
-        for (int step = 0; step < 2; step++) {
-            int p = previous - 1;
-            while (p >= 0 && decorative(text.charAt(p))) p--;
-            int marks = previous - p - 1;
-            if (marks < 2 || p < 0 || !supportedDecorativeBase(text.charAt(p))) break;
-            decorated++;
-            if (marks >= 3) strong++;
-            previous = p;
+    private static int distortionEvidence(CharSequence text, int base, int end) {
+        int count = end - base - 1;
+        if (count <= 0) return 0;
+        if (count >= 5) return 2;
+        boolean unusual = false, letterAbove = false;
+        for (int i = base + 1; i < end; i++) {
+            char c = text.charAt(i);
+            // Combining Latin letters are a frequent Zalgo decoration.
+            if (c >= 0x0363 && c <= 0x036f) letterAbove = true;
+            if (c >= 0x0334 && c <= 0x0338 || c >= 0x0350 && c <= 0x036f
+                    || c >= 0x1ab0) unusual = true;
         }
-        int next = end;
-        for (int step = 0; step < 2 && next < text.length(); step++) {
-            if (!supportedDecorativeBase(text.charAt(next))) break;
-            int p = next + 1;
-            while (p < text.length() && decorative(text.charAt(p))) p++;
-            int marks = p - next - 1;
-            if (marks < 2) break;
-            decorated++;
-            if (marks >= 3) strong++;
-            next = p;
-        }
-        return decorated >= 3 && strong >= 2;
+        // NFC composes ordinary Vietnamese, Greek, Cyrillic and Latin accents
+        // whenever a canonical precomposed form exists.
+        String normalized = java.text.Normalizer.normalize(text.subSequence(base, end),
+                java.text.Normalizer.Form.NFC);
+        if (normalized.codePointCount(0, normalized.length()) == 1) return 0;
+        if (letterAbove || count >= 3 || count >= 2 && unusual) return 2;
+        if (unusual || count >= 2) return 1;
+        return 0;
     }
 
     private static boolean supportedDecorativeBase(char c) {

@@ -50,7 +50,7 @@ public class OriGramTextToolsTest {
     }
 
     @Test public void preservesNormalWritingAndEmoji() {
-        for (String s : new String[]{"café", "Việt", "Ἔ", "Й", "á̀̅̈", "العَرَبِيَّة", "क्षि", "שָׁלוֹם", "🇪🇸👩🏽‍💻✈️1️⃣"}) {
+        for (String s : new String[]{"café", "Việt", "Ἔ", "Й", "العَرَبِيَّة", "क्षि", "שָׁלוֹם", "🇪🇸👩🏽‍💻✈️1️⃣"}) {
             assertEquals(s, -1, nextRun(s, 0));
         }
     }
@@ -62,7 +62,7 @@ public class OriGramTextToolsTest {
         assertEquals(7, nextRun(s, 6));
         assertEquals(-1, nextRun(s, 12));
         assertEquals(1, nextRun("x\u1ab0\u1ab1\u1ab2\u1ab3\u1ab4", 0));
-        assertEquals(-1, nextRun("x\u0301\u1ab0\u1dc0\u20d0", 0));
+        assertEquals(1, nextRun("x\u0301\u1ab0\u1dc0\u20d0", 0));
     }
 
     @Test public void preservesScriptSpecificMarksAndEmojiControls() {
@@ -77,31 +77,31 @@ public class OriGramTextToolsTest {
         assertEquals(-1, nextRun("x\u0301\u0302\u20e3\u0303\u0304\u0305", 0));
     }
 
-    @Test public void settingsSampleDemonstratesDenseShortRuns() {
-        StringBuilder plain = new StringBuilder();
-        for (int i = 0; i < ZALGO_SAMPLE.length(); i++) {
-            char c = ZALGO_SAMPLE.charAt(i);
-            if (!decorative(c)) plain.append(c);
+    private static String visibleText(String text) {
+        StringBuilder visible = new StringBuilder();
+        int at = 0;
+        for (int[] range : hiddenRuns(text)) {
+            visible.append(text, at, range[0]);
+            at = range[1];
         }
-        assertEquals("OriGram", plain.toString());
-        int[] expectedLengths = {3, 3, 4, 4};
-        int start = 0, runs = 0;
-        while ((start = nextRun(ZALGO_SAMPLE, start)) >= 0) {
-            int end = start;
-            while (end < ZALGO_SAMPLE.length() && decorative(ZALGO_SAMPLE.charAt(end))) end++;
-            assertTrue(runs < expectedLengths.length);
-            assertEquals(expectedLengths[runs], end - start);
-            runs++;
-            start = end;
-        }
-        assertEquals(expectedLengths.length, runs);
+        return visible.append(text, at, text.length()).toString();
     }
 
-    @Test public void preservesIsolatedShortCombiningRuns() {
+    @Test public void fullyClearsSettingsSample() {
+        assertEquals("OriGram", visibleText(ZALGO_SAMPLE));
+        assertEquals(7, hiddenRuns(ZALGO_SAMPLE).size());
+        assertEquals("OriGram cafe\u0301", visibleText(ZALGO_SAMPLE + " cafe\u0301"));
+    }
+
+    @Test public void clearsShortRunsInsideDistortedWordsAndIsolatedStacks() {
         String three = "\u0301\u0302\u0303";
-        assertEquals(-1, nextRun("x" + three, 0));
-        assertEquals(-1, nextRun("x" + three + "y" + three, 0));
-        assertEquals(-1, nextRun("x" + three + " y" + three + "z" + three, 0));
+        assertEquals("x", visibleText("x" + three));
+        assertEquals("xy", visibleText("x" + three + "y" + three));
+        assertEquals("abc", visibleText("a\u0326b\u0365\u033bc\u030b"));
+        assertEquals("a\u0301", visibleText("a\u0301"));
+        assertEquals("a\u0302\u0301", visibleText("a\u0302\u0301"));
+        assertEquals("И\u0306", visibleText("И\u0306"));
+        assertEquals("👩🏽‍💻 1️⃣", visibleText("👩🏽‍💻 1️⃣"));
     }
 
     @Test public void findsOnlyExcessiveRuns() {
