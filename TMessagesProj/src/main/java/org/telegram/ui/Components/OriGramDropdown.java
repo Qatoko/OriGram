@@ -111,9 +111,6 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         if (sheet == null) releaseHost();
         standaloneOverlay = overlay;
     }
-    private static final int MENU_MIN_WIDTH_DP = 144;
-    private static final int MENU_MAX_WIDTH_DP = 336;
-    private static final int MENU_COLUMNS_MAX_WIDTH_DP = 480;
     private int menuMaxHeightDp = 0;
     public void setMenuMaxHeightDp(int value) { menuMaxHeightDp = Math.max(0, value); }
     private boolean accentForActiveAction;
@@ -612,43 +609,18 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     }
 
     /** Measure real styled labels, including replacement spans (icons), swatches and padding. */
-    private static int naturalLabelWidth(TextView label) {
-        if (label == null) return 0;
-        return (int) Math.ceil(android.text.Layout.getDesiredWidth(label.getText(), label.getPaint()))
-                + label.getCompoundPaddingLeft() + label.getCompoundPaddingRight();
-    }
-
-    /** The overlay provides the available window width on every measure. Standard
-     * choices use their intrinsic content width, never the source capsule width.
-     * Custom editors retain their own content measurement within the shared cap. */
+    /** Every choice menu preserves its source capsule's width, bounded only by the window. */
     private final class ChoicePopup extends ActionBarPopupWindow.ActionBarPopupWindowLayout {
-        private final boolean columns;
-        private int preferredContentWidth = -1;
-
-        ChoicePopup(boolean columns) {
+        ChoicePopup() {
             super(OriGramDropdown.this.getContext(), OriGramDropdown.this.provider);
-            this.columns = columns;
-        }
-
-        void setPreferredContentWidth(int width) {
-            preferredContentWidth = width;
         }
 
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
-            int cap = dp(columns || preferredContentWidth < 0
-                    ? MENU_COLUMNS_MAX_WIDTH_DP : MENU_MAX_WIDTH_DP);
+            int width = Math.max(1, OriGramDropdown.this.getWidth());
             if (View.MeasureSpec.getMode(widthSpec) != View.MeasureSpec.UNSPECIFIED) {
-                cap = Math.min(cap, View.MeasureSpec.getSize(widthSpec));
-            }
-            cap = Math.max(1, cap);
-            if (preferredContentWidth < 0) {
-                super.onMeasure(View.MeasureSpec.makeMeasureSpec(cap, View.MeasureSpec.AT_MOST), heightSpec);
-                return;
+                width = Math.min(width, View.MeasureSpec.getSize(widthSpec));
             }
             int padding = getPaddingLeft() + getPaddingRight();
-            int width = Math.min(cap, Math.max(dp(MENU_MIN_WIDTH_DP), preferredContentWidth + padding));
-            // Give MATCH_PARENT headings, dividers and weighted columns the same
-            // bounded content width, including after a window or inset change.
             linearLayout.getLayoutParams().width = Math.max(1, width - padding);
             super.onMeasure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), heightSpec);
         }
@@ -690,17 +662,15 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             hostOverlay = overlay;
         }
         final boolean columns = choiceColumnSplit > 0 && choiceColumnSplit < choices.length;
-        ChoicePopup popup = new ChoicePopup(columns);
+        ChoicePopup popup = new ChoicePopup();
         final SimpleButtonMenuHost menuHost = host;
-        TextView heading = addPopupHeading(popup);
+        addPopupHeading(popup);
         if (customPopup != null) {
             customPopup.accept(popup);
             overlay.open(menuHost, popup);
             return;
         }
         ChoiceRow[] rows = new ChoiceRow[choices.length];
-        int preferredWidth = naturalLabelWidth(heading);
-        int columnWidth = 0;
         LinearLayout leftColumn = null, rightColumn = null;
         if (columns) {
             LinearLayout body = new LinearLayout(getContext()) {
@@ -723,8 +693,6 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             body.setGravity(Gravity.TOP);
             leftColumn = choiceColumn(leftColumnTitle);
             rightColumn = choiceColumn(rightColumnTitle);
-            columnWidth = Math.max(naturalLabelWidth((TextView) leftColumn.getChildAt(0)),
-                    naturalLabelWidth((TextView) rightColumn.getChildAt(0)));
             LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, -2, 1f);
             left.rightMargin = dp(3);
             body.addView(leftColumn, left);
@@ -748,8 +716,6 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             }
             int sidePadding = dp(columns ? 4 : multiple && showChoiceChecks ? 36 : OriGramSettingsCapsules.CONTROL_RADIUS_DP);
             row.setPadding(sidePadding, dp(columns ? 5 : 10), sidePadding, dp(columns ? 5 : 10));
-            if (columns) columnWidth = Math.max(columnWidth, naturalLabelWidth(row));
-            else preferredWidth = Math.max(preferredWidth, naturalLabelWidth(row));
             row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), 0x00000000,
                     Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider), .12f), 0xFF000000));
             row.setFocusable(true);
@@ -769,8 +735,6 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                 popup.addView(row, new LinearLayout.LayoutParams(-1, -2));
             }
         }
-        if (columns) preferredWidth = Math.max(preferredWidth, 2 * columnWidth + dp(6));
-        popup.setPreferredContentWidth(preferredWidth);
         updateRows(rows);
         overlay.open(menuHost, popup);
     }
