@@ -188,6 +188,7 @@ public final class OriGramPreviewLayout {
         protected OriGramSheetMotion.AnimatedScrollView scroll;
         private ViewGroup controlsViewport;
         private final FrameLayout header;
+        private final Theme.ResourcesProvider headerProvider;
         private final boolean split;
         public boolean closing;
         private Runnable onDispose, onEditorResume, onEditorPause;
@@ -198,6 +199,7 @@ public final class OriGramPreviewLayout {
                           Runnable close, boolean split) {
             super(context);
             this.split = split;
+            this.headerProvider = provider;
             cover = new android.graphics.drawable.ColorDrawable(previewBackdropColor(provider));
             setBackground(cover);
             setClickable(true);
@@ -255,6 +257,7 @@ public final class OriGramPreviewLayout {
             viewport.setClipToPadding(false);
             panel.addView(viewport, new LayoutParams(-1, 0, 1f));
             panel.floatHeaderAboveScroll(header, viewport, dp(HEADER_DP));
+            panel.installHeaderGlass(headerProvider);
         }
 
         public void registerReset(View control, Runnable action) {
