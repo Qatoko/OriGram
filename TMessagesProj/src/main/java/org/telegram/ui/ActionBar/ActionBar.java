@@ -2248,7 +2248,6 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         OriGramNativeHolidayEffects.unregister(this);
-        lastHolidayParticleFrame = Long.MIN_VALUE;
         attached = false;
         updateAttachState();
         if (actionModeVisible) {
