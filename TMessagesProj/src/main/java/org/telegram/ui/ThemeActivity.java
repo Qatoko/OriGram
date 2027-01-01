@@ -5271,29 +5271,28 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     /** Shared interval for the full-screen video player and the floating player. */
-    private final class VideoSeekIntervalCell extends LinearLayout {
-        private final org.telegram.ui.Components.OriGramDropdown dropdown;
+    private final class VideoSeekIntervalCell extends LogicCapsuleRow {
+        private final int[] values = SharedConfig.videoSeekIntervals();
+        private final org.telegram.ui.Components.OriGramCapsuleSlider slider;
 
         VideoSeekIntervalCell(Context context) {
             super(context);
-            setOrientation(VERTICAL);
             setTag(RecyclerListView.TAG_NOT_SECTION);
-            int[] values = SharedConfig.videoSeekIntervals();
-            String[] labels = new String[values.length];
-            for (int i = 0; i < values.length; i++) labels[i] = LocaleController.formatPluralString("Seconds", values[i]);
-            dropdown = new org.telegram.ui.Components.OriGramDropdown(context, getResourceProvider(),
-                    ogText("video_seek_interval"), labels, i -> values[i] == SharedConfig.videoSeekSeconds(),
-                    i -> SharedConfig.setVideoSeekSeconds(values[i]), false, null);
-            dropdown.setLabelIcon(R.drawable.msg_speed);
-            addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
-            OriGramSettingsCapsules.wrap(this, getResourceProvider(), null, dropdown);
+            slider = new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(),
+                    ogText("video_seek_interval"), i -> LocaleController.formatPluralString("Seconds", values[i]),
+                    i -> SharedConfig.setVideoSeekSeconds(values[i]), false, false);
+            slider.setLabelIcon(R.drawable.msg_speed);
+            addView(slider, new LinearLayout.LayoutParams(-1, -2));
         }
 
-        void refresh() {
-            dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
-            dropdown.refresh();
-            dropdown.updateColors();
-            OriGramSettingsCapsules.refreshGroups(this);
+        void bind(int position) {
+            spacing(position);
+            int index = 0;
+            for (int i = 0; i < values.length; i++) {
+                if (values[i] == SharedConfig.videoSeekSeconds()) { index = i; break; }
+            }
+            slider.setState(0, values.length - 1, index);
+            slider.updateColors();
         }
     }
 
@@ -8073,7 +8072,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         LogicDropdownCell(Context context) { super(context); }
         void bind(int position) {
             spacing(position);
-            int next = position == distanceRow ? 0 : position == videoSeekIntervalRow ? 1 : 2;
+            int next = position == distanceRow ? 0 : 2;
             if (dropdown == null || kind != next) {
                 removeAllViews();
                 kind = next;
@@ -8083,12 +8082,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             i -> SharedConfig.distanceSystemType == i, i -> {
                                 SharedConfig.setDistanceSystemType(i); updateDistance = true;
                             }, false, null);
-                } else if (kind == 1) {
-                    int[] values = SharedConfig.videoSeekIntervals();
-                    String[] labels = new String[values.length];
-                    for (int i = 0; i < values.length; i++) labels[i] = LocaleController.formatPluralString("Seconds", values[i]);
-                    dropdown = new OriGramDropdown(getContext(), getResourceProvider(), ogText("video_seek_interval"), labels,
-                            i -> values[i] == SharedConfig.videoSeekSeconds(), i -> SharedConfig.setVideoSeekSeconds(values[i]), false, null);
                 } else {
                     dropdown = new OriGramDropdown(getContext(), getResourceProvider(), getString(R.string.MicrophoneForVoiceMessages),
                             new String[]{getString(R.string.MicrophoneForVoiceMessagesBuiltIn), getString(R.string.MicrophoneForVoiceMessagesScoIfConnected)},
@@ -8106,7 +8099,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                                 }
                             }, false, null);
                 }
-                dropdown.setLabelIcon(kind == 0 ? R.drawable.msg_location : kind == 1 ? R.drawable.msg_speed : R.drawable.speech_row_mic);
+                dropdown.setLabelIcon(kind == 0 ? R.drawable.msg_location : R.drawable.speech_row_mic);
                 dropdown.setUniformSecondaryColor(true);
                 addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
             }
@@ -8611,7 +8604,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case TYPE_LOGIC_GAP:
                     break;
                 case TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL:
-                    ((VideoSeekIntervalCell) holder.itemView).refresh();
+                    ((VideoSeekIntervalCell) holder.itemView).bind(position);
                     break;
                 case TYPE_TEXT_SIZE:
                     ((TextSizeCell) holder.itemView).reload();
@@ -9001,7 +8994,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 if (position == messagesHeaderRow || position == otherHeaderRow || position == mediaSoundHeaderRow) return TYPE_LOGIC_HEADER;
                 if (position == messagesSectionRow || position == otherSectionRow || position == mediaSoundSectionRow || position == lastShadowRow) return TYPE_LOGIC_GAP;
                 if (position == predictiveBackStyleRow) return TYPE_LOGIC_TRANSITIONS;
-                if (position == distanceRow || position == bluetoothScoRow || position == videoSeekIntervalRow) return TYPE_LOGIC_DROPDOWN;
+                if (position == videoSeekIntervalRow) return TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL;
+                if (position == distanceRow || position == bluetoothScoRow) return TYPE_LOGIC_DROPDOWN;
                 if (position == browserRow) return TYPE_LOGIC_BROWSER;
                 return TYPE_LOGIC_TOGGLE;
             }
