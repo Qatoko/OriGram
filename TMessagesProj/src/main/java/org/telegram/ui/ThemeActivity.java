@@ -2397,7 +2397,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             title.setTextSize(20);
             title.setTypeface(AndroidUtilities.bold());
             title.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-            panel.addView(title, LayoutHelper.createLinear(-1, OriGramPreviewLayout.HEADER_DP, 12, 0, 12, 0));
+            title.setCapsuleStyle(getResourceProvider());
+            panel.addView(title, LayoutHelper.createLinear(-1, 40, 52, 4, 52, 4));
             title.setText(appearanceAssetsTitle());
             scroll = new OriGramSheetMotion.AnimatedScrollView(context);
             scroll.setVerticalScrollBarEnabled(false);
@@ -2407,6 +2408,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             controls.setPadding(dp(12), 0, dp(12), 0);
             scroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
             panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+            panel.floatHeaderAboveScroll(title, scroll, dp(OriGramPreviewLayout.HEADER_DP));
             refreshControls();
             preview.refresh(false);
         }
@@ -3508,7 +3510,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             panelTitle.setGravity(Gravity.CENTER);
             panelTitle.setSingleLine(true);
             panelTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            panelHeader.addView(panelTitle, LayoutHelper.createFrame(-1, -1, Gravity.CENTER, 52, 0, 52, 0));
+            panelTitle.setCapsuleStyle(getResourceProvider());
+            panelHeader.addView(panelTitle, LayoutHelper.createFrame(-1, 40, Gravity.CENTER, 52, 0, 52, 0));
             resetButton = new OriGramPreviewEditor.ResetButton(context, getResourceProvider());
             resetButton.setOnClickListener(v -> showChatAppearanceReset());
             resetButton.setVisibility(View.GONE);
@@ -3523,7 +3526,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 simpleActionBar.setVisibility(View.VISIBLE);
                 if (!simpleActionBar.openSearchField(true, true)) updateHeaderVisibility();
             });
-            panelHeader.addView(wallpaperSearchButton, LayoutHelper.createFrame(48, 48, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+            OriGramPreviewEditor.styleHeaderCapsule(wallpaperSearchButton, getResourceProvider());
+            panelHeader.addView(wallpaperSearchButton, LayoutHelper.createFrame(40, 40, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
             panel.addView(panelHeader, LayoutHelper.createLinear(-1, 48, 12, 0, 12, 0));
 
             tabs = new OriGramPreviewEditor.TabStrip(context,
@@ -4922,6 +4926,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             updateTabSelectionColors();
             int iconColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
             panelTitle.setTextColor(iconColor);
+            panelTitle.setCapsuleStyle(getResourceProvider());
+            OriGramPreviewEditor.styleHeaderCapsule(wallpaperSearchButton, getResourceProvider());
             updatePanelTitle();
             wallpaperSearchButton.setColorFilter(iconColor);
         }
