@@ -1290,6 +1290,17 @@ public abstract class BaseFragment {
 
     }
 
+    /** Open an editor from an existing settings screen, without leaving that screen. */
+    public INavigationLayout[] showSettingsSectionPanel(BaseFragment fragment, int icon) {
+        if (fragment == null || isFinished || getParentActivity() == null || LaunchActivity.instance == null) return null;
+        fragment.setCurrentAccount(currentAccount);
+        fragment.setResourceProvider(getResourceProvider());
+        BottomSheetParams params = new BottomSheetParams();
+        params.oriGramSettingsIcon = icon;
+        params.allowNestedScroll = false;
+        return showAsSheet(fragment, params);
+    }
+
     public INavigationLayout[] showAsSheet(BaseFragment fragment) {
         return showAsSheet(fragment, null);
     }
@@ -1330,6 +1341,7 @@ public abstract class BaseFragment {
                     settingsPanel = new org.telegram.ui.Components.OriGramSettingsSectionPanel(
                             getContext(), fragment.getResourceProvider(), sheetNavigation, fragment, params.oriGramSettingsIcon);
                     setCustomView(settingsPanel);
+                    setCanDismissWithTouchOutside(false);
                     org.telegram.ui.Components.OriGramSettingsCapsules.configureCompactControlSheet(this, fragment.getResourceProvider());
                 } else {
                     settingsPanel = null;
