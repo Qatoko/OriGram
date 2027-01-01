@@ -92,15 +92,60 @@ public final class OriGramInlineActionSpan extends ClickableSpan {
         return false;
     }
 
-    @Override public void updateDrawState(TextPaint paint) {
-        // Inline explanations are annotations, not hyperlinks. Preserve the
-        // message's text color and mark the range with a quiet theme-relative tint.
-        paint.setUnderlineText(false);
-        if (paint.bgColor == 0) {
-            int color = paint.getColor();
-            int alpha = Math.round(android.graphics.Color.alpha(color) * .14f);
-            paint.bgColor = (color & 0x00ffffff) | (alpha << 24);
+    private static final java.util.WeakHashMap<android.text.Layout, android.graphics.Path> backgrounds =
+            new java.util.WeakHashMap<>();
+    private static final android.graphics.Paint backgroundPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+    private static LinkPath shape(android.text.Layout layout, Spanned text, OriGramInlineActionSpan span) {
+        int start = text.getSpanStart(span), end = text.getSpanEnd(span);
+        if (start < 0 || end <= start) return null;
+        LinkPath path = new LinkPath(true);
+        path.setInlineAnnotation(true);
+        path.setCurrentLayout(layout, start, 0);
+        layout.getSelectionPath(start, end, path);
+        return path;
+    }
+
+    /** The layout keeps normal glyph shaping and wrapping, including RTL. */
+    public static void drawBackgrounds(android.graphics.Canvas canvas, android.text.Layout layout) {
+        if (layout == null || !(layout.getText() instanceof Spanned)) return;
+        android.graphics.Path combined = backgrounds.get(layout);
+        if (combined == null) {
+            Spanned text = (Spanned) layout.getText();
+            combined = new android.graphics.Path();
+            for (OriGramInlineActionSpan span : text.getSpans(0, text.length(), OriGramInlineActionSpan.class)) {
+                LinkPath path = shape(layout, text, span);
+                if (path != null) combined.addPath(path);
+            }
+            backgrounds.put(layout, combined);
         }
+        if (combined.isEmpty()) return;
+        int color = layout.getPaint().getColor();
+        backgroundPaint.setColor((color & 0x00ffffff) | (Math.round(android.graphics.Color.alpha(color) * .14f) << 24));
+        canvas.drawPath(combined, backgroundPaint);
+    }
+
+    public static OriGramInlineActionSpan hit(android.text.Layout layout, float x, float y) {
+        if (layout == null || !(layout.getText() instanceof Spanned) || y < 0 || y >= layout.getHeight()) return null;
+        Spanned text = (Spanned) layout.getText();
+        int line = layout.getLineForVertical((int) y);
+        for (OriGramInlineActionSpan span : text.getSpans(layout.getLineStart(line), layout.getLineEnd(line), OriGramInlineActionSpan.class)) {
+            LinkPath path = shape(layout, text, span);
+            if (path == null) continue;
+            android.graphics.RectF bounds = new android.graphics.RectF();
+            path.computeBounds(bounds, true);
+            if (!bounds.contains(x, y)) continue;
+            android.graphics.Region region = new android.graphics.Region();
+            region.setPath(path, new android.graphics.Region((int) Math.floor(bounds.left), (int) Math.floor(bounds.top),
+                    (int) Math.ceil(bounds.right), (int) Math.ceil(bounds.bottom)));
+            if (region.contains((int) Math.floor(x), (int) Math.floor(y))) return span;
+        }
+        return null;
+    }
+
+    @Override public void updateDrawState(TextPaint paint) {
+        // The layout draws the rounded annotation; never style it as a URL.
+        paint.setUnderlineText(false);
     }
 
     @Override public void onClick(View widget) {
