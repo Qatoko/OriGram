@@ -325,7 +325,7 @@ public class SharedConfig {
 
     // Value 3 belonged to the removed no-preview mode; never reuse it.
     public static final int BACK_TELEGRAM = 0, BACK_CLASSIC = 2, BACK_BOOK = 4,
-            BACK_DEPTH = 10, BACK_VERTICAL = 11, BACK_LIQUID = 12;
+            BACK_DEPTH = 10, BACK_VERTICAL = 11, BACK_LIQUID = 12, BACK_CUBE = 13, BACK_SPACE = 14;
     // Values 8 and 9 are retired; never reuse them.
     public static final int BACK_PARALLAX = BACK_CLASSIC;
     private static volatile int oriGramBackStyle = BACK_PARALLAX;
@@ -338,12 +338,12 @@ public class SharedConfig {
     private static int normalizeOriGramBackStyle(int style) {
         // Retired styles fall back to Parallax.
         return style == BACK_TELEGRAM || style == BACK_PARALLAX || style == BACK_BOOK || style == BACK_DEPTH
-                || style == BACK_VERTICAL || style == BACK_LIQUID
+                || style == BACK_VERTICAL || style == BACK_LIQUID || style == BACK_CUBE || style == BACK_SPACE
                 ? style : BACK_PARALLAX;
     }
 
     public static int[] oriGramTransitionStyles() {
-        return new int[]{BACK_TELEGRAM, BACK_PARALLAX, BACK_DEPTH, BACK_VERTICAL, BACK_BOOK, BACK_LIQUID};
+        return new int[]{BACK_TELEGRAM, BACK_PARALLAX, BACK_DEPTH, BACK_VERTICAL, BACK_BOOK, BACK_LIQUID, BACK_CUBE, BACK_SPACE};
     }
 
     public static int resolveOriGramTransitionStyle(boolean forward) {
