@@ -1635,6 +1635,7 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_ORIGRAM_SENDER_PROFILE = 124;
     public final static int OPTION_ORIGRAM_SAVE_TO_SAVED = 125;
     public final static int OPTION_ORIGRAM_SPEAK = 126;
+    public final static int OPTION_ORIGRAM_SHOW_IN_CHAT = 127;
 
     private final org.telegram.ui.Components.OriGramMessageSpeech oriGramMessageSpeech = new org.telegram.ui.Components.OriGramMessageSpeech();
     private final org.telegram.ui.Components.OriGramInlineActionPopup oriGramInlineActionPopup = new org.telegram.ui.Components.OriGramInlineActionPopup();
@@ -10757,6 +10758,84 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private boolean oriGramSearchWaitingForResults;
+    private boolean oriGramSearchPositionSaved, oriGramSearchTimelineUsed;
+    private int oriGramSearchAnchorId, oriGramSearchAnchorOffset;
+    private long oriGramSearchAnchorDialogId;
+    private boolean oriGramSearchJumpingToResult;
+
+    /** Keep an independent history anchor for the entire search session. */
+    private void saveOriGramSearchPosition() {
+        if (oriGramSearchPositionSaved || chatAdapter == null || chatAdapter.isFiltered
+                || chatListView == null || chatLayoutManager == null
+                || (chatMode != MODE_DEFAULT && chatMode != MODE_SAVED)) return;
+        oriGramSearchPositionSaved = true;
+        oriGramSearchAnchorId = 0;
+        oriGramSearchAnchorDialogId = 0;
+        View anchor = null;
+        final int top = (int) chatListViewPaddingTop;
+        final int bottom = chatListView.getHeight() - chatListView.getPaddingBottom();
+        for (int i = 0; i < chatListView.getChildCount(); ++i) {
+            final View child = chatListView.getChildAt(i);
+            if (child.getBottom() <= top || child.getTop() >= bottom
+                    || chatListView.getChildAdapterPosition(child) == RecyclerView.NO_POSITION) continue;
+            final MessageObject msg = ChatCells.getMessageObject(child);
+            if (msg == null || msg.getId() == 0 || msg.isDateObject || msg.isSponsored()) continue;
+            if (anchor == null || (reversed ? child.getTop() < anchor.getTop()
+                    : child.getBottom() > anchor.getBottom())) {
+                anchor = child;
+                oriGramSearchAnchorId = msg.getId();
+                oriGramSearchAnchorDialogId = msg.getDialogId();
+            }
+        }
+        if (anchor != null) oriGramSearchAnchorOffset = getScrollingOffsetForView(anchor);
+    }
+
+    private void restoreOriGramSearchPosition() {
+        if (!oriGramSearchPositionSaved || oriGramSearchJumpingToResult || chatAdapter == null
+                || chatAdapter.isFiltered || chatLayoutManager == null || oriGramSearchAnchorId == 0) return;
+        for (int i = 0; i < messages.size(); ++i) {
+            final MessageObject msg = messages.get(i);
+            if (msg.getId() == oriGramSearchAnchorId && msg.getDialogId() == oriGramSearchAnchorDialogId) {
+                chatAdapter.updateRowsSafe();
+                chatLayoutManager.scrollToPositionWithOffset(chatAdapter.messagesStartRow + i, oriGramSearchAnchorOffset);
+                return;
+            }
+        }
+    }
+
+    private void finishOriGramSearchTimeline() {
+        if (oriGramSearchTimelineUsed || oriGramSearchJumpingToResult) {
+            setFilterMessages(false, true, false);
+            restoreOriGramSearchPosition();
+        } else {
+            setFilterMessages(false);
+        }
+        oriGramSearchPositionSaved = false;
+        oriGramSearchTimelineUsed = false;
+        oriGramSearchAnchorId = 0;
+    }
+
+    private void oriGramShowSearchResultInChat(MessageObject message) {
+        if (message == null || message.getId() == 0 || chatAdapter == null) return;
+        final int id = message.getId();
+        final int loadIndex = message.getDialogId() == mergeDialogId && mergeDialogId != 0 ? 1 : 0;
+        oriGramSearchJumpingToResult = true;
+        try {
+            setFilterMessages(false, true, false);
+            if (actionBar != null && actionBar.isSearchFieldVisible()) {
+                actionBar.closeSearchField();
+            } else {
+                clearSearch();
+            }
+        } finally {
+            oriGramSearchJumpingToResult = false;
+        }
+        AndroidUtilities.runOnUIThread(() -> {
+            if (!isFinished && chatAdapter != null && !chatAdapter.isFiltered && !searching) {
+                scrollToMessageId(id, 0, true, loadIndex, true, 0);
+            }
+        }, 80);
+    }
 
     /** Ordinary in-chat searches use the message timeline, not jumps through unrelated history. */
     private boolean oriGramSearchMatchesOnly() {
@@ -27651,6 +27730,8 @@ public class ChatActivity extends BaseFragment implements
                 boolean jumpToMessage = (Boolean) args[6];
                 updateSearchButtons((Integer) args[2], (Integer) args[4], (Integer) args[5]);
                 if (oriGramSearchMatchesOnly()) {
+                    saveOriGramSearchPosition();
+                    oriGramSearchTimelineUsed = true;
                     oriGramSearchWaitingForResults = false;
                     if (chatAdapter.isFiltered) {
                         updateFilteredMessages(true);
@@ -38675,6 +38756,10 @@ public class ChatActivity extends BaseFragment implements
                 }
                 break;
             }
+            case OPTION_ORIGRAM_SHOW_IN_CHAT: {
+                oriGramShowSearchResultInChat(selectedObject);
+                break;
+            }
             case OPTION_ORIGRAM_SPEAK: {
                 String text = oriGramSpeechText(selectedObject);
                 if (text != null) oriGramMessageSpeech.toggle(text);
@@ -43465,11 +43550,12 @@ public class ChatActivity extends BaseFragment implements
             if (hashtagSearchTabs != null) {
                 hashtagSearchTabs.show(false);
             }
-            setFilterMessages(false);
+            finishOriGramSearchTimeline();
         }
 
         @Override
         public void onSearchExpand() {
+            saveOriGramSearchPosition();
             searching = true;
             updatePagedownButtonVisibility(true);
             updateSearchUpDownButtonVisibility(true);
@@ -43588,7 +43674,8 @@ public class ChatActivity extends BaseFragment implements
                         && chatAdapter != null && chatAdapter.isFiltered) {
                     searchingQuery = "";
                     oriGramSearchWaitingForResults = false;
-                    setFilterMessages(false, true, true);
+                    setFilterMessages(false, true, false);
+                    if (oriGramSearchTimelineUsed) restoreOriGramSearchPosition();
                     updateSearchButtons(0, 0, -1);
                 }
             }
@@ -50970,6 +51057,14 @@ public class ChatActivity extends BaseFragment implements
                 options.add(OPTION_DELETE);
                 icons.add(deleteIconRes);
             }
+        }
+
+        if (chatAdapter != null && chatAdapter.isFiltered && oriGramSearchMatchesOnly()
+                && selectedObject.getId() != 0 && !selectedObject.isDateObject && !selectedObject.isSponsored()
+                && (selectedObject.getDialogId() == dialog_id || selectedObject.getDialogId() == mergeDialogId)) {
+            items.add(0, getString(R.string.ShowInChat));
+            options.add(0, OPTION_ORIGRAM_SHOW_IN_CHAT);
+            icons.add(0, R.drawable.msg_viewintopic);
         }
 
         int nativeCopy = options.indexOf(OPTION_COPY);
