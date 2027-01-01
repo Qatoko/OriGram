@@ -115,6 +115,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     public void setMenuMaxHeightDp(int value) { menuMaxHeightDp = Math.max(0, value); }
     private boolean accentForActiveAction;
     private boolean accentBySelectedFraction;
+    private boolean mutedAccent;
     private float accentProgress, accentTarget;
     private android.animation.ValueAnimator accentAnimator;
     private float[] choiceAccents;
@@ -313,8 +314,11 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         refresh();
     }
 
-    /** Compatibility with older callers; all selectors now share the label-only accent. */
-    @Deprecated public void setMutedAccent(boolean muted) {}
+    /** Neutral selectors describe a choice, not an enabled feature. */
+    public void setMutedAccent(boolean muted) {
+        mutedAccent = muted;
+        refresh();
+    }
 
     private int baseSurface() {
         return OriGramSettingsCapsules.controlSurfaceColor(provider);
@@ -355,6 +359,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
 
     public void refresh() {
         if (customSummary != null) {
+            setAccentTarget(0f);
             setDisplayedValue(customSummary.get());
             return;
         }
@@ -375,11 +380,8 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         }
         if (multiple && accentBySelectedFraction) {
             nextAccent = choices.length == 0 ? 0f : selectedCount / (float) choices.length;
-        } else if (multiple && choiceAccents == null && !accentForActiveAction) {
-            // Like a toggle: any enabled option gives the shared label accent.
-            nextAccent = selectedCount > 0 ? 1f : 0f;
         }
-        setAccentTarget(nextAccent);
+        setAccentTarget(mutedAccent ? 0f : nextAccent);
         CharSequence text = multiple
                 ? (multipleSummary != null ? multipleSummary.apply(selectedCount)
                         : LocaleController.formatString("Of", R.string.Of, selectedCount, choices.length))
