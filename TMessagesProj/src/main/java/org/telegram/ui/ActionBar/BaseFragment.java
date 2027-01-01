@@ -298,6 +298,10 @@ public abstract class BaseFragment {
 
         final RecyclerListView listViewForGlass = getListViewForSimpleGlass();
         final SectionsScrollView scrollViewForGlass = getScrollViewForSimpleGlass();
+        if (listViewForGlass != null && !(view instanceof org.telegram.ui.Components.SizeNotifierFrameLayout)
+                && parentLayout != null && !parentLayout.isSheet()) {
+            listViewForGlass.setOriGramWeatherBackground(true);
+        }
 
         listViewForSimpleGlass = listViewForGlass != null ? listViewForGlass : scrollViewForGlass;
         if (listViewForSimpleGlass != null && view instanceof FrameLayout) {
