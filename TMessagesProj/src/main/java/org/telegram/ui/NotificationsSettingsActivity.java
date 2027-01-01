@@ -1122,8 +1122,10 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
             View view;
             switch (viewType) {
                 case 0:
+                    view = new org.telegram.ui.Components.OriGramIllustratedHeading(mContext, resourceProvider);
+                    break;
                 case 6:
-                    view = createCaption(mContext, viewType == 0);
+                    view = createCaption(mContext, false);
                     break;
                 case 4:
                     view = new View(mContext);
@@ -1156,7 +1158,11 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
             }
             switch (holder.getItemViewType()) {
                 case 0: {
-                    TextView headerCell = (TextView) holder.itemView;
+                    org.telegram.ui.Components.OriGramIllustratedHeading headerCell = (org.telegram.ui.Components.OriGramIllustratedHeading) holder.itemView;
+                    headerCell.setIcon(position == notificationsSectionRow ? R.drawable.msg_notifications
+                            : position == callsSectionRow ? R.drawable.msg_newphone
+                            : position == badgeNumberSection ? R.drawable.msg2_notifications
+                            : position == inappSectionRow ? R.drawable.settings_sounds : 0);
                     if (position == notificationsSectionRow) {
                         headerCell.setText(getString("NotificationsForChats", R.string.NotificationsForChats));
                     } else if (position == inappSectionRow) {
