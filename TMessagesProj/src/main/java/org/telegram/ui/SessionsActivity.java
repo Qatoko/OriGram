@@ -33,6 +33,7 @@ import org.telegram.ui.Components.OriGramActionButton;
 import org.telegram.ui.Components.OriGramDropdown;
 import org.telegram.ui.Components.OriGramInlineLabelIcon;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
+import org.telegram.ui.Components.OriGramIllustratedHeading;
 import org.telegram.ui.Components.OriGramPressMotion;
 import android.net.Uri;
 import android.os.Build;
@@ -876,7 +877,9 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
 
         @Override public void updateColors() {
             int base = OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider());
-            surface.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), base, getThemedColor(Theme.key_listSelector), 0xFF000000));
+            surface.setBackground(!sessionsLoaded && !loading
+                    ? Theme.createSimpleSelectorRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), base, getThemedColor(Theme.key_listSelector), 0xFF000000)
+                    : Theme.createRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), base));
             label.setTextColor(getThemedColor(!sessionsLoaded && !loading ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_windowBackgroundWhiteGrayText));
             progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(getThemedColor(Theme.key_windowBackgroundWhiteBlueText)));
         }
@@ -971,7 +974,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                             }
                         }));
                     }, false, null);
-            dropdown.setUniformSecondaryColor(true);
+            dropdown.setLabelIcon(R.drawable.msg_stories_timer);
             addView(dropdown, new FrameLayout.LayoutParams(-1, -2));
         }
         void bind() {
@@ -1014,9 +1017,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                     view = new TextInfoPrivacyCell(mContext);
                     break;
                 case VIEW_TYPE_HEADER:
-                    TextView heading = OriGramSettingsCapsules.heading(mContext, getResourceProvider(), "");
-                    heading.setPadding(dp(12), dp(12), dp(12), dp(6));
-                    heading.setTypeface(AndroidUtilities.bold());
+                    OriGramIllustratedHeading heading = new OriGramIllustratedHeading(mContext, getResourceProvider());
                     heading.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
                     view = heading;
                     break;
@@ -1069,7 +1070,9 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                     }
                     break;
                 case VIEW_TYPE_HEADER:
-                    TextView headerCell = (TextView) holder.itemView;
+                    OriGramIllustratedHeading headerCell = (OriGramIllustratedHeading) holder.itemView;
+                    headerCell.setIcon(position == currentSessionSectionRow ? R.drawable.menu_devices
+                            : position == otherSessionsSectionRow && currentSessionSectionRow < 0 ? R.drawable.menu_devices : 0);
                     if (position == currentSessionSectionRow) {
                         headerCell.setText(getString(R.string.CurrentSession));
                     } else if (position == otherSessionsSectionRow) {
@@ -1256,6 +1259,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                     i -> recentSessionLabel(RECENT_SESSION_STEPS[i]),
                     i -> recentSessionPrefs().edit().putInt(RECENT_SESSION_PREF, RECENT_SESSION_STEPS[i]).apply(),
                     false, false);
+            slider.setLabelIcon(R.drawable.msg_stories_timer);
             addView(slider, new LinearLayout.LayoutParams(-1, -2));
             reload();
         }
