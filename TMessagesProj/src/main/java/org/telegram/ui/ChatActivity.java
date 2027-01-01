@@ -10756,6 +10756,15 @@ public class ChatActivity extends BaseFragment implements
 
     }
 
+    /** Ordinary in-chat searches use the message timeline, not jumps through unrelated history. */
+    private boolean oriGramSearchMatchesOnly() {
+        return (searching || searchItemVisible) && searchingHashtag == null
+                && (chatMode == MODE_DEFAULT || chatMode == MODE_SAVED)
+                && searchingReaction == null
+                && (!TextUtils.isEmpty(searchingQuery) && !searchingQuery.trim().isEmpty()
+                    || searchingUserMessages != null || searchingChatMessages != null);
+    }
+
     private void setFilterMessages(boolean filter) {
         setFilterMessages(filter, false, true);
     }
@@ -11016,7 +11025,9 @@ public class ChatActivity extends BaseFragment implements
                 msg.stableId = lastStableId++;
             }
             msg.isOutOwnerCached = null;
-            if (msg.messageOwner != null) {
+            // Saved-tag results used to be the only filtered timeline.
+            // Ordinary chat results must retain their real sender and direction.
+            if (msg.messageOwner != null && dialog_id == getUserConfig().getClientUserId()) {
                 msg.messageOwner.out = true;
             }
             msg.isOutOwner();
@@ -12596,7 +12607,7 @@ public class ChatActivity extends BaseFragment implements
                                 updateFilteredMessages = true;
                             }
                         }
-                        if (chatAdapter.isFiltered && !messageObject.hasReaction(searchingReaction)) {
+                        if (chatAdapter.isFiltered && searchingReaction != null && !messageObject.hasReaction(searchingReaction)) {
                             final MessageObject msg = messageObject;
                             final MessageObject.GroupedMessages groupedMessages = getValidGroupedMessage(msg);
                             if (groupedMessages != null) {
@@ -20672,7 +20683,7 @@ public class ChatActivity extends BaseFragment implements
         if (sideControlsButtonsLayout == null) {
             return;
         }
-        boolean show = !getMediaDataController().searchResultMessages.isEmpty() && searching && !searchingFiltered || chatMode == MODE_SEARCH && searchType == SEARCH_PUBLIC_POSTS && !messages.isEmpty();
+        boolean show = !getMediaDataController().searchResultMessages.isEmpty() && searching && !searchingFiltered && !(chatAdapter != null && chatAdapter.isFiltered && oriGramSearchMatchesOnly()) || chatMode == MODE_SEARCH && searchType == SEARCH_PUBLIC_POSTS && !messages.isEmpty();
 
         sideControlsButtonsLayout.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_SEARCH_UP, show, animated);
         sideControlsButtonsLayout.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_SEARCH_DOWN, show, animated);
@@ -27631,7 +27642,15 @@ public class ChatActivity extends BaseFragment implements
                 updateSearchUpDownButtonVisibility(true);
                 boolean jumpToMessage = (Boolean) args[6];
                 updateSearchButtons((Integer) args[2], (Integer) args[4], (Integer) args[5]);
-                if (jumpToMessage) {
+                if (oriGramSearchMatchesOnly()) {
+                    if (chatAdapter.isFiltered) {
+                        updateFilteredMessages(true);
+                    } else {
+                        setFilterMessages(true);
+                    }
+                    onSearchLoadingUpdate(false);
+                    updateSearchCountText();
+                } else if (jumpToMessage && (searching || searchItemVisible || chatMode == MODE_SEARCH)) {
                     int messageId = (Integer) args[1];
                     long did = (Long) args[3];
                     if (searchingReaction != null && searchingFiltered) {
@@ -27653,7 +27672,7 @@ public class ChatActivity extends BaseFragment implements
                         updateVisibleRows();
                     }
                     onSearchLoadingUpdate(false);
-                } else if (searchingReaction != null) {
+                } else if (searchingReaction != null && (searching || searchItemVisible)) {
                     if (chatAdapter.isFiltered) {
                         updateFilteredMessages(true);
                     } else {
@@ -27675,6 +27694,16 @@ public class ChatActivity extends BaseFragment implements
             }
         } else if (id == NotificationCenter.chatSearchResultsLoading) {
             if (classGuid == (Integer) args[0]) {
+                if (oriGramSearchMatchesOnly() && chatAdapter != null
+                        && getMediaDataController().getFoundMessageObjects().isEmpty()) {
+                    if (chatAdapter.isFiltered) {
+                        updateFilteredMessages(true);
+                    } else {
+                        setFilterMessages(true, true, false);
+                    }
+                    showProgressView(true);
+                    updateSearchCountText();
+                }
                 if (searchItem != null) {
                     searchItem.setShowSearchProgress(!TextUtils.isEmpty(searchingQuery) || searchingReaction != null);
                 }
@@ -31228,7 +31257,7 @@ public class ChatActivity extends BaseFragment implements
                 searchCountText.setText(LocaleController.getString(R.string.NoResult), animated);
             } else if (searchingFiltered) {
                 searchCountText.setText(LocaleController.formatPluralString("TaggedMessages", searchLastCount), animated);
-            } else if (chatMode == MODE_SEARCH || isMessagesSearchListVisible()) {
+            } else if (chatMode == MODE_SEARCH || isMessagesSearchListVisible() || chatAdapter != null && chatAdapter.isFiltered && oriGramSearchMatchesOnly()) {
                 searchCountText.setText(LocaleController.formatPluralString("SearchMessagesResultCount", searchLastCount, LocaleController.formatNumber(searchLastCount, ' ')), animated);
             } else {
                 searchCountText.setText(LocaleController.formatString(R.string.Of, searchLastIndex + 1, searchLastCount), animated);
@@ -43486,6 +43515,10 @@ public class ChatActivity extends BaseFragment implements
             boolean hashtags = false;
             boolean channelHashtags = false;
             searchingQuery = editText != null ? editText.getText().toString() : searchingQuery;
+            if (searchingReaction == null && searchingUserMessages == null && searchingChatMessages == null
+                    && (TextUtils.isEmpty(searchingQuery) || searchingQuery.trim().isEmpty())) {
+                setFilterMessages(false, true, true);
+            }
             if (!TextUtils.isEmpty(searchingQuery) && (searchingQuery.startsWith("$") || searchingQuery.startsWith("#"))) {
                 hashtags = true;
                 createSearchHashtagViewsIfNeeded();
@@ -43544,6 +43577,13 @@ public class ChatActivity extends BaseFragment implements
         public void onTextChanged(EditText editText) {
             if (searchingHashtag == null) {
                 showMessagesSearchListView(false);
+                if (editText.length() == 0 && searchingReaction == null
+                        && searchingUserMessages == null && searchingChatMessages == null
+                        && chatAdapter != null && chatAdapter.isFiltered) {
+                    searchingQuery = "";
+                    setFilterMessages(false, true, true);
+                    updateSearchButtons(0, 0, -1);
+                }
             }
             createSearchContainer();
             if (searchingForUser) {
@@ -50134,7 +50174,7 @@ public class ChatActivity extends BaseFragment implements
                 updateFilteredMessages(false);
             }
         }
-        if (chatAdapter.isFiltered && !messageObject.hasReaction(searchingReaction)) {
+        if (chatAdapter.isFiltered && searchingReaction != null && !messageObject.hasReaction(searchingReaction)) {
             final MessageObject msg = messageObject;
             final MessageObject.GroupedMessages groupedMessages = getValidGroupedMessage(msg);
             if (groupedMessages != null) {
