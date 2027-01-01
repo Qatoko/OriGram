@@ -2217,18 +2217,23 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             animationProgress = 0.0f;
         }
         animationRunnable = new Runnable() {
+            private boolean firstFrame = first;
+            private boolean navigationColorApplied;
+            private int navigationColor;
+
             @Override
             public void run() {
                 if (animationRunnable != this || !transitionAnimationInProgress) {
                     return;
                 }
-                animationRunnable = null;
+                final boolean starting = firstFrame;
+                firstFrame = false;
                 cancelFirstTransitionFrame = null;
-                if (first) {
+                if (starting) {
                     transitionAnimationStartTime = System.currentTimeMillis();
                 }
                 long newTime = System.nanoTime() / 1000000;
-                long dt = first ? 0 : Math.max(0, Math.min(18, newTime - lastFrameTime));
+                long dt = starting ? 0 : Math.max(0, Math.min(18, newTime - lastFrameTime));
                 lastFrameTime = newTime;
                 float duration = oriGramPageTransition?oriGramPageDuration(oriGramPageStyle, open):preview && open ? 190.0f : 150.0f;
                 animationProgress += dt / duration;
@@ -2241,6 +2246,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 if (oldFragment != null) {
                     oldFragment.onTransitionAnimationProgress(false, animationProgress);
                 }
+                if (animationRunnable != this || !transitionAnimationInProgress) return;
                 Integer oldNavigationBarColor = oldFragment != null ? oldFragment.getNavigationBarColor() : null;
                 Integer newNavigationBarColor = newFragment != null ? newFragment.getNavigationBarColor() : null;
                 if (oldFragment != null && oldFragment.isSupportEdgeToEdge() && newNavigationBarColor != null) {
@@ -2263,7 +2269,11 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                             }
                         }
                     }
-                    newFragment.setNavigationBarColor(color);
+                    if (!navigationColorApplied || navigationColor != color) {
+                        navigationColorApplied = true;
+                        navigationColor = color;
+                        newFragment.setNavigationBarColor(color);
+                    }
                 }
                 float interpolated;
                 if (preview) {
@@ -2318,8 +2328,11 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         containerViewBack.setTranslationX(nextX);
                     }
                 }
+                if (animationRunnable != this || !transitionAnimationInProgress) return;
                 if (animationProgress < 1) {
-                    startLayoutAnimation(open, false, preview);
+                    // Reuse the same callback for the entire animation.
+                    if (isAttachedToWindow()) postOnAnimation(this);
+                    else AndroidUtilities.runOnUIThread(this, 16);
                 } else {
                     onAnimationEndCheck(false);
                 }
@@ -2629,8 +2642,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     fragment.onTransitionAnimationEnd(true, false);
                     fragment.onBecomeFullyVisible();
                 };
-                boolean noDelay;
-                if (noDelay = headerSwipeSlide || !fragment.needDelayOpenAnimation()) {
+                final boolean noDelay = headerSwipeSlide || !fragment.needDelayOpenAnimation();
+                if (noDelay) {
                     if (currentFragment != null) {
                         currentFragment.onTransitionAnimationStart(false, false);
                     }
@@ -2655,8 +2668,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     containerView.setAlpha(!preview && (fragment instanceof org.telegram.ui.LanguageSelectActivity || fragment instanceof org.telegram.ui.PrivacyUsersActivity) ? 1f : 0f);
                     if (preview) {
                         containerView.setTranslationX(0.0f);
-                        containerView.setScaleX(0.9f);
-                        containerView.setScaleY(0.9f);
+                        containerView.setScaleX(0.7f);
+                        containerView.setScaleY(0.7f);
                     } else {
                         containerView.setTranslationX(fragment instanceof org.telegram.ui.LanguageSelectActivity ? dp(48) : 48.0f);
                         containerView.setScaleX(1.0f);
@@ -2675,10 +2688,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                                 }
                                 waitingForKeyboardCloseRunnable = null;
                                 if (noDelay) {
-                                    if (currentFragment != null) {
-                                        currentFragment.onTransitionAnimationStart(false, false);
-                                    }
-                                    fragment.onTransitionAnimationStart(true, false);
+                                    // Start callbacks already ran above; don't restart fragment work.
                                     startLayoutAnimation(true, true, preview);
                                 } else if (delayedOpenAnimationRunnable != null) {
                                     AndroidUtilities.cancelRunOnUIThread(delayedOpenAnimationRunnable);
@@ -2715,6 +2725,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                                     return;
                                 }
                                 delayedOpenAnimationRunnable = null;
+                                if (currentFragment != null) currentFragment.onTransitionAnimationStart(false, false);
                                 fragment.onTransitionAnimationStart(true, false);
                                 startLayoutAnimation(true, true, preview);
                             }
@@ -3676,6 +3687,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     private void onCloseAnimationEnd() {
         if (transitionAnimationInProgress && onCloseAnimationEndRunnable != null) {
+            cancelLayoutFrame();
             if (currentAnimation != null) {
                 AnimatorSet animatorSet = currentAnimation;
                 currentAnimation = null;
@@ -3692,7 +3704,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             if (endRunnable != null) {
                 endRunnable.run();
             }
-            checkNeedRebuild();
             checkNeedRebuild();
         }
     }
@@ -3714,6 +3725,10 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     private void onOpenAnimationEnd() {
         if (transitionAnimationInProgress && onOpenAnimationEndRunnable != null) {
+            if (delayedOpenAnimationRunnable != null) {
+                AndroidUtilities.cancelRunOnUIThread(delayedOpenAnimationRunnable);
+                delayedOpenAnimationRunnable = null;
+            }
             cancelLayoutFrame();
             transitionAnimationInProgress = false;
             layoutToIgnore = null;
