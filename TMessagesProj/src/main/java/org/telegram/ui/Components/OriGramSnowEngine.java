@@ -168,7 +168,7 @@ public final class OriGramSnowEngine {
 
     private static void onFallFrame(long frameTimeNanos) {
         fallFramePosted = false;
-        if ((!fallVisible() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && !recoveringGlobalCaps() && activeLocalCaps.isEmpty() && !OriGramStormEngine.enabled() && !OriGramStormEngine.hasScorches() && !OriGramFrostEngine.visible() && !OriGramLeafEngine.visible() && !OriGramFogEngine.visible() && !OriGramFireworksEngine.enabled()) || cameraActive() || ApplicationLoader.mainInterfacePaused) {
+        if ((!fallVisible() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && !recoveringGlobalCaps() && activeLocalCaps.isEmpty() && !OriGramStormEngine.enabled() && !OriGramStormEngine.hasScorches() && !OriGramFrostEngine.visible() && !OriGramLeafEngine.visible() && !OriGramFogEngine.visible() && !OriGramFireworksEngine.enabled() && !effectEnabled(NATIVE_SNOW) && !effectEnabled(NATIVE_FIREWORKS)) || cameraActive() || ApplicationLoader.mainInterfacePaused) {
             fallHosts.clear();
             OriGramFloodEngine.pause();
             OriGramStormEngine.pause();
@@ -2301,7 +2301,7 @@ public final class OriGramSnowEngine {
         if (host != settingsPreviewHost || !canDrawWeather(host, true, 0, host.getHeight())) return;
         watch(host);
         registerFallHost(host);
-        if (inWeatherPass(STORM, true)) drawStormBackground(canvas, host, 0, host.getHeight(), true);
+        if (inWeatherPass(STORM, true, host)) drawStormBackground(canvas, host, 0, host.getHeight(), true);
         drawWeatherPass(canvas, host, background, 0, host.getHeight(), true, null, 0, 0);
     }
 
@@ -2318,7 +2318,51 @@ public final class OriGramSnowEngine {
 
     // Separate message and media silhouettes, reused by all weather layers.
     public static final int SNOW = 0, RAIN = 1, STORM = 2, FROST = 3, LEAVES = 4, FOG = 5, FIREWORKS = 6;
-    private static final String[] layerKeys = {"snow", "rain", "storm", "frost", "leaves", "fog", "fireworks"};
+    public static final int NATIVE_SNOW = 7, NATIVE_FIREWORKS = 8;
+    public static final int CHAT_BEHIND = 0, CHAT_FRONT = 1, EVERYWHERE_BEHIND = 2, EVERYWHERE_FRONT = 3;
+    private static final String[] layerKeys = {"snow", "rain", "storm", "frost", "leaves", "fog", "fireworks", "native_snow", "native_fireworks"};
+    private static final int[] placementModes = {-1,-1,-1,-1,-1,-1,-1,-1,-1};
+    private static final java.util.WeakHashMap<View, SnowflakesEffect> nativeSnow = new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<View, FireworksEffect> nativeFireworks = new java.util.WeakHashMap<>();
+
+    public static int getPlacement(int effect) {
+        int mode = placementModes[effect];
+        if (mode < 0) {
+            int fallback = effect >= NATIVE_SNOW || effect == FROST
+                    || legacyOverMessages(effect) && legacyOverMedia(effect) ? EVERYWHERE_FRONT : EVERYWHERE_BEHIND;
+            mode = Math.max(CHAT_BEHIND, Math.min(EVERYWHERE_FRONT,
+                    prefs().getInt("placement_" + layerKeys[effect], fallback)));
+            placementModes[effect] = mode;
+        }
+        return mode;
+    }
+
+    public static void setPlacement(int effect, int mode) {
+        mode = Math.max(CHAT_BEHIND, Math.min(EVERYWHERE_FRONT, mode));
+        placementModes[effect] = mode;
+        prefs().edit().putInt("placement_" + layerKeys[effect], mode).apply();
+        invalidateWeatherHosts();
+    }
+
+    public static void resetPlacement(int effect) {
+        setPlacement(effect, effect == FROST || effect >= NATIVE_SNOW ? EVERYWHERE_FRONT : EVERYWHERE_BEHIND);
+    }
+
+    private static boolean chatWeatherHost(View host) {
+        if (host == settingsPreviewHost) return true;
+        for (View current = host; current != null;) {
+            if (current instanceof org.telegram.ui.ChatActivity.ChatActivityFragmentView) return true;
+            if (!(current.getParent() instanceof View)) break;
+            current = (View) current.getParent();
+        }
+        org.telegram.ui.LaunchActivity launch = org.telegram.ui.LaunchActivity.instance;
+        return launch != null && host == launch.getMainContainerFrameLayout()
+                && org.telegram.ui.LaunchActivity.getLastFragment() instanceof org.telegram.ui.ChatActivity;
+    }
+
+    public static boolean effectAllowedOn(int effect, View host) {
+        return getPlacement(effect) >= EVERYWHERE_BEHIND || chatWeatherHost(host);
+    }
     private static final java.util.WeakHashMap<View, Path> messageMasks = new java.util.WeakHashMap<>();
     private static final java.util.WeakHashMap<View, Path> mediaMasks = new java.util.WeakHashMap<>();
     private static final java.util.WeakHashMap<View, WeakReference<Runnable>> liveContentMasks = new java.util.WeakHashMap<>();
@@ -2360,16 +2404,14 @@ public final class OriGramSnowEngine {
     /** Existing split preferences are retained for compatibility. A mixed legacy
      * selection starts in the safer behind-interface mode until explicitly changed. */
     public static boolean overInterface(int effect) {
-        return effect == FROST || (legacyOverMessages(effect) && legacyOverMedia(effect));
+        return (getPlacement(effect) & 1) != 0;
     }
 
     public static boolean overMessages(int effect) { return overInterface(effect); }
     public static boolean overMedia(int effect) { return overInterface(effect); }
 
     public static void setOverInterface(int effect, boolean value) {
-        if (effect == FROST) return;
-        setOverMessages(effect, value);
-        setOverMedia(effect, value);
+        setPlacement(effect, (getPlacement(effect) & 2) | (value ? 1 : 0));
     }
 
     private static boolean effectEnabled(int effect) {
@@ -2380,6 +2422,8 @@ public final class OriGramSnowEngine {
             case FROST: return OriGramFrostEngine.visible();
             case LEAVES: return OriGramLeafEngine.visible();
             case FIREWORKS: return OriGramFireworksEngine.enabled();
+            case NATIVE_SNOW: return OriGramNativeHolidayEffects.isParticleActive(OriGramNativeHolidayEffects.SNOW);
+            case NATIVE_FIREWORKS: return OriGramNativeHolidayEffects.isParticleActive(OriGramNativeHolidayEffects.FIREWORKS);
             default: return OriGramFogEngine.visible();
         }
     }
@@ -2563,20 +2607,20 @@ public final class OriGramSnowEngine {
         // No ambient tint; the storm timeline still advances before other effects draw.
     }
 
-    private static boolean inWeatherPass(int effect, boolean foreground) {
-        return overInterface(effect) == foreground && (effectEnabled(effect)
+    private static boolean inWeatherPass(int effect, boolean foreground, View host) {
+        return effectAllowedOn(effect, host) && overInterface(effect) == foreground && (effectEnabled(effect)
                 || effect == STORM && OriGramStormEngine.hasScorches());
     }
 
-    private static boolean hasWeatherPass(boolean foreground) {
+    private static boolean hasWeatherPass(boolean foreground, View host) {
         for (int i = 0; i < layerKeys.length; i++) {
-            if (inWeatherPass(i, foreground)) return true;
+            if (inWeatherPass(i, foreground, host)) return true;
         }
         return false;
     }
 
     /** Background and foreground are actual draw passes, not silhouettes cut
-     * from a single overlay. Frost is deliberately always in the front pass. */
+     * from a single overlay. Every particle effect uses the same placement policy. */
     private static void drawWeatherPass(Canvas canvas, View host, int background, float top, float bottom,
                                         boolean foreground, View panel, int horizontalPadding, int topPadding) {
         int save = canvas.save();
@@ -2585,27 +2629,37 @@ public final class OriGramSnowEngine {
             canvas.restoreToCount(save);
             return;
         }
-        if (inWeatherPass(SNOW, foreground))
+        if (inWeatherPass(SNOW, foreground, host))
             GLOBAL_FALL.drawFall(canvas, host.getWidth(), host.getHeight(), 0, background, host);
-        if (inWeatherPass(RAIN, foreground)) OriGramFloodEngine.draw(canvas, host, top, bottom);
-        boolean storm = inWeatherPass(STORM, foreground);
+        if (inWeatherPass(RAIN, foreground, host)) OriGramFloodEngine.draw(canvas, host, top, bottom);
+        boolean storm = inWeatherPass(STORM, foreground, host);
         if (storm) OriGramStormEngine.drawReflection(canvas, host, top, bottom);
-        if (inWeatherPass(LEAVES, foreground)) OriGramLeafEngine.draw(canvas, host, top, bottom,
+        if (inWeatherPass(LEAVES, foreground, host)) OriGramLeafEngine.draw(canvas, host, top, bottom,
                 OriGramFloodEngine.enabled(), OriGramFrostEngine.enabled(), true);
-        if (inWeatherPass(FOG, foreground)) OriGramFogEngine.draw(canvas, host, top, bottom);
-        if (inWeatherPass(FIREWORKS, foreground)) OriGramFireworksEngine.draw(canvas, host, top, bottom);
-        if (inWeatherPass(FROST, foreground)) OriGramFrostEngine.draw(canvas, host, top, bottom);
+        if (inWeatherPass(FOG, foreground, host)) OriGramFogEngine.draw(canvas, host, top, bottom);
+        if (inWeatherPass(FIREWORKS, foreground, host)) OriGramFireworksEngine.draw(canvas, host, top, bottom);
+        if (inWeatherPass(FROST, foreground, host)) OriGramFrostEngine.draw(canvas, host, top, bottom);
         if (storm) OriGramStormEngine.draw(canvas, host, top, bottom);
+        if (inWeatherPass(NATIVE_SNOW, foreground, host)) {
+            SnowflakesEffect effect = nativeSnow.get(host);
+            if (effect == null) { effect = new SnowflakesEffect(0); nativeSnow.put(host, effect); }
+            effect.onDraw(host, canvas);
+        } else if (!effectEnabled(NATIVE_SNOW)) nativeSnow.remove(host);
+        if (inWeatherPass(NATIVE_FIREWORKS, foreground, host)) {
+            FireworksEffect effect = nativeFireworks.get(host);
+            if (effect == null) { effect = new FireworksEffect(); nativeFireworks.put(host, effect); }
+            effect.onDraw(host, canvas);
+        } else if (!effectEnabled(NATIVE_FIREWORKS)) nativeFireworks.remove(host);
         canvas.restoreToCount(save);
     }
 
     /** Called after the wallpaper/flat background and before UI children draw. */
     public static void drawBackgroundWeather(Canvas canvas, View host, int background) {
         watch(host);
-        if (!hasWeatherPass(false) || !canDrawWeather(host, true, 0, host.getHeight())) return;
+        if (!hasWeatherPass(false, host) || !canDrawWeather(host, true, 0, host.getHeight())) return;
         registerFallHost(host);
         int save = saveScreenWeather(canvas, host, 0, host.getHeight());
-        if (inWeatherPass(STORM, false)) drawStormBackground(canvas, host, 0, host.getHeight(), true);
+        if (inWeatherPass(STORM, false, host)) drawStormBackground(canvas, host, 0, host.getHeight(), true);
         drawWeatherPass(canvas, host, background, 0, host.getHeight(), false, null, 0, 0);
         canvas.restoreToCount(save);
     }
@@ -2615,27 +2669,27 @@ public final class OriGramSnowEngine {
         if (!(wallpaper.getParent() instanceof View)) return;
         View host = (View) wallpaper.getParent();
         watch(wallpaper);
-        if (host != settingsPreviewHost || !hasWeatherPass(false)
+        if (host != settingsPreviewHost || !hasWeatherPass(false, host)
                 || !canDrawWeather(host, true, 0, host.getHeight())) return;
         registerFallHost(wallpaper);
         registerFallHost(host);
         int save = canvas.save();
         canvas.translate(-wallpaper.getLeft(), -wallpaper.getTop());
-        if (inWeatherPass(STORM, false)) drawStormBackground(canvas, host, 0, host.getHeight(), true);
+        if (inWeatherPass(STORM, false, host)) drawStormBackground(canvas, host, 0, host.getHeight(), true);
         drawWeatherPass(canvas, host, background, 0, host.getHeight(), false, null, 0, 0);
         canvas.restoreToCount(save);
     }
 
     public static void drawWindowFall(Canvas canvas, View host, int background, float top, float bottom, boolean active) {
         watch(host);
-        if ((!fallVisible() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && !recoveringGlobalCaps() && activeLocalCaps.isEmpty() && !OriGramStormEngine.enabled() && !OriGramStormEngine.hasScorches() && !OriGramFrostEngine.visible() && !OriGramLeafEngine.visible() && !OriGramFogEngine.visible() && !OriGramFireworksEngine.enabled())
+        if ((!fallVisible() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && !recoveringGlobalCaps() && activeLocalCaps.isEmpty() && !OriGramStormEngine.enabled() && !OriGramStormEngine.hasScorches() && !OriGramFrostEngine.visible() && !OriGramLeafEngine.visible() && !OriGramFogEngine.visible() && !OriGramFireworksEngine.enabled() && !effectEnabled(NATIVE_SNOW) && !effectEnabled(NATIVE_FIREWORKS))
                 || !canDrawWeather(host, active, top, bottom)) {
             stopDrawingHost(host);
             return;
         }
         registerFallHost(host);
         final int fadeSave = saveScreenWeather(canvas, host, top, bottom);
-        if (inWeatherPass(STORM, true)) drawStormBackground(canvas, host, top, bottom, topWeatherSheet() == null);
+        if (inWeatherPass(STORM, true, host)) drawStormBackground(canvas, host, top, bottom, topWeatherSheet() == null);
         drawWeatherPass(canvas, host, background, top, bottom, true, null, 0, 0);
         canvas.restoreToCount(fadeSave);
     }
@@ -2647,14 +2701,14 @@ public final class OriGramSnowEngine {
             releaseWeatherOverlay(host);
             return;
         }
-        if (!hasWeatherPass(true)) {
+        if (!hasWeatherPass(true, host)) {
             releaseWeatherOverlay(host);
             return;
         }
         registerWeatherSheet(host);
         registerFallHost(host);
         final int fadeSave = saveScreenWeather(canvas, host, 0, host.getHeight());
-        if (inWeatherPass(STORM, true) && topWeatherSheet() == host)
+        if (inWeatherPass(STORM, true, host) && topWeatherSheet() == host)
             OriGramStormEngine.prepare(host, 0, host.getHeight());
         drawWeatherPass(canvas, host, Theme.getColor(Theme.key_dialogBackground), 0, host.getHeight(),
                 true, panel, horizontalPadding, topPadding);
@@ -2665,13 +2719,13 @@ public final class OriGramSnowEngine {
         watch(host);
         if (!canDrawWeather(host, active, 0, host.getHeight()) ||
                 (!fallVisible() && !OriGramFloodEngine.enabled() && !OriGramStormEngine.enabled() && !OriGramStormEngine.hasScorches() &&
-                 !OriGramFrostEngine.visible() && !OriGramLeafEngine.visible() && !OriGramFogEngine.visible() && !OriGramFireworksEngine.enabled())) {
+                 !OriGramFrostEngine.visible() && !OriGramLeafEngine.visible() && !OriGramFogEngine.visible() && !OriGramFireworksEngine.enabled() && !effectEnabled(NATIVE_SNOW) && !effectEnabled(NATIVE_FIREWORKS))) {
             stopDrawingHost(host);
             return;
         }
         registerFallHost(host);
         final int fadeSave = saveScreenWeather(canvas, host, 0, host.getHeight());
-        if (inWeatherPass(STORM, true)) drawStormBackground(canvas, host, 0, host.getHeight(), true);
+        if (inWeatherPass(STORM, true, host)) drawStormBackground(canvas, host, 0, host.getHeight(), true);
         drawWeatherPass(canvas, host, 0xff000000, 0, host.getHeight(), true, null, 0, 0);
         canvas.restoreToCount(fadeSave);
     }
