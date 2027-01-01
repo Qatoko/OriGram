@@ -284,6 +284,13 @@ public class BaseFragmentSimpleGlass {
         }
     }
 
+    /** Capture a custom container without moving its children or installing an action bar. */
+    public void setCaptureContainer(View root, @Nullable View clip, IBlur3Capture capture) {
+        contentView = root;
+        clipView = clip;
+        this.capture = capture;
+    }
+
     public void setClipView(View clipView) {
         this.clipView = clipView;
     }
