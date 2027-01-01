@@ -46,6 +46,10 @@ public class TrendingStickersAlert extends BottomSheet {
         containerView = alertContainerView;
 
         layout = trendingStickersLayout;
+        // The sheet surface reaches the physical window edge. Only the list's
+        // host reserves the gesture inset, so the underlying screen cannot
+        // show through below the featured sticker / emoji sets.
+        setOriGramNavigationScroll(layout);
         layout.setCompactFeaturedPreviews(true);
         layout.setParentFragment(parentFragment);
         layout.setOnScrollListener(new RecyclerListView.OnScrollListener() {
