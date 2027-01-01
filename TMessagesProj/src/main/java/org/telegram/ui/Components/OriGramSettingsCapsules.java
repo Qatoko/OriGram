@@ -454,7 +454,7 @@ public final class OriGramSettingsCapsules {
     }
 
     /** Reuse the same motion for full-sized controls without changing their style. */
-    public static Dependency dependentRows(Group group, View parentControl, boolean compactToggles, View... children) {
+    public static Dependency dependentRows(LinearLayout group, View parentControl, boolean compactToggles, View... children) {
         int index = group.indexOfChild(parentControl) + 1;
         if (index == 0 || children.length == 0) throw new IllegalArgumentException("Missing dependency parent or children");
         for (int i = 0; i < children.length; i++) {
@@ -465,15 +465,17 @@ public final class OriGramSettingsCapsules {
         DependencyRows rows = new DependencyRows(group.getContext());
         for (int i = 0; i < children.length; i++) {
             View child = children[i];
+            LinearLayout.LayoutParams original = (LinearLayout.LayoutParams) child.getLayoutParams();
             group.removeView(child);
             if (compactToggles && child instanceof OriGramToggleButton) ((OriGramToggleButton) child).setDependentStyle(true);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            // Dependent controls stay aligned with their parent.
-            lp.topMargin = AndroidUtilities.dp(i == 0 ? 0 : 6);
+            // Whole sections retain their own spacing; individual controls share the group gap.
+            lp.topMargin = group instanceof Group ? AndroidUtilities.dp(i == 0 ? 0 : ROW_SIDE_DP) : original.topMargin;
+            lp.bottomMargin = group instanceof Group ? 0 : original.bottomMargin;
             rows.addView(child, lp);
         }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        rows.setPadding(0, AndroidUtilities.dp(6), 0, 0);
+        rows.setPadding(0, group instanceof Group ? AndroidUtilities.dp(ROW_SIDE_DP) : 0, 0, 0);
         group.addView(rows, index, lp);
         return new Dependency(group, rows);
     }
