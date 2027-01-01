@@ -1119,6 +1119,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             if (listening) OriGramFloodEngine.removeStateListener(floodListener);
             listening = false;
             rainRefresh = null;
+            weatherDependencies.clear();
         }
     }
 
@@ -1274,30 +1275,15 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         panel.addView(button, lp);
     }
 
-    /** Consecutive short controls share a row; narrow screens and large fonts stay vertical. */
     private void compactWeatherRow(LinearLayout parent, String... keys) {
         android.content.res.Configuration config = parent.getResources().getConfiguration();
-        if (config.fontScale > 1.2f || config.screenWidthDp < (keys.length == 3 ? 440 : 340)) return;
+        if (keys.length == 3 && (config.fontScale > 1.2f || config.screenWidthDp < 440)) return;
         View[] controls = new View[keys.length];
-        int index = -1;
         for (int i = 0; i < keys.length; i++) {
             controls[i] = parent.findViewWithTag(keys[i]);
             if (controls[i] == null || controls[i].getParent() != parent) return;
-            if (i == 0) index = parent.indexOfChild(controls[i]);
-            else if (parent.indexOfChild(controls[i]) != index + i) return;
         }
-        LinearLayout row = new LinearLayout(parent.getContext());
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        row.setBaselineAligned(false);
-        for (View control : controls) {
-            parent.removeView(control);
-            if (control instanceof OriGramDropdown) ((OriGramDropdown) control).setCompact(true);
-            if (control instanceof OriGramCapsuleSlider) ((OriGramCapsuleSlider) control).setCompact(true);
-            if (control instanceof OriGramToggleButton) ((OriGramToggleButton) control).setMaxLines(4);
-            row.addView(control, new LinearLayout.LayoutParams(0, -1, 1f));
-        }
-        parent.addView(row, index, new LinearLayout.LayoutParams(-1, -2));
+        org.telegram.ui.Components.OriGramSettingsCapsules.compactRow(parent, controls);
     }
 
     private void arrangeWeatherControls(LinearLayout content, int kind) {
@@ -1386,15 +1372,15 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     () -> OriGramNativeHolidayEffects.getMode(OriGramNativeHolidayEffects.FIREWORKS) != OriGramNativeHolidayEffects.OFF);
             return;
         }
+        LinearLayout accumulation = null;
         if (kind == 0) {
             // Falling snow and accumulation are independent effects; keep their master switches accessible.
             bindWeatherGroup(owner, content, "snow_caps", null,
                     () -> OriGramSnowEngine.getOption(2) || OriGramSnowEngine.getOption(3));
-            LinearLayout accumulation = weatherGroup(content.findViewWithTag("snow_caps"));
+            accumulation = weatherGroup(content.findViewWithTag("snow_caps"));
             if (accumulation != null && accumulation.getParent() == content) {
                 content.removeView(accumulation);
-                content.addView(accumulation, 0, accumulation.getLayoutParams());
-            }
+            } else accumulation = null;
         } else if (kind == 1) {
             bindWeatherGroup(owner, content, "flood_accumulate", null, () -> OriGramFloodEngine.getOption(4));
         } else if (kind == 2) {
@@ -1402,6 +1388,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
         View primary = directWeatherRow(content, content.findViewWithTag(primaryKey(kind)));
         bindWeatherRows(owner, content, primary, content.getChildCount(), () -> effectEnabled(kind));
+        if (accumulation != null) content.addView(accumulation, accumulation.getLayoutParams());
     }
 
     private void addTiltToggle(Context context, LinearLayout panel, boolean rain) {
