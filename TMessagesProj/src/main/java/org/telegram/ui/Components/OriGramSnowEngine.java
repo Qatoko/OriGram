@@ -316,9 +316,9 @@ public final class OriGramSnowEngine {
         if ((dx == 0f && dy == 0f) || host == null || !allowsWeatherHost(host) || !motionEnabled()
                 || !host.isAttachedToWindow() || !host.isShown()
                 || host.getWindowVisibility() != View.VISIBLE || !host.hasWindowFocus()) return;
-        OriGramLeafEngine.scroll(dx, dy);
-        OriGramFogEngine.scroll(dx, dy);
-        if (!fallEnabled() || gestureStrength == 0) return;
+        if (effectAllowedOn(LEAVES, host)) OriGramLeafEngine.scroll(dx, dy);
+        if (effectAllowedOn(FOG, host)) OriGramFogEngine.scroll(dx, dy);
+        if (!effectAllowedOn(SNOW, host) || !fallEnabled() || gestureStrength == 0) return;
         final long now = SystemClock.uptimeMillis();
         if (now - lastMotionInput > 120) pendingX = pendingY = 0f;
         lastMotionInput = now;
@@ -2355,6 +2355,8 @@ public final class OriGramSnowEngine {
             if (!(current.getParent() instanceof View)) break;
             current = (View) current.getParent();
         }
+        if (host instanceof org.telegram.ui.ActionBar.ActionBarLayout)
+            return ((org.telegram.ui.ActionBar.ActionBarLayout) host).getLastFragment() instanceof org.telegram.ui.ChatActivity;
         org.telegram.ui.LaunchActivity launch = org.telegram.ui.LaunchActivity.instance;
         return launch != null && host == launch.getMainContainerFrameLayout()
                 && org.telegram.ui.LaunchActivity.getLastFragment() instanceof org.telegram.ui.ChatActivity;
