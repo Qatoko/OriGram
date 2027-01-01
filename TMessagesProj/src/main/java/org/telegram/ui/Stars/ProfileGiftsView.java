@@ -82,6 +82,17 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     private final Theme.ResourcesProvider resourcesProvider;
 
     private boolean active = true;
+    private boolean cardDecoration, compactCardDecoration;
+
+    /** A drawer/profile preview reuses the loaded gifts and the native flat gift renderer,
+     * but not the full-screen profile's orbit, hit targets or avatar transform. */
+    public void setCardDecoration(boolean compact) {
+        cardDecoration = true;
+        compactCardDecoration = compact;
+        setBubbles(false);
+        setActive(false);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+    }
     private float accountTransitionAlpha = 1f;
 
     public void setAccountTransitionAlpha(float alpha) {
@@ -138,6 +149,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     private void setAvatarBeat(float scale) {
         if (avatarBeat != scale) {
             avatarBeat = scale;
+            if (avatarImage == null) return;
             // round the middle while it beats; the avatar keeps its corner pivot otherwise
             avatarImage.setPivotX(scale == 1f ? 0 : avatarImage.getWidth() / 2f);
             avatarImage.setPivotY(scale == 1f ? 0 : avatarImage.getHeight() / 2f);
@@ -627,6 +639,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
+        if (cardDecoration) {
+            drawCardGifts(canvas);
+            return;
+        }
         if (bubbles) {
             layoutBubbles();
             drawBubbles(canvas, false);
@@ -730,6 +746,28 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         }
 
         canvas.restore();
+    }
+
+    private void drawCardGifts(Canvas canvas) {
+        if (gifts.isEmpty() || avatarContainer.getWidth() == 0 || getWidth() == 0) return;
+        final float cx = avatarContainer.getX() + avatarContainer.getWidth() / 2f;
+        final float cy = avatarContainer.getY() + avatarContainer.getHeight() / 2f;
+        final float radius = avatarContainer.getWidth() / 2f;
+        final float scale = compactCardDecoration ? .48f : .76f;
+        final float edge = dp(45) * scale / 2f + dp(2);
+        final int count = Math.min(6, gifts.size());
+        for (int i = 0; i < count; ++i) {
+            final Gift gift = gifts.get(i);
+            final int side = i % 2 == 0 ? -1 : 1;
+            final int row = i / 2;
+            final float dy = row == 0 ? 0f : row == 1 ? -radius * .82f : radius * .82f;
+            final float dx = radius + dp(compactCardDecoration ? 10 : 24)
+                    - (row == 0 ? 0 : dp(compactCardDecoration ? 5 : 6));
+            final float x = Math.max(edge, Math.min(getWidth() - edge, cx + side * dx));
+            final float y = Math.max(edge, Math.min(getHeight() - edge, cy + dy));
+            final float enter = gift.animatedFloat.set(1f);
+            gift.draw(canvas, x, y, scale * lerp(.5f, 1f, enter), 0f, enter, 1f);
+        }
     }
 
     private final ArrayList<Gift> sortedGifts = new ArrayList<>();
