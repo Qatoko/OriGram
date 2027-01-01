@@ -483,6 +483,24 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
             return invalidate;
         }
 
+        /** Chat annotations are drawn over quote surfaces, not under them. */
+        public boolean draw(Canvas canvas, boolean annotations) {
+            boolean invalidate = false;
+            if (!annotations) {
+                for (int i = 0; i < mLoadingCount; ++i) {
+                    mLoading.get(i).first.draw(canvas);
+                    invalidate = true;
+                }
+            }
+            for (int i = 0; i < mLinksCount; ++i) {
+                LinkSpanDrawable link = mLinks.get(i).first;
+                if ((link.getSpan() instanceof OriGramInlineActionSpan) == annotations) {
+                    invalidate = link.draw(canvas) || invalidate;
+                }
+            }
+            return invalidate;
+        }
+
         public boolean draw(Canvas canvas, Object obj) {
             boolean invalidate = false;
             for (int i = 0; i < mLoadingCount; ++i) {
