@@ -81,12 +81,15 @@ public final class OriGramSettingsCapsules {
         private final ViewGroup scroll;
         private final TextView title;
         private final Theme.ResourcesProvider provider;
+        private final OriGramPreviewEditor.FloatingHeaderGlass headerGlass;
+        private final android.graphics.Path sheetClip = new android.graphics.Path();
+        private final float[] sheetCorners = new float[8];
 
         public FloatingSheetHeader(ViewGroup scroll, Theme.ResourcesProvider provider, CharSequence label) {
             super(scroll.getContext());
             this.scroll = scroll;
             this.provider = provider;
-            scroll.setPadding(scroll.getPaddingLeft(), scroll.getPaddingTop() + AndroidUtilities.dp(48),
+            scroll.setPadding(scroll.getPaddingLeft(), scroll.getPaddingTop() + AndroidUtilities.dp(60),
                     scroll.getPaddingRight(), scroll.getPaddingBottom());
             scroll.setClipToPadding(false);
             scroll.setVerticalFadingEdgeEnabled(false);
@@ -94,8 +97,10 @@ public final class OriGramSettingsCapsules {
             title = controlSheetTitle(getContext(), provider, label);
             title.setClickable(true); // Do not activate controls hidden behind the title.
             LayoutParams params = new LayoutParams(-1, AndroidUtilities.dp(40), Gravity.TOP);
-            params.setMargins(AndroidUtilities.dp(12), AndroidUtilities.dp(4), AndroidUtilities.dp(12), 0);
+            params.setMargins(AndroidUtilities.dp(12), AndroidUtilities.dp(16), AndroidUtilities.dp(12), 0);
             addView(title, params);
+            headerGlass = new OriGramPreviewEditor.FloatingHeaderGlass(this, scroll, provider);
+            headerGlass.addCapsule(title, provider);
         }
 
         public void setTitle(CharSequence label) {
@@ -104,9 +109,37 @@ public final class OriGramSettingsCapsules {
         }
 
         public void install(BottomSheet sheet) {
+            sheet.setOriGramContentBehindHandle(true);
+            sheet.setApplyTopPadding(false);
             sheet.setCustomView(this);
             sheet.setOriGramNavigationScroll(scroll);
             scroll.setClipToPadding(false);
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            headerGlass.attach();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            headerGlass.detach();
+            super.onDetachedFromWindow();
+        }
+
+        @Override public void onDescendantInvalidated(View child, View target) {
+            super.onDescendantInvalidated(child, target);
+            if (headerGlass != null && child == scroll) headerGlass.invalidate();
+        }
+
+        @Override protected void dispatchDraw(android.graphics.Canvas canvas) {
+            int save = canvas.save();
+            float radius = Math.min(AndroidUtilities.dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP), getWidth() / 2f);
+            sheetCorners[0] = sheetCorners[1] = sheetCorners[2] = sheetCorners[3] = radius;
+            sheetClip.rewind();
+            sheetClip.addRoundRect(0, 0, getWidth(), getHeight(), sheetCorners, android.graphics.Path.Direction.CW);
+            canvas.clipPath(sheetClip);
+            super.dispatchDraw(canvas);
+            canvas.restoreToCount(save);
         }
 
         @Override protected boolean drawChild(android.graphics.Canvas canvas, View child, long drawingTime) {
