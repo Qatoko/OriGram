@@ -325,17 +325,18 @@ public class SharedConfig {
 
     // Value 3 belonged to the removed no-preview mode; never reuse it.
     public static final int BACK_TELEGRAM = 0, BACK_CLASSIC = 2, BACK_BOOK = 4,
-            BACK_DEPTH = 10, BACK_VERTICAL = 11, BACK_LIQUID = 12, BACK_CUBE = 13, BACK_SPACE = 14, BACK_CUSTOM = 15;
-    // Values 8 and 9 are retired; never reuse them.
+            BACK_DEPTH = 10, BACK_VERTICAL = 11, BACK_LIQUID = 12, BACK_CUBE = 13, BACK_SPACE = 14;
+    // Values 8, 9 and 15 are retired; never reuse them.
     public static final int BACK_PARALLAX = BACK_CLASSIC;
-    private static volatile int oriGramBackStyle = BACK_PARALLAX;
     public static final int TRANSITION_ENTER = 0, TRANSITION_EXIT = 1, TRANSITION_SYSTEM = 2;
     private static volatile int oriGramEnterStyle = BACK_PARALLAX, oriGramExitStyle = BACK_PARALLAX, oriGramSystemStyle = BACK_TELEGRAM;
 
-    public static int getOriGramBackStyle() { return oriGramBackStyle; }
+    // Compatibility for callers that set the former global style.
+    public static int getOriGramBackStyle() { return oriGramEnterStyle; }
     public static void setOriGramBackStyle(int style) {
-        oriGramBackStyle = style == BACK_CUSTOM ? BACK_CUSTOM : normalizeOriGramBackStyle(style);
-        MessagesController.getGlobalMainSettings().edit().putInt("oriGramBackStyle", oriGramBackStyle).apply();
+        setOriGramCustomTransition(TRANSITION_ENTER, style);
+        setOriGramCustomTransition(TRANSITION_EXIT, style);
+        setOriGramCustomTransition(TRANSITION_SYSTEM, style);
     }
     private static int normalizeOriGramBackStyle(int style) {
         // Retired styles fall back to Parallax.
@@ -346,13 +347,6 @@ public class SharedConfig {
 
     public static int[] oriGramTransitionStyles() {
         return new int[]{BACK_TELEGRAM, BACK_PARALLAX, BACK_DEPTH, BACK_VERTICAL, BACK_BOOK, BACK_LIQUID, BACK_CUBE, BACK_SPACE};
-    }
-
-    public static int[] oriGramTransitionModes() {
-        int[] styles = oriGramTransitionStyles();
-        int[] modes = java.util.Arrays.copyOf(styles, styles.length + 1);
-        modes[styles.length] = BACK_CUSTOM;
-        return modes;
     }
 
     public static int getOriGramCustomTransition(int scope) {
@@ -377,12 +371,11 @@ public class SharedConfig {
     }
 
     public static int resolveOriGramTransitionStyle(boolean forward) {
-        return oriGramBackStyle == BACK_CUSTOM
-                ? getOriGramCustomTransition(forward ? TRANSITION_ENTER : TRANSITION_EXIT) : oriGramBackStyle;
+        return getOriGramCustomTransition(forward ? TRANSITION_ENTER : TRANSITION_EXIT);
     }
 
     public static int resolveOriGramSystemTransitionStyle() {
-        return oriGramBackStyle == BACK_CUSTOM ? oriGramSystemStyle : oriGramBackStyle;
+        return oriGramSystemStyle;
     }
 
     public static boolean isOriGramArchiveInFolderMenu() { return oriGramArchiveInFolderMenu; }
@@ -979,15 +972,22 @@ public class SharedConfig {
             oriGramHideAllChats = preferences.getBoolean("oriGramHideAllChats", false);
             oriGramQuickArchive = preferences.getBoolean("oriGramQuickArchive", false);
             oriGramArchiveInFolderMenu = preferences.getBoolean("oriGramArchiveInFolderMenu", false);
-            int storedBackStyle = preferences.getInt("oriGramBackStyle", BACK_PARALLAX);
-            oriGramBackStyle = storedBackStyle == BACK_CUSTOM ? BACK_CUSTOM : normalizeOriGramBackStyle(storedBackStyle);
+            // Migrate the former global selector only once. A previously active custom set
+            // keeps all three saved choices; a single selected effect keeps its behavior.
+            if (preferences.contains("oriGramBackStyle")) {
+                int legacyStyle = preferences.getInt("oriGramBackStyle", BACK_PARALLAX);
+                SharedPreferences.Editor transitionMigration = preferences.edit().remove("oriGramBackStyle");
+                if (legacyStyle != 15) {
+                    int style = normalizeOriGramBackStyle(legacyStyle);
+                    transitionMigration.putInt("oriGramEnterStyle", style)
+                            .putInt("oriGramExitStyle", style).putInt("oriGramSystemStyle", style);
+                }
+                transitionMigration.apply();
+            }
             oriGramEnterStyle = normalizeOriGramBackStyle(preferences.getInt("oriGramEnterStyle", BACK_PARALLAX));
             oriGramExitStyle = normalizeOriGramBackStyle(preferences.getInt("oriGramExitStyle", BACK_PARALLAX));
             oriGramSystemStyle = normalizeOriGramBackStyle(preferences.getInt("oriGramSystemStyle", BACK_TELEGRAM));
-            if (preferences.contains("oriGramBackPreview") || storedBackStyle != oriGramBackStyle) {
-                preferences.edit().remove("oriGramBackPreview")
-                        .putInt("oriGramBackStyle", oriGramBackStyle).apply();
-            }
+            if (preferences.contains("oriGramBackPreview")) preferences.edit().remove("oriGramBackPreview").apply();
             oriGramPreventSwipeUnarchive = preferences.getBoolean("oriGramPreventSwipeUnarchive", false);
             oriGramAvatarTapAction = Math.max(AVATAR_TAP_DEFAULT, Math.min(AVATAR_TAP_PREVIEW, preferences.getInt("oriGramAvatarTapAction", AVATAR_TAP_DEFAULT)));
             oriGramFolderSelectorStyle = normalizeFolderSelectorStyle(preferences.getInt("oriGramFolderSelectorStyle", FOLDER_SELECTOR_FILL));
