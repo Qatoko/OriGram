@@ -230,6 +230,10 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     public void setCompact(boolean compact) {
         int pad = dp(compact ? 23 : OriGramSettingsCapsules.MARKED_CONTROL_SIDE_PADDING_DP);
         labels.setPadding(pad, dp(6), pad, dp(6));
+        titleView.setTextSize(compact ? OriGramSettingsCapsules.CONTROL_VALUE_SP : OriGramSettingsCapsules.CONTROL_TITLE_SP);
+        valueView.setSingleLine(!compact);
+        valueView.setMaxLines(compact ? 2 : 1);
+        valueView.setEllipsize(TextUtils.TruncateAt.END);
         for (View side : new View[]{leftArrow, arrow}) {
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) side.getLayoutParams();
             lp.width = dp(compact ? 18 : 24);
@@ -608,7 +612,6 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         paint.setStrokeCap(Paint.Cap.ROUND);
     }
 
-    /** Measure real styled labels, including replacement spans (icons), swatches and padding. */
     /** Every choice menu preserves its source capsule's width, bounded only by the window. */
     private final class ChoicePopup extends ActionBarPopupWindow.ActionBarPopupWindowLayout {
         ChoicePopup() {
@@ -662,6 +665,8 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             hostOverlay = overlay;
         }
         final boolean columns = choiceColumnSplit > 0 && choiceColumnSplit < choices.length;
+        final boolean sideBySide = columns && getWidth() >= dp(280);
+        final boolean narrow = getWidth() < dp(200);
         ChoicePopup popup = new ChoicePopup();
         final SimpleButtonMenuHost menuHost = host;
         addPopupHeading(popup);
@@ -677,7 +682,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                 private final Paint dividerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 @Override protected void dispatchDraw(Canvas canvas) {
                     super.dispatchDraw(canvas);
-                    if (getChildCount() != 2) return;
+                    if (!sideBySide || getChildCount() != 2) return;
                     View column = getChildAt(0);
                     View heading = ((LinearLayout) column).getChildAt(0);
                     float x = getWidth() / 2f;
@@ -688,16 +693,19 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                     canvas.drawLine(x, top, x, bottom, dividerPaint);
                 }
             };
-            body.setOrientation(LinearLayout.HORIZONTAL);
+            body.setOrientation(sideBySide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
             body.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             body.setGravity(Gravity.TOP);
             leftColumn = choiceColumn(leftColumnTitle);
             rightColumn = choiceColumn(rightColumnTitle);
-            LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, -2, 1f);
-            left.rightMargin = dp(3);
+            LinearLayout.LayoutParams left = sideBySide ? new LinearLayout.LayoutParams(0, -2, 1f)
+                    : new LinearLayout.LayoutParams(-1, -2);
+            if (sideBySide) left.rightMargin = dp(3);
             body.addView(leftColumn, left);
-            LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, -2, 1f);
-            right.leftMargin = dp(3);
+            LinearLayout.LayoutParams right = sideBySide ? new LinearLayout.LayoutParams(0, -2, 1f)
+                    : new LinearLayout.LayoutParams(-1, -2);
+            if (sideBySide) right.leftMargin = dp(3);
+            else right.topMargin = dp(6);
             body.addView(rightColumn, right);
             popup.addView(body, new LinearLayout.LayoutParams(-1, -2));
         }
@@ -710,12 +718,13 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             }
             row.setMinHeight(dp(46));
             row.setMaxLines(Integer.MAX_VALUE);
-            if (columns) {
+            if (columns || narrow) {
                 row.setTextSize(OriGramSettingsCapsules.CONTROL_VALUE_SP);
                 row.setMinHeight(dp(48));
             }
-            int sidePadding = dp(columns ? 4 : multiple && showChoiceChecks ? 36 : OriGramSettingsCapsules.CONTROL_RADIUS_DP);
-            row.setPadding(sidePadding, dp(columns ? 5 : 10), sidePadding, dp(columns ? 5 : 10));
+            int sidePadding = dp(sideBySide ? 4 : multiple && showChoiceChecks ? (narrow ? 29 : 36)
+                    : narrow ? 8 : OriGramSettingsCapsules.CONTROL_RADIUS_DP);
+            row.setPadding(sidePadding, dp(sideBySide ? 5 : 10), sidePadding, dp(sideBySide ? 5 : 10));
             row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), 0x00000000,
                     Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider), .12f), 0xFF000000));
             row.setFocusable(true);
