@@ -44,6 +44,127 @@ public class AutoDeleteMessagesActivity extends BaseFragment implements Notifica
     private final static int ONE_WEEK = 60 * 24 * 7;
     private final static int ONE_MONTH = 60 * 24 * 31;
 
+    /** Compact entry from Privacy settings; the standalone route remains available to other callers. */
+    public static void showPanel(BaseFragment owner) {
+        if (owner == null || owner.isFinished || owner.getParentActivity() == null) return;
+        final Context context = owner.getParentActivity();
+        final Theme.ResourcesProvider provider = owner.getResourceProvider();
+        final int current = owner.getUserConfig().getGlobalTTl();
+        if (current < 0) return;
+
+        // Same supported periods as Telegram's custom auto-delete picker.
+        final java.util.TreeSet<Integer> periods = new java.util.TreeSet<>();
+        periods.add(0);
+        for (int day = 1; day <= 7; day++) periods.add(day * ONE_DAY);
+        periods.add(2 * ONE_WEEK);
+        periods.add(3 * ONE_WEEK);
+        for (int month = 1; month <= 6; month++) periods.add(month * ONE_MONTH);
+        periods.add(365 * ONE_DAY);
+        periods.add(current);
+        final Integer[] values = periods.toArray(new Integer[0]);
+        final String[] labels = new String[values.length];
+        for (int i = 0; i < values.length; i++) {
+            labels[i] = values[i] == 0 ? LocaleController.getString(R.string.ShortMessageLifetimeForever)
+                    : LocaleController.formatTTLString(values[i] * 60);
+        }
+        final org.telegram.ui.ActionBar.BottomSheet sheet = new org.telegram.ui.ActionBar.BottomSheet(context, false, provider);
+        final org.telegram.ui.Components.OriGramSheetMotion.AnimatedScrollView scroll =
+                new org.telegram.ui.Components.OriGramSheetMotion.AnimatedScrollView(context);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setFillViewport(false);
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(4), AndroidUtilities.dp(12), AndroidUtilities.dp(8));
+        scroll.addView(content, new android.widget.ScrollView.LayoutParams(-1, -2));
+        org.telegram.ui.Components.OriGramSettingsCapsules.addControlSheetTitle(content, provider,
+                LocaleController.getString(R.string.AutoDeleteMessages));
+
+        final org.telegram.ui.Components.OriGramDropdown[] timer = new org.telegram.ui.Components.OriGramDropdown[1];
+        timer[0] = new org.telegram.ui.Components.OriGramDropdown(context, provider,
+                LocaleController.getString(R.string.MessageLifetime), labels,
+                i -> values[i] == owner.getUserConfig().getGlobalTTl(), i -> {
+            int period = values[i];
+            int previous = owner.getUserConfig().getGlobalTTl();
+            if (previous < 0 || previous == period) return;
+            Runnable save = () -> {
+                if (owner.isFinished) return;
+                saveGlobalTimer(owner, period);
+                timer[0].refresh();
+            };
+            if (previous == 0 && period > 0) {
+                new AlertDialog.Builder(context, provider)
+                        .setTitle(LocaleController.getString(R.string.MessageLifetime))
+                        .setMessage(LocaleController.formatString("AutoDeleteConfirmMessage", R.string.AutoDeleteConfirmMessage,
+                                LocaleController.formatTTLString(period * 60)))
+                        .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                        .setPositiveButton(LocaleController.getString(R.string.Enable), (dialog, which) -> save.run())
+                        .show();
+            } else {
+                save.run();
+            }
+        }, false, sheet);
+        timer[0].setLabelIcon(R.drawable.msg2_autodelete);
+        content.addView(timer[0], new LinearLayout.LayoutParams(-1, -2));
+
+        final Runnable[] afterClose = new Runnable[1];
+        org.telegram.ui.Components.OriGramActionButton apply = new org.telegram.ui.Components.OriGramActionButton(
+                context, provider, org.telegram.ui.Components.OriGramActionButton.Kind.PAGE,
+                org.telegram.messenger.OriGramSettingsStrings.ogText("auto_delete_apply_existing"));
+        apply.setOnClickListener(v -> {
+            final int period = owner.getUserConfig().getGlobalTTl();
+            if (period < 0) return;
+            afterClose[0] = () -> {
+                if (owner.isFinished) return;
+                UsersSelectActivity picker = new UsersSelectActivity(UsersSelectActivity.TYPE_AUTO_DELETE_EXISTING_CHATS);
+                picker.setCurrentAccount(owner.getCurrentAccount());
+                picker.setTtlPeriod(period);
+                picker.setDelegate((ids, flags) -> AndroidUtilities.runOnUIThread(() -> {
+                    if (ids.isEmpty()) return;
+                    for (int i = 0; i < ids.size(); i++) owner.getMessagesController().setDialogHistoryTTL(ids.get(i), period * 60);
+                    if (period > 0) {
+                        BulletinFactory.of(owner).createSimpleBulletin(R.raw.fire_on,
+                                AndroidUtilities.replaceTags(LocaleController.formatString("AutodeleteTimerEnabledForChats",
+                                        R.string.AutodeleteTimerEnabledForChats, LocaleController.formatTTLString(period * 60),
+                                        LocaleController.formatPluralString("Chats", ids.size(), ids.size())))).show();
+                    } else {
+                        BulletinFactory.of(owner).createSimpleBulletin(R.raw.fire_off,
+                                LocaleController.formatString("AutodeleteTimerDisabledForChats",
+                                        R.string.AutodeleteTimerDisabledForChats,
+                                        LocaleController.formatPluralString("Chats", ids.size(), ids.size()))).show();
+                    }
+                }, 100));
+                owner.presentFragment(picker);
+            };
+            sheet.dismiss();
+        });
+        content.addView(apply, new LinearLayout.LayoutParams(-1, -2));
+        org.telegram.ui.Components.OriGramSettingsCapsules.wrap(content, provider, null, timer[0], apply);
+        android.widget.TextView info = new android.widget.TextView(context);
+        info.setText(org.telegram.messenger.OriGramSettingsStrings.ogText("auto_delete_global_hint"));
+        info.setTextSize(13);
+        info.setGravity(Gravity.CENTER);
+        info.setTextColor(org.telegram.ui.Components.OriGramSettingsCapsules.secondaryTextColor(provider));
+        info.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(4), AndroidUtilities.dp(8), AndroidUtilities.dp(8));
+        content.addView(info, new LinearLayout.LayoutParams(-1, -2));
+        sheet.setCustomView(scroll);
+        org.telegram.ui.Components.OriGramSettingsCapsules.configureCompactControlSheet(sheet, provider);
+        sheet.setAllowNestedScroll(true);
+        owner.showDialog(sheet, dialog -> {
+            Runnable next = afterClose[0];
+            afterClose[0] = null;
+            if (next != null) AndroidUtilities.runOnUIThread(next);
+        });
+    }
+
+    private static void saveGlobalTimer(BaseFragment owner, int period) {
+        if (owner.getUserConfig().getGlobalTTl() == period) return;
+        TLMethod_messages_setDefaultHistoryTTL request = new TLMethod_messages_setDefaultHistoryTTL();
+        request.period = period * 60;
+        owner.getConnectionsManager().sendRequest(request, (response, error) -> {});
+        owner.getUserConfig().setGlobalTtl(period);
+        owner.getNotificationCenter().postNotificationName(NotificationCenter.didUpdateGlobalAutoDeleteTimer);
+    }
+
     RadioCellInternal offCell;
     RadioCellInternal afterOneDay;
     RadioCellInternal afterOneWeek;
@@ -341,15 +462,7 @@ public class AutoDeleteMessagesActivity extends BaseFragment implements Notifica
             if (arrayList.get(i).isChecked()) {
                 if (arrayList.get(i).time != startFromTtl) {
                     startFromTtl = arrayList.get(i).time;
-                    TLMethod_messages_setDefaultHistoryTTL setDefaultHistoryTTL = new TLMethod_messages_setDefaultHistoryTTL();
-                    setDefaultHistoryTTL.period = arrayList.get(i).time * 60;
-                    getConnectionsManager().sendRequest(setDefaultHistoryTTL, new RequestDelegate() {
-                        @Override
-                        public void run(TLObject response, TLRPC.TL_error error) {
-                        }
-                    });
-                    getUserConfig().setGlobalTtl(startFromTtl);
-                    NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.didUpdateGlobalAutoDeleteTimer);
+                    saveGlobalTimer(this, startFromTtl);
                 }
                 break;
             }
