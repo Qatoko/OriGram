@@ -385,29 +385,29 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                 webSessionsActivityPreload.resetFragment();
                 presentFragment(webSessionsActivityPreload);
             } else if (position == lastSeenRow) {
-                presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_LASTSEEN));
+                showSettingsSectionPanel(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_LASTSEEN), privacyIcon(position));
             } else if (position == phoneNumberRow) {
-                presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_PHONE));
+                showSettingsSectionPanel(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_PHONE), privacyIcon(position));
             } else if (position == groupsRow) {
-                presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_INVITE));
+                showSettingsSectionPanel(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_INVITE), privacyIcon(position));
             } else if (position == callsRow) {
-                presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_CALLS));
+                showSettingsSectionPanel(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_CALLS), privacyIcon(position));
             } else if (position == profilePhotoRow) {
-                presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_PHOTO));
+                showSettingsSectionPanel(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_PHOTO), privacyIcon(position));
             } else if (position == bioRow) {
-                presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_BIO));
+                showSettingsSectionPanel(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_BIO), privacyIcon(position));
             } else if (position == musicRow) {
-                presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_MUSIC));
+                showSettingsSectionPanel(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_MUSIC), privacyIcon(position));
             } else if (position == birthdayRow) {
-                presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_BIRTHDAY));
+                showSettingsSectionPanel(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_BIRTHDAY), privacyIcon(position));
             } else if (position == giftsRow) {
-                presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_GIFTS));
+                showSettingsSectionPanel(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_GIFTS), privacyIcon(position));
             } else if (position == forwardsRow) {
-                presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_FORWARDS));
+                showSettingsSectionPanel(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_FORWARDS), privacyIcon(position));
             } else if (position == voicesRow) {
-                presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_VOICE_MESSAGES));
+                showSettingsSectionPanel(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_VOICE_MESSAGES), privacyIcon(position));
             } else if (position == noncontactsRow) {
-                presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_MESSAGES));
+                showSettingsSectionPanel(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_MESSAGES), privacyIcon(position));
             } else if (position == emailLoginRow) {
                 if (currentPassword == null || currentPassword.login_email_pattern == null) {
                     return;
@@ -1103,7 +1103,11 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
             icon = privacyIcon(position);
             title = value = null;
             boolean destructive = position == contactsDeleteRow;
-            boolean panel = position == botsBiometryRow || position == autoDeleteMesages || position == paymentsClearRow;
+            boolean panel = position == botsBiometryRow || position == autoDeleteMesages || position == paymentsClearRow
+                    || position == phoneNumberRow || position == lastSeenRow || position == profilePhotoRow
+                    || position == forwardsRow || position == callsRow || position == voicesRow || position == groupsRow
+                    || position == bioRow || position == musicRow || position == birthdayRow || position == giftsRow
+                    || position == noncontactsRow;
             OriGramActionButton.Kind nextKind = destructive ? OriGramActionButton.Kind.DESTRUCTIVE
                     : panel ? OriGramActionButton.Kind.PANEL : OriGramActionButton.Kind.PAGE;
             if (button == null || kind != nextKind) {
