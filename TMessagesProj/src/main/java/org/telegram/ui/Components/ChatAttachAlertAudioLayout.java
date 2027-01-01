@@ -100,6 +100,11 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     private long oriGramSendEpoch;
     private static final String MUSIC_ORDER_SCOPE = "local_music";
     private boolean updateAfterMusicDrag;
+    private static final String PROFILE_ORDER_SCOPE = "profile_music";
+    private static final String CHAT_ORDER_SCOPE = "chat_music";
+    private static final String GLOBAL_ORDER_SCOPE = "global_music";
+    private final java.util.HashMap<Integer, String> musicOrderSections = new java.util.HashMap<>();
+    private String musicOrderQuery;
 
     private MessagesController.SavedMusicList savedMusicList;
     private ArrayList<MediaController.AudioEntry> profileEntries = new ArrayList<>();
@@ -298,16 +303,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             listView.setLayoutManager(listView.layoutManager = manager);
         }
         if (sharedSheet && parentAlert.isOriGramChatAttachment()) {
-            listView.listenReorder((section, rows) -> {
-                ArrayList<MediaController.AudioEntry> ordered = new ArrayList<>();
-                for (UItem row : rows) {
-                    if (!(row.object instanceof MediaController.AudioEntry)) return;
-                    ordered.add((MediaController.AudioEntry) row.object);
-                }
-                if (!OriGramAttachmentOrder.isPermutation(audioEntries, ordered)) return;
-                audioEntries = ordered;
-                OriGramPickerOrder.save(MUSIC_ORDER_SCOPE, ordered, entry -> entry.path);
-            });
+            listView.listenReorder(this::saveMusicOrder);
             listView.setReorderLongPressEnabled(false);
             listView.allowReorder(true);
         }
@@ -379,23 +375,110 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
 
     private void convertProfileMusicToEntries() {
         if (savedMusicList == null) return;
-        int newCount = savedMusicList.list.size();
-        if (newCount < profileEntries.size()) {
-            profileEntries.subList(newCount, profileEntries.size()).clear();
-        }
-        for (int i = 0; i < newCount; ++i) {
-            MediaController.AudioEntry entry;
-            if (i >= profileEntries.size()) {
-                profileEntries.add(entry = new MediaController.AudioEntry());
-            } else {
-                entry = profileEntries.get(i);
-            }
-            if (entry.messageObject != savedMusicList.list.get(i)) {
-                final MessageObject messageObject = savedMusicList.list.get(i);
+        // Reuse entries by message identity, not display index. Reordering or
+        // paging the profile must never change an already-selected track.
+        java.util.IdentityHashMap<MessageObject, MediaController.AudioEntry> existing =
+                new java.util.IdentityHashMap<>();
+        for (MediaController.AudioEntry entry : profileEntries) existing.put(entry.messageObject, entry);
+        ArrayList<MediaController.AudioEntry> next = new ArrayList<>();
+        for (MessageObject messageObject : savedMusicList.list) {
+            MediaController.AudioEntry entry = existing.get(messageObject);
+            if (entry == null) {
+                entry = new MediaController.AudioEntry();
                 entry.id = globalAudioMessageId--;
                 entry.messageObject = messageObject;
             }
+            next.add(entry);
         }
+        profileEntries = next;
+    }
+
+    private boolean canReorderMusicLibrary() {
+        return sharedSheet && parentAlert.isOriGramChatAttachment()
+                && !sendPressed && !oriGramCheckingAudio;
+    }
+
+    private String musicOrderPreference(String scope) {
+        if (MUSIC_ORDER_SCOPE.equals(scope)) return scope;
+        // Cloud order is local to this Telegram account; account slots can be reused.
+        return scope + ":" + UserConfig.getInstance(parentAlert.currentAccount).getClientUserId();
+    }
+
+    private static String musicOrderKey(String scope, MediaController.AudioEntry entry) {
+        if (MUSIC_ORDER_SCOPE.equals(scope)) return entry.path;
+        if (entry.messageObject == null) return null;
+        if (CHAT_ORDER_SCOPE.equals(scope)) {
+            return entry.messageObject.getDialogId() + ":" + entry.messageObject.getId();
+        }
+        TLRPC.Document document = entry.messageObject.getDocument();
+        return document == null || document.id == 0 ? null : Long.toString(document.id);
+    }
+
+    private ArrayList<MediaController.AudioEntry> musicOrderSource(String scope) {
+        if (MUSIC_ORDER_SCOPE.equals(scope)) return audioEntries;
+        if (PROFILE_ORDER_SCOPE.equals(scope)) return profileEntries;
+        if (CHAT_ORDER_SCOPE.equals(scope)) return foundInChats;
+        if (GLOBAL_ORDER_SCOPE.equals(scope)) return foundGlobal;
+        return null;
+    }
+
+    private ArrayList<MediaController.AudioEntry> orderedMusicCopy(
+            String scope, ArrayList<MediaController.AudioEntry> source) {
+        ArrayList<MediaController.AudioEntry> copy = new ArrayList<>(source);
+        if (sharedSheet && parentAlert.isOriGramChatAttachment() && !MUSIC_ORDER_SCOPE.equals(scope)) {
+            OriGramPickerOrder.apply(musicOrderPreference(scope), copy, entry -> musicOrderKey(scope, entry));
+        }
+        return copy;
+    }
+
+    private void appendMusicRows(ArrayList<UItem> items, UniversalAdapter adapter,
+                                 String scope, ArrayList<MediaController.AudioEntry> visible,
+                                 boolean updateQuery, int itemId) {
+        if (oriGramRestoredAudio) visible.removeIf(entry -> findSelectedAudio(entry) != null);
+        boolean reorder = canReorderMusicLibrary() && visible.size() >= 2
+                && (!MUSIC_ORDER_SCOPE.equals(scope) || !loadingAudio);
+        if (reorder) {
+            HashSet<String> keys = new HashSet<>();
+            for (MediaController.AudioEntry entry : visible) {
+                String key = musicOrderKey(scope, entry);
+                if (TextUtils.isEmpty(key) || !keys.add(key)) {
+                    reorder = false;
+                    break;
+                }
+            }
+        }
+        if (reorder) musicOrderSections.put(adapter.reorderSectionStart(), scope);
+        for (MediaController.AudioEntry entry : visible) {
+            if (updateQuery) entry.messageObject.setQuery(TextUtils.isEmpty(query) ? null : query);
+            UItem item = SharedAudioCell.Factory.as(entry, this::needPlayMessage)
+                    .setChecked(findSelectedAudio(entry) != null);
+            if (itemId != 0) item.setId(itemId);
+            items.add(item);
+        }
+        if (reorder) adapter.reorderSectionEnd();
+    }
+
+    private void saveMusicOrder(Integer section, ArrayList<UItem> rows) {
+        String scope = musicOrderSections.get(section);
+        if (scope == null || !TextUtils.equals(musicOrderQuery, query)) {
+            updateAfterMusicDrag = true;
+            return;
+        }
+        ArrayList<MediaController.AudioEntry> source = musicOrderSource(scope);
+        if (source == null) return;
+        ArrayList<MediaController.AudioEntry> reordered = new ArrayList<>();
+        for (UItem row : rows) {
+            if (!(row.object instanceof MediaController.AudioEntry)) return;
+            reordered.add((MediaController.AudioEntry) row.object);
+        }
+        ArrayList<MediaController.AudioEntry> full = orderedMusicCopy(scope, source);
+        if (!OriGramPickerOrder.replaceSubset(full, reordered)) {
+            updateAfterMusicDrag = true;
+            return;
+        }
+        // Keep server response order untouched: search pagination depends on its last item.
+        if (MUSIC_ORDER_SCOPE.equals(scope)) audioEntries = full;
+        OriGramPickerOrder.save(musicOrderPreference(scope), full, entry -> musicOrderKey(scope, entry));
     }
 
     private boolean needPlayMessage(MessageObject messageObject) {
@@ -423,6 +506,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        musicOrderSections.clear();
+        musicOrderQuery = query;
         // The leading row is the shared header's real spacer, as in contacts.
         // A one-pixel row can disappear during the initial negative scroll offset.
         items.add(UItem.asSpace(-100, sharedSheet ? parentAlert.getHeaderRowHeight() : dp(1)));
@@ -437,20 +522,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         }
         if (TextUtils.isEmpty(query)) {
             adapter.whiteSectionStart();
-            final boolean reorderLocal = sharedSheet && parentAlert.isOriGramChatAttachment()
-                    && !oriGramRestoredAudio && !loadingAudio && audioEntries.size() >= 2;
-            if (reorderLocal) adapter.reorderSectionStart();
-            for (int i = 0; i < audioEntries.size(); ++i) {
-                final MediaController.AudioEntry audioEntry = audioEntries.get(i);
-                if (oriGramRestoredAudio && findSelectedAudio(audioEntry) != null) continue;
-                audioEntry.messageObject.setQuery(null);
-                items.add(
-                    SharedAudioCell.Factory.as(audioEntry, this::needPlayMessage)
-                        .setChecked(findSelectedAudio(audioEntry) != null)
-                        .setId(-1)
-                );
-            }
-            if (reorderLocal) adapter.reorderSectionEnd();
+            appendMusicRows(items, adapter, MUSIC_ORDER_SCOPE,
+                    new ArrayList<>(audioEntries), true, -1);
             if (loadingAudio) {
                 items.add(UItem.asFlicker(11, FlickerLoadingView.AUDIO_TYPE));
                 items.add(UItem.asFlicker(12, FlickerLoadingView.AUDIO_TYPE));
@@ -466,14 +539,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
 
                 adapter.whiteSectionStart();
                 items.add(UItem.asHeader(45, getString(R.string.AudioSearchProfile)));
-                for (int i = 0; i < profileEntries.size(); ++i) {
-                    final MediaController.AudioEntry entry = profileEntries.get(i);
-                if (oriGramRestoredAudio && findSelectedAudio(entry) != null) continue;
-                    items.add(
-                        SharedAudioCell.Factory.as(entry, this::needPlayMessage)
-                            .setChecked(findSelectedAudio(entry) != null)
-                    );
-                }
+                appendMusicRows(items, adapter, PROFILE_ORDER_SCOPE,
+                        orderedMusicCopy(PROFILE_ORDER_SCOPE, profileEntries), false, 0);
                 if (savedMusicList.loading) {
                     items.add(UItem.asFlicker(41, FlickerLoadingView.AUDIO_TYPE));
                     items.add(UItem.asFlicker(42, FlickerLoadingView.AUDIO_TYPE));
@@ -491,15 +558,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                 }
                 adapter.whiteSectionStart();
                 items.add(UItem.asHeader((searchChatsRequestId >= 0 || loadingSearchChats) && foundInChats.isEmpty() ? 25 : 20, getString(R.string.AudioSearchChats)));
-                for (int i = 0; i < foundInChats.size(); ++i) {
-                    final MediaController.AudioEntry audioEntry = foundInChats.get(i);
-                if (oriGramRestoredAudio && findSelectedAudio(audioEntry) != null) continue;
-                    audioEntry.messageObject.setQuery(query);
-                    items.add(
-                        SharedAudioCell.Factory.as(audioEntry, this::needPlayMessage)
-                            .setChecked(findSelectedAudio(audioEntry) != null)
-                    );
-                }
+                appendMusicRows(items, adapter, CHAT_ORDER_SCOPE,
+                        orderedMusicCopy(CHAT_ORDER_SCOPE, foundInChats), true, 0);
                 if (searchChatsRequestId >= 0 || loadingSearchChats) {
                     items.add(UItem.asFlicker(21, FlickerLoadingView.AUDIO_TYPE));
                     items.add(UItem.asFlicker(22, FlickerLoadingView.AUDIO_TYPE));
@@ -514,7 +574,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             final String q = query.toLowerCase();
             final String tq = AndroidUtilities.translitSafe(q);
 
-            boolean addedHeader = false;
+            ArrayList<MediaController.AudioEntry> matching = new ArrayList<>();
             for (int i = 0; i < audioEntries.size(); ++i) {
                 final MediaController.AudioEntry audioEntry = audioEntries.get(i);
                 if (oriGramRestoredAudio && findSelectedAudio(audioEntry) != null) continue;
@@ -531,24 +591,15 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                     matches = matches || t.startsWith(q) || t.contains(" " + q) || tt.startsWith(tq) || tt.contains(" " + tq);
                 }
 
-                if (matches) {
-                    if (!addedHeader) {
-                        if (items.size() > firstIndex) {
-                            items.add(UItem.asShadow(-97, null));
-                        }
-                        adapter.whiteSectionStart();
-                        items.add(UItem.asHeader(10, getString(R.string.AudioSearchLocal)));
-                        addedHeader = true;
-                    }
-                    audioEntry.messageObject.setQuery(query);
-                    items.add(
-                        SharedAudioCell.Factory.as(audioEntry, this::needPlayMessage)
-                            .setChecked(findSelectedAudio(audioEntry) != null)
-                            .setId(10)
-                    );
-                }
+                if (matches) matching.add(audioEntry);
             }
-            adapter.whiteSectionEnd();
+            if (!matching.isEmpty()) {
+                if (items.size() > firstIndex) items.add(UItem.asShadow(-97, null));
+                adapter.whiteSectionStart();
+                items.add(UItem.asHeader(10, getString(R.string.AudioSearchLocal)));
+                appendMusicRows(items, adapter, MUSIC_ORDER_SCOPE, matching, true, 10);
+                adapter.whiteSectionEnd();
+            }
 
             if (foundInChats != null && (!foundInChats.isEmpty() || searchChatsRequestId >= 0 || loadingSearchChats)) {
                 if (items.size() > firstIndex) {
@@ -556,15 +607,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                 }
                 adapter.whiteSectionStart();
                 items.add(UItem.asHeader((searchChatsRequestId >= 0 || loadingSearchChats) && foundInChats.isEmpty() ? 25 : 20, getString(R.string.AudioSearchChats)));
-                for (int i = 0; i < foundInChats.size(); ++i) {
-                    final MediaController.AudioEntry audioEntry = foundInChats.get(i);
-                if (oriGramRestoredAudio && findSelectedAudio(audioEntry) != null) continue;
-                    audioEntry.messageObject.setQuery(query);
-                    items.add(
-                        SharedAudioCell.Factory.as(audioEntry, this::needPlayMessage)
-                            .setChecked(findSelectedAudio(audioEntry) != null)
-                    );
-                }
+                appendMusicRows(items, adapter, CHAT_ORDER_SCOPE,
+                        orderedMusicCopy(CHAT_ORDER_SCOPE, foundInChats), true, 0);
                 if (searchChatsRequestId >= 0 || loadingSearchChats) {
                     items.add(UItem.asFlicker(21, FlickerLoadingView.AUDIO_TYPE));
                     items.add(UItem.asFlicker(22, FlickerLoadingView.AUDIO_TYPE));
@@ -582,16 +626,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                 }
                 adapter.whiteSectionStart();
                 items.add(UItem.asHeader((searchGlobalRequestId >= 0 || loadingSearchGlobal) && foundGlobal.isEmpty() ? 35 : 30, getString(R.string.AudioSearchGlobal)));
-                int count = foundGlobal.size();
-                for (int i = 0; i < count; ++i) {
-                    final MediaController.AudioEntry audioEntry = foundGlobal.get(i);
-                if (oriGramRestoredAudio && findSelectedAudio(audioEntry) != null) continue;
-                    audioEntry.messageObject.setQuery(query);
-                    items.add(
-                        SharedAudioCell.Factory.as(audioEntry, this::needPlayMessage)
-                            .setChecked(findSelectedAudio(audioEntry) != null)
-                    );
-                }
+                appendMusicRows(items, adapter, GLOBAL_ORDER_SCOPE,
+                        orderedMusicCopy(GLOBAL_ORDER_SCOPE, foundGlobal), true, 0);
                 if (searchGlobalRequestId >= 0 || loadingSearchGlobal) {
                     items.add(UItem.asFlicker(31, FlickerLoadingView.AUDIO_TYPE));
                     items.add(UItem.asFlicker(32, FlickerLoadingView.AUDIO_TYPE));
@@ -714,7 +750,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
 
     private boolean onItemLongClick(UItem item, View view, int position, float x, float y) {
         if (listView.itemTouchHelper != null && listView.isReorderAllowed()
-                && TextUtils.isEmpty(query) && listView.adapter.isReorderItem(position)) {
+                && canReorderMusicLibrary() && listView.adapter.isReorderItem(position)
+                && TextUtils.equals(musicOrderQuery, query)) {
             RecyclerView.ViewHolder holder = listView.findContainingViewHolder(view);
             if (holder != null && holder.getAdapterPosition() != RecyclerView.NO_POSITION) {
                 listView.itemTouchHelper.startDrag(holder);

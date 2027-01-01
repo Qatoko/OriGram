@@ -69,6 +69,22 @@ final class OriGramPickerOrder {
         prefs().edit().putString(PREFIX + scope, result.toString()).apply();
     }
 
+    /** Replace only the matching slots; filtered-out items keep their positions. */
+    static <T> boolean replaceSubset(List<T> full, List<T> reordered) {
+        HashSet<T> keys = new HashSet<>(reordered);
+        if (keys.size() != reordered.size()) return false;
+        HashSet<T> remaining = new HashSet<>(keys);
+        for (T item : full) {
+            if (keys.contains(item) && !remaining.remove(item)) return false;
+        }
+        if (!remaining.isEmpty()) return false;
+        int next = 0;
+        for (int i = 0; i < full.size(); i++) {
+            if (keys.contains(full.get(i))) full.set(i, reordered.get(next++));
+        }
+        return true;
+    }
+
     static void reset(String scope) {
         prefs().edit().remove(PREFIX + scope).apply();
     }
