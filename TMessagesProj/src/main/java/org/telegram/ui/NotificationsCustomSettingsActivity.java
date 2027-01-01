@@ -1932,6 +1932,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
         OriGramToggleButton toggle;
         OriGramActionButton action;
         OriGramDropdown dropdown;
+        org.telegram.ui.Components.OriGramSettingsCapsules.Dependency reactionDetails;
         ItemInner item;
         int choiceId = -1;
 
@@ -2011,12 +2012,26 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                 boolean available = enabled && (type != VIEW_TYPE_CHECK2 ||
                         getNotificationsSettings().getBoolean(reactionKey(false), true));
                 dropdown.setEnabled(available);
+                if (reactionDetails != null) {
+                    reactionDetails.setExpanded(getNotificationsSettings().getBoolean(reactionKey(false), true), isLaidOut());
+                }
             }
+        }
+
+        private void removeDropdown() {
+            if (dropdown == null) return;
+            if (reactionDetails != null && dropdown.getParent() instanceof View) {
+                removeView((View) dropdown.getParent());
+                reactionDetails = null;
+            } else {
+                removeView(dropdown);
+            }
+            dropdown = null;
         }
 
         void ensureDropdown() {
             if (dropdown != null && choiceId == item.id) return;
-            if (dropdown != null) removeView(dropdown);
+            removeDropdown();
             if (action != null) { removeView(action); action = null; }
             choiceId = item.id;
             if (type == VIEW_TYPE_COLOR) {
@@ -2049,12 +2064,13 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                             getNotificationsSettings().edit().putBoolean(reactionKey(true), i == 1).apply();
                             getNotificationsController().updateServerNotificationsSettings(currentType);
                         }, false, null);
-                dropdown.setLabelIcon(R.drawable.msg_reactions);
                 dropdown.setChoiceIcons(R.drawable.msg_groups, R.drawable.msg_contacts);
                 dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
                 lp.topMargin = dp(6);
                 addView(dropdown, lp);
+                reactionDetails = org.telegram.ui.Components.OriGramSettingsCapsules.dependentRows(this, toggle, false, dropdown);
+                reactionDetails.setExpanded(getNotificationsSettings().getBoolean(reactionKey(false), true), false);
                 return;
             }
             if (item.id == 1) {
@@ -2111,7 +2127,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                 ensureDropdown();
                 dropdown.refresh();
             } else {
-                if (dropdown != null) { removeView(dropdown); dropdown = null; choiceId = -1; }
+                if (dropdown != null) { removeDropdown(); choiceId = -1; }
                 OriGramActionButton.Kind kind = type == VIEW_TYPE_EXPAND ? OriGramActionButton.Kind.EXPAND
                         : type == VIEW_TYPE_SETTING ? OriGramActionButton.Kind.PAGE
                         : type == VIEW_TYPE_BUTTON && next.id == 7 ? OriGramActionButton.Kind.DESTRUCTIVE
