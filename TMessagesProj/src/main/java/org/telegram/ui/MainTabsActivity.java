@@ -250,6 +250,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     @Override
+    protected boolean usesOriGramSystemTransitions() { return true; }
+
+    @Override
     protected boolean isForwardTabTransition(int from, int to) {
         final int[] order = oriGramTabOrder();
         int fromRank = -1, toRank = -1;
