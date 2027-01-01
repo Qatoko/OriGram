@@ -1,5 +1,15 @@
 {
   "en": {
+    "stream_compact_hint": "Play before the download completes, when possible",
+    "draft_cleanup_title": "Delete cloud drafts",
+    "draft_cleanup_empty": "No available drafts in ordinary chats",
+    "draft_cleanup_loading": "Loading drafts…",
+    "draft_cleanup_confirm": "Delete selected drafts?",
+    "draft_cleanup_scope": "Selected cloud drafts will be deleted from all your devices.",
+    "draft_cleanup_removed": "Drafts deleted:",
+    "speak_message": "Read aloud",
+    "stop_speech": "Stop reading",
+    "speech_unavailable": "Text-to-speech is unavailable",
     "native_holiday_drawer_newyear": "New Year icons",
     "native_holiday_drawer_valentine": "Valentine’s Day icons",
     "native_holiday_drawer_halloween": "Halloween icons",
@@ -555,6 +565,16 @@
     "auto_delete_global_hint": "Applies to new chats you start."
   },
   "ru": {
+    "stream_compact_hint": "Воспроизводить до завершения загрузки, если возможно",
+    "draft_cleanup_title": "Удалить облачные черновики",
+    "draft_cleanup_empty": "Нет черновиков в обычных чатах",
+    "draft_cleanup_loading": "Загрузка черновиков…",
+    "draft_cleanup_confirm": "Удалить выбранные черновики?",
+    "draft_cleanup_scope": "Выбранные облачные черновики будут удалены со всех ваших устройств.",
+    "draft_cleanup_removed": "Удалено черновиков:",
+    "speak_message": "Озвучить",
+    "stop_speech": "Остановить озвучивание",
+    "speech_unavailable": "Озвучивание недоступно",
     "native_holiday_drawer_newyear": "Новогодние иконки",
     "native_holiday_drawer_valentine": "Иконки 14 февраля",
     "native_holiday_drawer_halloween": "Иконки Хэллоуина",
