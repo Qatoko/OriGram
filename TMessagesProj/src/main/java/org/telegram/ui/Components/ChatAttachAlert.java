@@ -123,6 +123,8 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
+import org.telegram.ui.ActionBar.ActionBarPopupWindow;
+import org.telegram.ui.ActionBar.MenuOverlayHost;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BackDrawable;
@@ -222,6 +224,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     public static final int LAYOUT_TYPE_LINK = 15;
     public static final int LAYOUT_TYPE_RICH = 16;
     public static final int LAYOUT_TYPE_MONEY = 17;
+    private static final int LAYOUT_TYPE_BOTS = 18;
 
     private static final int ANIMATOR_ID_CAPTION_ABOVE = 0;
     private static final int ANIMATOR_ID_CAPTION_VISIBLE = 1;
@@ -1639,7 +1642,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
 
         void updateCheckedState(boolean animate) {
-            final boolean checked = currentId == selectedId;
+            final boolean checked = currentId == selectedId || currentId == LAYOUT_TYPE_BOTS && selectedId < 0;
             glassTabView.setSelected(checked, animate);
         }
 
@@ -1661,77 +1664,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
-    private class AttachBotButton extends AttachButtonBase {
-        private TLGen_User currentUser;
-        private TLGen_AttachMenuBot attachMenuBot;
-
-        public AttachBotButton(Context context) {
-            super(context);
-
-            setWillNotDraw(false);
-            setFocusable(true);
-            setFocusableInTouchMode(true);
-
-            glassTabView = GlassTabView.createAttachBotTab(context, resourcesProvider);
-            glassTabView.getBackupImageView().imageReceiver.setDelegate((imageReceiver1, set, thumb, memCache) -> {
-                Drawable drawable = imageReceiver1.getDrawable();
-                if (drawable instanceof RLottieDrawable) {
-                    ((RLottieDrawable) drawable).setCustomEndFrame(0);
-                    ((RLottieDrawable) drawable).stop();
-                    ((RLottieDrawable) drawable).setProgress(0, false);
-                }
-            });
-            addView(glassTabView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        }
-
-        @Override
-        protected void onAttachedToWindow() {
-            super.onAttachedToWindow();
-            updateCheckedState(false);
-        }
-
-        void updateCheckedState(boolean animate) {
-            final boolean checked = attachMenuBot != null && -currentUser.id == selectedId;
-            glassTabView.setSelected(checked, animate);
-
-            RLottieDrawable drawable = glassTabView.getBackupImageView().getImageReceiver().getLottieAnimation();
-            if (animate) {
-                if (checked && drawable != null) {
-                    drawable.setAutoRepeat(0);
-                    drawable.setCustomEndFrame(-1);
-                    drawable.setProgress(0, false);
-                    drawable.start();
-                }
-            } else {
-                if (drawable != null) {
-                    drawable.stop();
-                    drawable.setProgress(0, false);
-                }
-            }
-        }
-
-        public void setUser(TLGen_User user) {
-            if (user == null) {
-                return;
-            }
-            glassTabView.setAttachBotUser(user, currentAccount);
-            currentUser = user;
-            attachMenuBot = null;
-            glassTabView.setSelected(false, false);
-            invalidate();
-        }
-
-        public void setAttachBot(TLGen_User user, TLGen_AttachMenuBot bot) {
-            if (user == null || bot == null) {
-                return;
-            }
-            glassTabView.setAttachBot(user, bot, currentAccount);
-            currentUser = user;
-            attachMenuBot = bot;
-            glassTabView.setSelected(false, false);
-            invalidate();
-        }
-    }
 
     public ChatAttachAlert(Context context, final BaseFragment parentFragment, boolean forceDarkTheme, boolean showingFromDialog) {
         this(context, parentFragment, forceDarkTheme, showingFromDialog, true, null);
@@ -2974,7 +2906,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             if (view instanceof AttachButton) {
                 final Activity activity = lastFragment.getParentActivity();
                 int num = view.getTag() instanceof Integer ? (Integer) view.getTag() : -1;
-                if (num == 1) {
+                if (num == LAYOUT_TYPE_BOTS) {
+                    openOriGramBotGrid(view);
+                    return;
+                } else if (num == 1) {
                     if (!photosEnabled && !videosEnabled && checkCanRemoveRestrictionsByBoosts()) {
                         return;
                     }
@@ -3109,28 +3044,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 } else if (view.getTag() instanceof Integer) {
                     delegate.didPressedButton((Integer) view.getTag(), true, true, 0, 0, 0, isCaptionAbove(), false, 0);
                 }
-            } else if (view instanceof AttachBotButton) {
-                AttachBotButton button = (AttachBotButton) view;
-                if (button.attachMenuBot != null) {
-                    if (button.attachMenuBot.inactive) {
-                        WebAppDisclaimerAlert.show(getContext(), (allowSendMessage) -> {
-                            TLMethod_messages_toggleBotInAttachMenu botRequest = new TLMethod_messages_toggleBotInAttachMenu();
-                            botRequest.bot = MessagesController.getInstance(currentAccount).getInputUser(button.attachMenuBot.bot_id);
-                            botRequest.enabled = true;
-                            botRequest.write_allowed = true;
-                            ConnectionsManager.getInstance(currentAccount).sendRequest(botRequest, (response2, error2) -> AndroidUtilities.runOnUIThread(() -> {
-                                button.attachMenuBot.inactive = button.attachMenuBot.side_menu_disclaimer_needed = false;
-                                showBotLayout(button.attachMenuBot.bot_id, true);
-                                MediaDataController.getInstance(currentAccount).updateAttachMenuBotsInCache();
-                            }), ConnectionsManager.RequestFlagInvokeAfter | ConnectionsManager.RequestFlagFailOnServerErrors);
-                        }, null, null);
-                    } else {
-                        showBotLayout(button.attachMenuBot.bot_id, true);
-                    }
-                } else {
-                    delegate.didSelectBot(button.currentUser);
-                    dismiss();
-                }
+
             }
 
             int left = view.getLeft();
@@ -3141,17 +3055,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             } else if (right + extra > buttonsRecyclerView.getMeasuredWidth()) {
                 buttonsRecyclerView.smoothScrollBy(right + extra - buttonsRecyclerView.getMeasuredWidth(), 0);
             }
-        });
-        buttonsRecyclerView.setOnItemLongClickListener((view, position) -> {
-            if (view instanceof AttachBotButton) {
-                AttachBotButton button = (AttachBotButton) view;
-                if (destroyed || button.currentUser == null) {
-                    return false;
-                }
-                onLongClickBotButton(button.attachMenuBot, button.currentUser);
-                return true;
-            }
-            return false;
         });
 
         botMainButtonTextView = new AnimatedTextView(context, true, false, true);
@@ -4185,6 +4088,143 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private boolean isLightStatusBar() {
         int color = getThemedColor(forceDarkTheme ? Theme.key_voipgroup_listViewBackground : Theme.key_dialogBackground);
         return ColorUtils.calculateLuminance(color) > 0.7f;
+    }
+
+    /** The bot collection uses the same upward glass menu as other floating pills. */
+    private void openOriGramBotGrid(View anchor) {
+        if (buttonsAdapter == null || destroyed || nextAttachLayout != null) return;
+        final SimpleActionBarMenuOverlay overlay = getHeaderMenuOverlay();
+        if (overlay == null) return;
+        final OriGramBotGrid grid = new OriGramBotGrid(getContext());
+        final java.util.HashSet<Long> added = new java.util.HashSet<>();
+        for (TLGen_AttachMenuBot bot : buttonsAdapter.attachMenuBots) {
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(bot.bot_id);
+            if (user != null && added.add(user.id)) grid.addBot(user, bot);
+        }
+        if (buttonsAdapter.hasInlineBots()) {
+            for (TLGen_TopPeer peer : MediaDataController.getInstance(currentAccount).inlineBots) {
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(peer.peer.user_id);
+                if (user != null && added.add(user.id)) grid.addBot(user, null);
+            }
+        }
+        if (grid.getChildCount() == 0) return;
+        final ActionBarPopupWindow.ActionBarPopupWindowLayout popup =
+                new ActionBarPopupWindow.ActionBarPopupWindowLayout(getContext(), resourcesProvider);
+        popup.addView(grid);
+        overlay.open(new OriGramBotMenuHost(anchor), popup);
+    }
+
+    private void openOriGramBot(TLGen_AttachMenuBot bot, TLGen_User user) {
+        if (destroyed || user == null) return;
+        if (bot != null) {
+            if (bot.inactive) {
+                WebAppDisclaimerAlert.show(getContext(), (allowSendMessage) -> {
+                    TLMethod_messages_toggleBotInAttachMenu botRequest = new TLMethod_messages_toggleBotInAttachMenu();
+                    botRequest.bot = MessagesController.getInstance(currentAccount).getInputUser(bot.bot_id);
+                    botRequest.enabled = true;
+                    botRequest.write_allowed = true;
+                    ConnectionsManager.getInstance(currentAccount).sendRequest(botRequest, (response2, error2) -> AndroidUtilities.runOnUIThread(() -> {
+                        bot.inactive = bot.side_menu_disclaimer_needed = false;
+                        showBotLayout(bot.bot_id, true);
+                        MediaDataController.getInstance(currentAccount).updateAttachMenuBotsInCache();
+                    }), ConnectionsManager.RequestFlagInvokeAfter | ConnectionsManager.RequestFlagFailOnServerErrors);
+                }, null, null);
+            } else {
+                showBotLayout(bot.bot_id, true);
+            }
+        } else {
+            delegate.didSelectBot(user);
+            dismiss();
+        }
+    }
+
+    private final class OriGramBotGrid extends ViewGroup {
+        private final int gap = dp(8), inset = dp(8);
+        private int columns, cellWidth, cellHeight;
+        OriGramBotGrid(Context context) { super(context); }
+
+        void addBot(TLGen_User user, TLGen_AttachMenuBot bot) {
+            final FrameLayout tile = new FrameLayout(getContext());
+            final String name = bot == null ? UserObject.getUserName(user) : bot.short_name;
+            tile.setBackground(Theme.createRoundRectDrawable(dp(16),
+                    Theme.multAlpha(getThemedColor(Theme.key_dialogTextBlack), .055f)));
+            final BackupImageView avatar = new BackupImageView(getContext());
+            final AvatarDrawable placeholder = new AvatarDrawable();
+            placeholder.setInfo(currentAccount, user);
+            avatar.setForUserOrChat(user, placeholder);
+            avatar.setRoundRadius(dp(22));
+            tile.addView(avatar, LayoutHelper.createFrame(44, 44, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 10, 0, 0));
+            final TextView label = new TextView(getContext());
+            label.setText(name);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            label.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+            label.setGravity(Gravity.CENTER);
+            label.setMaxLines(2);
+            label.setEllipsize(TextUtils.TruncateAt.END);
+            tile.addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 32, Gravity.BOTTOM, 4, 0, 4, 6));
+            tile.setContentDescription(name);
+            tile.setFocusable(true);
+            tile.setOnClickListener(v -> {
+                if (headerMenuOverlay != null) headerMenuOverlay.close(true);
+                openOriGramBot(bot, user);
+            });
+            tile.setOnLongClickListener(v -> {
+                if (headerMenuOverlay != null) headerMenuOverlay.close(true);
+                onLongClickBotButton(bot, user);
+                return true;
+            });
+            addView(tile, new ViewGroup.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            final int mode = MeasureSpec.getMode(widthSpec);
+            final int available = mode == MeasureSpec.UNSPECIFIED
+                    ? Math.max(0, AndroidUtilities.displaySize.x - dp(32)) : MeasureSpec.getSize(widthSpec);
+            columns = Math.max(1, Math.min(3, getChildCount()));
+            final int width = mode == MeasureSpec.EXACTLY ? available : Math.min(dp(112) * columns + inset * 2 + gap * (columns - 1), available);
+            cellWidth = Math.max(0, (width - inset * 2 - gap * (columns - 1)) / columns);
+            cellHeight = dp(98);
+            final int rows = (getChildCount() + columns - 1) / columns;
+            for (int i = 0; i < getChildCount(); i++) {
+                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(cellWidth, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(cellHeight, MeasureSpec.EXACTLY));
+            }
+            setMeasuredDimension(width, resolveSize(inset * 2 + rows * cellHeight + Math.max(0, rows - 1) * gap, heightSpec));
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            for (int i = 0; i < getChildCount(); i++) {
+                final int count = Math.min(columns, getChildCount() - i / columns * columns);
+                final int start = (getWidth() - count * cellWidth - (count - 1) * gap) / 2;
+                final int x = start + i % columns * (cellWidth + gap);
+                final int y = inset + i / columns * (cellHeight + gap);
+                getChildAt(i).layout(x, y, x + cellWidth, y + cellHeight);
+            }
+        }
+    }
+
+    private final class OriGramBotMenuHost implements MenuOverlayHost {
+        private final View anchor;
+        private SimpleActionBarMenuOverlay overlay;
+        OriGramBotMenuHost(View anchor) { this.anchor = anchor; }
+        @Override public View getMenuHostView() { return anchor; }
+        @Override public BlurredBackgroundDrawable createMenuGlass(View owner) { return simpleActionBar.createMenuGlass(owner); }
+        @Override public org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider getMenuGlassColorProvider() { return simpleActionBar.getMenuGlassColorProvider(); }
+        @Override public org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider getButtonsGlassColorProvider() { return BlurredBackgroundProviderImpl.mainTabs(resourcesProvider); }
+        @Override public int getButtonsGlassBackgroundColor() { return simpleActionBar.getButtonsGlassBackgroundColor(); }
+        @Override public boolean hasMenuGlassStroke() { return simpleActionBar.hasMenuGlassStroke(); }
+        @Override public void setMenuGlassFrostedProgress(float progress) {}
+        @Override public boolean getMenuItemGlassRect(ActionBarMenuItem item, RectF out) {
+            out.set(0, 0, anchor.getWidth(), anchor.getHeight());
+            return true;
+        }
+        @Override public View getMenuView() { return anchor; }
+        @Override public void setMenuOverlay(SimpleActionBarMenuOverlay overlay, ActionBarMenuItem item) { this.overlay = overlay; }
+        @Override public SimpleActionBarMenuOverlay getOpenMenuOverlay() { return overlay; }
+        @Override public Theme.ResourcesProvider getMenuResourcesProvider() { return resourcesProvider; }
+        @Override public boolean isMenuFromPillBelow() { return true; }
+        @Override public float getMenuAnchorCornerRadius() { return dp(24); }
+        @Override public boolean keepsButtonGlassUnderMenu() { return true; }
     }
 
     public void onLongClickBotButton(TLGen_AttachMenuBot attachMenuBot, TLGen_User currentUser) {
@@ -7291,8 +7331,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             View child = buttonsRecyclerView.getChildAt(a);
             if (child instanceof AttachButton) {
                 ((AttachButton) child).updateCheckedState(true);
-            } else if (child instanceof AttachBotButton) {
-                ((AttachBotButton) child).updateCheckedState(true);
             }
         }
     }
@@ -7364,6 +7402,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         botProgressView.setScaleX(0.1f);
         botProgressView.setScaleY(0.1f);
         botProgressView.setVisibility(View.GONE);
+        resetFullscreenTabsMotion();
         buttonsRecyclerViewWrapper.setAlpha(1f);
         buttonsRecyclerViewWrapper.setTranslationY(botMainButtonOffsetY);
         for (int i = 0; i < botAttachLayouts.size(); i++) {
@@ -7373,6 +7412,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         selectedId = newId;
         updateButtonsCheckedState();
         nextAttachLayout = layout;
+        if (headerMenuOverlay != null && headerMenuOverlay.isOpened()) headerMenuOverlay.close(false);
         if (simpleActionBar != null) {
             simpleActionBar.closeMenuOverlay(false);
         }
@@ -9668,6 +9708,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     /** The immediate caption path must settle the same tabs as the animated path. */
     private void settleCaptionTypeButtons(boolean show) {
+        resetFullscreenTabsMotion();
         if (!typeButtonsAvailable || (currentAttachLayout != null && !currentAttachLayout.shouldHideBottomButtons())) {
             return;
         }
@@ -10180,9 +10221,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (view instanceof AttachButton) {
             AttachButton button = (AttachButton) view;
             //button.textView.setTextColor(ColorUtils.blendARGB(getThemedColor(Theme.key_dialogTextGray2), getThemedColor(button.textKey), button.animatorChecked.getFloatValue()));
-        } else if (view instanceof AttachBotButton) {
-            AttachBotButton button = (AttachBotButton) view;
-            //button.nameTextView.setTextColor(ColorUtils.blendARGB(getThemedColor(Theme.key_dialogTextGray2), button.textColor, button.animatorChecked.getFloatValue()));
+
         }
     }
 
@@ -10622,6 +10661,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         m.put(oriGramChatKeyboardProgress);
         if (hasFullscreenChromeMorph()) {
             updateFullscreenTabs(attachmentFullscreenChromeProgress(m));
+        } else if (oriGramFullscreenTabsTarget != -1) {
+            resetFullscreenTabsMotion();
         }
         if (hasSharedAttachmentHandle()) {
             // Square the corners as the header meets the status bar; restore them on the way down.
@@ -13212,16 +13253,61 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && buttonsRecyclerViewWrapper != null && !isDismissed();
     }
 
-    /** Fade the fixed bottom tabs in place: the sheet's upper edge is the only moving boundary. */
-    private void updateFullscreenTabs(float progress) {
-        if (!canAnimateFullscreenTabs()) return;
-        final float hidden = Math.max(0f, Math.min(1f, progress));
-        buttonsRecyclerViewWrapper.setAlpha(1f - hidden);
-        buttonsRecyclerViewWrapper.setTranslationY(0f);
-        final int visibility = hidden >= 1f ? View.INVISIBLE : View.VISIBLE;
-        if (buttonsRecyclerViewWrapper.getVisibility() != visibility) {
-            buttonsRecyclerViewWrapper.setVisibility(visibility);
+    private ValueAnimator oriGramFullscreenTabsAnimator;
+    private int oriGramFullscreenTabsTarget = -1;
+
+    private void resetFullscreenTabsMotion() {
+        oriGramFullscreenTabsTarget = -1;
+        if (oriGramFullscreenTabsAnimator != null) {
+            final ValueAnimator old = oriGramFullscreenTabsAnimator;
+            oriGramFullscreenTabsAnimator = null;
+            old.cancel();
         }
+    }
+
+    /** The sheet edge selects a state, never the animation's instantaneous position.
+     * Reverse smoothly from the current offset if the user changes direction. */
+    private void updateFullscreenTabs(float progress) {
+        if (!canAnimateFullscreenTabs() || currentSheetAnimationType == 1 || typeButtonsHidden) {
+            resetFullscreenTabsMotion();
+            return;
+        }
+        final int target = progress >= (oriGramFullscreenTabsTarget == 1 ? .40f : .60f) ? 1 : 0;
+        if (oriGramFullscreenTabsTarget == target) return;
+        resetFullscreenTabsMotion();
+        oriGramFullscreenTabsTarget = target;
+        final float travel = Math.max(dp(70), buttonsRecyclerViewWrapper.getHeight()) + Math.max(0, sheetMetrics.insetBottom);
+        final float to = target == 1 ? travel : 0f;
+        final float from = buttonsRecyclerViewWrapper.getVisibility() != View.VISIBLE
+                ? travel : Math.max(0f, Math.min(travel, buttonsRecyclerViewWrapper.getTranslationY()));
+        if (target == 1 && headerMenuOverlay != null && headerMenuOverlay.isOpened()) headerMenuOverlay.close(true);
+        buttonsRecyclerViewWrapper.setAlpha(1f);
+        if (Math.abs(to - from) < 1f) {
+            buttonsRecyclerViewWrapper.setTranslationY(to);
+            buttonsRecyclerViewWrapper.setVisibility(target == 1 ? View.INVISIBLE : View.VISIBLE);
+            return;
+        }
+        buttonsRecyclerViewWrapper.setTranslationY(from);
+        buttonsRecyclerViewWrapper.setVisibility(View.VISIBLE);
+        final ValueAnimator animator = ValueAnimator.ofFloat(from, to);
+        oriGramFullscreenTabsAnimator = animator;
+        animator.setDuration(Math.max(80, Math.round(220f * Math.abs(to - from) / travel)));
+        animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        animator.addUpdateListener(a -> {
+            if (oriGramFullscreenTabsAnimator != a) return;
+            buttonsRecyclerViewWrapper.setTranslationY((float) a.getAnimatedValue());
+            containerView.invalidate();
+        });
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                if (oriGramFullscreenTabsAnimator != animation) return;
+                oriGramFullscreenTabsAnimator = null;
+                buttonsRecyclerViewWrapper.setTranslationY(to);
+                buttonsRecyclerViewWrapper.setVisibility(target == 1 ? View.INVISIBLE : View.VISIBLE);
+                containerView.invalidate();
+            }
+        });
+        animator.start();
     }
 
     /**
@@ -13501,6 +13587,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      * listeners find nothing of theirs to finish.
      */
     private void resetForOpen() {
+        resetFullscreenTabsMotion();
         ++attachmentFocusGeneration;
         // A predictive close may interrupt the open spring's settling animation.
         // Its last frames must never translate the retained gallery on a new open.
@@ -14043,6 +14130,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             animated = false;
         }
         typeButtonsHidden = hidden;
+        resetFullscreenTabsMotion();
         if (!typeButtonsAvailable) {
             return;
         }
@@ -14252,13 +14340,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private class ButtonsAdapter extends RecyclerListView.SelectionAdapter {
-        private final static int VIEW_TYPE_BUTTON = 0, VIEW_TYPE_BOT_BUTTON = 1;
+        private final static int VIEW_TYPE_BUTTON = 0;
 
         private Context mContext;
         private int galleryButton;
 
-        private int attachBotsStartRow;
-        private int attachBotsEndRow;
+        private int botsButton;
         private List<TLGen_AttachMenuBot> attachMenuBots = new ArrayList<>();
 
         private int documentButton;
@@ -14286,15 +14373,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         private int spreadAdd, spreadRemainder, spreadCount;
 
         private CharSequence getTabLabel(int position) {
-            if (getItemViewType(position) == VIEW_TYPE_BOT_BUTTON) {
-                if (position >= attachBotsStartRow && position < attachBotsEndRow) {
-                    return attachMenuBots.get(position - attachBotsStartRow).short_name;
-                }
-                final int index = position - buttonsCount;
-                final ArrayList<TLGen_TopPeer> inlineBots = MediaDataController.getInstance(currentAccount).inlineBots;
-                final TLGen_User user = index >= 0 && index < inlineBots.size() ? MessagesController.getInstance(currentAccount).getUser(inlineBots.get(index).peer.user_id) : null;
-                return user != null ? org.telegram.messenger.ContactsController.formatName(user.first_name, user.last_name) : "";
-            }
+            if (position == botsButton) return getString(R.string.FilterBots);
             if (position == galleryButton) return getString(R.string.ChatGallery);
             if (position == moneyButton) return getString(R.string.WalletAttachMoney);
             if (position == documentButton) return getString(R.string.ChatDocument);
@@ -14353,16 +14432,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            View view;
-            switch (viewType) {
-                case VIEW_TYPE_BUTTON:
-                    view = new AttachButton(mContext);
-                    break;
-                case VIEW_TYPE_BOT_BUTTON:
-                default:
-                    view = new AttachBotButton(mContext);
-                    break;
-            }
+            View view = new AttachButton(mContext);
             view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             view.setFocusable(true);
             view.setLayoutParams(new RecyclerView.LayoutParams(LayoutHelper.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -14377,7 +14447,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     attachButton.glassTabView.onPreBind();
                     boolean err = false;
                     boolean needPremium = false;
-                    if (position == galleryButton) {
+                    if (position == botsButton) {
+                        attachButton.setTextAndIcon(LAYOUT_TYPE_BOTS, getString(R.string.FilterBots), GlassTabView.TabAnimation.ORIGRAM_BOTS);
+                        attachButton.setTag(LAYOUT_TYPE_BOTS);
+                    } else if (position == galleryButton) {
                         attachButton.setTextAndIcon(1, getString(R.string.ChatGallery), GlassTabView.TabAnimation.GALLERY);
                         attachButton.setTag(1);
                         err = !checkPhotoAndCameraPermission(mContext);
@@ -14431,27 +14504,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     // a recycled button (a rebind of all, e.g. after a permission prompt) takes this tab's selection
                     attachButton.updateCheckedState(false);
                     break;
-                case VIEW_TYPE_BOT_BUTTON:
-                    AttachBotButton child = (AttachBotButton) holder.itemView;
-                    child.glassTabView.onPreBind();
-                    if (position >= attachBotsStartRow && position < attachBotsEndRow) {
-                        position -= attachBotsStartRow;
-                        child.setTag(position);
-                        TLGen_AttachMenuBot bot = attachMenuBots.get(position);
-                        child.setAttachBot(MessagesController.getInstance(currentAccount).getUser(bot.bot_id), bot);
-                        naturalWidths.put(position + attachBotsStartRow, (int) child.glassTabView.measureAttachTabWidth());
-                        child.glassTabView.setAdditionalWidth(getAdditionalWidth(position + attachBotsStartRow));
-                        child.updateCheckedState(false);
-                        break;
-                    }
 
-                    position -= buttonsCount;
-                    child.setTag(position);
-                    child.setUser(MessagesController.getInstance(currentAccount).getUser(MediaDataController.getInstance(currentAccount).inlineBots.get(position).peer.user_id));
-                    naturalWidths.put(position + buttonsCount, (int) child.glassTabView.measureAttachTabWidth());
-                    child.glassTabView.setAdditionalWidth(getAdditionalWidth(position + buttonsCount));
-                    child.updateCheckedState(false);
-                    break;
             }
         }
 
@@ -14467,11 +14520,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
         @Override
         public int getItemCount() {
-            int count = buttonsCount;
-            if (editingMessageObject == null && baseFragment instanceof ChatActivity && !articlePicker && !isPollAttach) {
-                count += MediaDataController.getInstance(currentAccount).inlineBots.size();
-            }
-            return count;
+            return buttonsCount;
         }
 
         @Override
@@ -14490,8 +14539,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             linksButton = -1;
             richButton = -1;
             emojiButton = -1;
-            attachBotsStartRow = -1;
-            attachBotsEndRow = -1;
+            botsButton = -1;
+            attachMenuBots.clear();
             moneyButton = -1;
 
             if (articlePicker || isPollAttach) {
@@ -14571,21 +14620,26 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     if (baseFragment instanceof ChatActivity && !((ChatActivity) baseFragment).isInScheduleMode() && !((ChatActivity) baseFragment).isSecretChat() && ((ChatActivity) baseFragment).getChatMode() != ChatActivity.MODE_QUICK_REPLIES) {
                         ChatActivity chatActivity = (ChatActivity) baseFragment;
 
-                        attachBotsStartRow = buttonsCount;
-                        attachMenuBots.clear();
                         for (TLGen_AttachMenuBot bot : MediaDataController.getInstance(currentAccount).getAttachMenuBots().bots) {
                             if (bot.show_in_attach_menu && MediaDataController.canShowAttachMenuBot(bot, chatActivity.getCurrentChat() != null ? chatActivity.getCurrentChat() : chatActivity.getCurrentUser())) {
                                 attachMenuBots.add(bot);
                             }
                         }
 
-                        buttonsCount += attachMenuBots.size();
-                        attachBotsEndRow = buttonsCount;
+
                     }
                 }
             }
+            if (!attachMenuBots.isEmpty() || hasInlineBots()) {
+                botsButton = buttonsCount++;
+            }
             naturalWidths.clear();
             super.notifyDataSetChanged();
+        }
+
+        boolean hasInlineBots() {
+            return editingMessageObject == null && baseFragment instanceof ChatActivity && !articlePicker && !isPollAttach
+                    && !MediaDataController.getInstance(currentAccount).inlineBots.isEmpty();
         }
 
         public int getButtonsCount() {
@@ -14594,13 +14648,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
         @Override
         public int getItemViewType(int position) {
-            if (position < buttonsCount) {
-                if (position >= attachBotsStartRow && position < attachBotsEndRow) {
-                    return VIEW_TYPE_BOT_BUTTON;
-                }
-                return VIEW_TYPE_BUTTON;
-            }
-            return VIEW_TYPE_BOT_BUTTON;
+            return VIEW_TYPE_BUTTON;
         }
     }
 
@@ -14955,6 +15003,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (oriGramAttachmentMinimized && oriGramChatKeyboardMode
                 || supportsOriGramAttachmentBack() && isOriGramAttachmentImeVisible()) {
             hideOriGramAttachmentIme();
+            return;
+        }
+        if (headerMenuOverlay != null && headerMenuOverlay.isOpened()) {
+            headerMenuOverlay.close(true);
             return;
         }
         if (simpleHeader && simpleActionBar != null && simpleActionBar.onBackPressed()) {
