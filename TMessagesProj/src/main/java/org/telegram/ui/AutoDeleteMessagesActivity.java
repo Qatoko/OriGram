@@ -76,8 +76,9 @@ public class AutoDeleteMessagesActivity extends BaseFragment implements Notifica
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(4), AndroidUtilities.dp(12), AndroidUtilities.dp(8));
         scroll.addView(content, new android.widget.ScrollView.LayoutParams(-1, -2));
-        org.telegram.ui.Components.OriGramSettingsCapsules.addControlSheetTitle(content, provider,
-                LocaleController.getString(R.string.AutoDeleteMessages));
+        org.telegram.ui.Components.OriGramSettingsCapsules.FloatingSheetHeader header =
+                new org.telegram.ui.Components.OriGramSettingsCapsules.FloatingSheetHeader(
+                        scroll, provider, LocaleController.getString(R.string.AutoDeleteMessages));
 
         final org.telegram.ui.Components.OriGramDropdown[] timer = new org.telegram.ui.Components.OriGramDropdown[1];
         timer[0] = new org.telegram.ui.Components.OriGramDropdown(context, provider,
@@ -146,8 +147,8 @@ public class AutoDeleteMessagesActivity extends BaseFragment implements Notifica
         info.setTextColor(org.telegram.ui.Components.OriGramSettingsCapsules.secondaryTextColor(provider));
         info.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(4), AndroidUtilities.dp(8), AndroidUtilities.dp(8));
         content.addView(info, new LinearLayout.LayoutParams(-1, -2));
-        sheet.setCustomView(scroll);
         org.telegram.ui.Components.OriGramSettingsCapsules.configureCompactControlSheet(sheet, provider);
+        header.install(sheet);
         sheet.setAllowNestedScroll(true);
         owner.showDialog(sheet, dialog -> {
             Runnable next = afterClose[0];
