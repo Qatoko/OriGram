@@ -653,7 +653,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             scroll.setClipToPadding(false);
             scroll.setVerticalScrollBarEnabled(false);
             addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-            floatHeaderAboveScroll(strip, scroll, dp(OriGramPreviewEditor.TAB_HEIGHT + OriGramPreviewLayout.TAB_BOTTOM_DP));
+            floatHeadersAboveBody(scroll, scroll, dp(OriGramPreviewLayout.HEADER_DP
+                    + OriGramPreviewEditor.TAB_HEIGHT + OriGramPreviewLayout.TAB_BOTTOM_DP), header, strip);
             setResetHold((x, y) -> {
                 View control = findResetTarget(scroll, x, y);
                 if (control == null || !OriGramPreviewEditor.resetHit(control, x, y)
