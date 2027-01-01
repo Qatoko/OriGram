@@ -76,7 +76,7 @@ public final class OriGramSettingsCapsules {
     }
 
     /** Fixed capsule above the scroll viewport; the first row starts below it,
-     * but subsequent rows can pass behind it without a gradient or hard seam. */
+     * but subsequent rows can pass behind it with native edge protection. */
     public static final class FloatingSheetHeader extends android.widget.FrameLayout {
         private final ViewGroup scroll;
         private final TextView title;
@@ -143,11 +143,17 @@ public final class OriGramSettingsCapsules {
         }
 
         @Override protected boolean drawChild(android.graphics.Canvas canvas, View child, long drawingTime) {
-            if (child != scroll || scroll.getPaddingBottom() == 0) return super.drawChild(canvas, child, drawingTime);
-            int save = canvas.save();
-            canvas.clipRect(0, 0, getWidth(), Math.max(0, scroll.getBottom() - scroll.getPaddingBottom()));
-            boolean result = super.drawChild(canvas, child, drawingTime);
-            canvas.restoreToCount(save);
+            if (child != scroll) return super.drawChild(canvas, child, drawingTime);
+            boolean result;
+            if (scroll.getPaddingBottom() != 0) {
+                int save = canvas.save();
+                canvas.clipRect(0, 0, getWidth(), Math.max(0, scroll.getBottom() - scroll.getPaddingBottom()));
+                result = super.drawChild(canvas, child, drawingTime);
+                canvas.restoreToCount(save);
+            } else {
+                result = super.drawChild(canvas, child, drawingTime);
+            }
+            headerGlass.drawContentProtection(canvas, scroll, title.getY() + title.getHeight());
             return result;
         }
     }
