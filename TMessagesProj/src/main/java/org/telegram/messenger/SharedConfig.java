@@ -324,11 +324,11 @@ public class SharedConfig {
     private static volatile boolean oriGramArchiveInFolderMenu;
 
     // Value 3 belonged to the removed no-preview mode; never reuse it.
-    public static final int BACK_TELEGRAM = 0, BACK_CLASSIC = 2, BACK_BOOK = 4, BACK_CUSTOM = 8,
+    public static final int BACK_TELEGRAM = 0, BACK_CLASSIC = 2, BACK_BOOK = 4,
             BACK_DEPTH = 10, BACK_VERTICAL = 11, BACK_LIQUID = 12;
-    // Value 9 is retired; never reuse it.
+    // Values 8 and 9 are retired; never reuse them.
     public static final int BACK_PARALLAX = BACK_CLASSIC;
-    private static volatile int oriGramBackStyle = BACK_TELEGRAM;
+    private static volatile int oriGramBackStyle = BACK_PARALLAX;
 
     public static int getOriGramBackStyle() { return oriGramBackStyle; }
     public static void setOriGramBackStyle(int style) {
@@ -336,49 +336,18 @@ public class SharedConfig {
         MessagesController.getGlobalMainSettings().edit().putInt("oriGramBackStyle", oriGramBackStyle).apply();
     }
     private static int normalizeOriGramBackStyle(int style) {
-        // Retired styles fall back to Telegram.
-        return style == BACK_PARALLAX || style == BACK_BOOK || style == BACK_DEPTH
-                || style == BACK_VERTICAL || style == BACK_LIQUID || style == BACK_CUSTOM
-                ? style : BACK_TELEGRAM;
+        // Retired styles fall back to Parallax.
+        return style == BACK_TELEGRAM || style == BACK_PARALLAX || style == BACK_BOOK || style == BACK_DEPTH
+                || style == BACK_VERTICAL || style == BACK_LIQUID
+                ? style : BACK_PARALLAX;
     }
 
     public static int[] oriGramTransitionStyles() {
         return new int[]{BACK_TELEGRAM, BACK_PARALLAX, BACK_DEPTH, BACK_VERTICAL, BACK_BOOK, BACK_LIQUID};
     }
 
-    private static String transitionWeightKey(boolean forward, int style) {
-        return "oriGramTransitionWeight_" + (forward ? "forward_" : "back_") + style;
-    }
-
-    public static int[] oriGramTransitionWeights(boolean forward) {
-        int[] styles = oriGramTransitionStyles();
-        int[] weights = new int[styles.length];
-        SharedPreferences prefs = MessagesController.getGlobalMainSettings();
-        for (int i = 0; i < styles.length; i++) {
-            weights[i] = OriGramTransitionWeights.clamp(prefs.getInt(transitionWeightKey(forward, styles[i]), (styles[i] == BACK_DEPTH || styles[i] == BACK_VERTICAL || styles[i] == BACK_LIQUID) ? 0 : 20));
-        }
-        return weights;
-    }
-
-    public static void setOriGramTransitionWeight(boolean forward, int style, int weight) {
-        for (int allowed : oriGramTransitionStyles()) {
-            if (allowed == style) {
-                MessagesController.getGlobalMainSettings().edit()
-                        .putInt(transitionWeightKey(forward, style), OriGramTransitionWeights.clamp(weight)).apply();
-                return;
-            }
-        }
-    }
-
-    /** Resolve once at the beginning of a navigation transaction, not on every frame. */
     public static int resolveOriGramTransitionStyle(boolean forward) {
-        int selected = getOriGramBackStyle();
-        if (selected != BACK_CUSTOM) return selected;
-        int[] weights = oriGramTransitionWeights(forward);
-        int total = OriGramTransitionWeights.total(weights);
-        if (total == 0) return BACK_TELEGRAM;
-        int ticket = java.util.concurrent.ThreadLocalRandom.current().nextInt(total);
-        return oriGramTransitionStyles()[OriGramTransitionWeights.pick(weights, ticket)];
+        return getOriGramBackStyle();
     }
 
     public static boolean isOriGramArchiveInFolderMenu() { return oriGramArchiveInFolderMenu; }
@@ -975,7 +944,7 @@ public class SharedConfig {
             oriGramHideAllChats = preferences.getBoolean("oriGramHideAllChats", false);
             oriGramQuickArchive = preferences.getBoolean("oriGramQuickArchive", false);
             oriGramArchiveInFolderMenu = preferences.getBoolean("oriGramArchiveInFolderMenu", false);
-            int storedBackStyle = preferences.getInt("oriGramBackStyle", BACK_TELEGRAM);
+            int storedBackStyle = preferences.getInt("oriGramBackStyle", BACK_PARALLAX);
             oriGramBackStyle = normalizeOriGramBackStyle(storedBackStyle);
             if (preferences.contains("oriGramBackPreview") || storedBackStyle != oriGramBackStyle) {
                 preferences.edit().remove("oriGramBackPreview")
