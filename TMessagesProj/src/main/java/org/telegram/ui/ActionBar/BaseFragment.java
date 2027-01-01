@@ -818,6 +818,37 @@ public abstract class BaseFragment {
         return isPaused;
     }
 
+    /**
+     * Optional refreshes can wait for navigation, but must never delay the
+     * creation of a screen or its essential data requests.
+     * Returns a cancellation callback for owners that refresh more than once.
+     */
+    protected final Runnable runAfterNavigationIdle(Runnable work) {
+        final class IdleWork implements Runnable {
+            boolean cancelled;
+
+            @Override public void run() {
+                if (cancelled || isFinished || isPaused()) return;
+                INavigationLayout layout = getParentLayout();
+                if (layout != null && (layout.isTransitionAnimationInProgress() || layout.isSwipeInProgress())) {
+                    AndroidUtilities.runOnUIThread(this, 32);
+                    return;
+                }
+                cancelled = true;
+                work.run();
+            }
+
+            void cancel() {
+                cancelled = true;
+                AndroidUtilities.cancelRunOnUIThread(this);
+            }
+        }
+        IdleWork task = new IdleWork();
+        // onResume may run just before the navigation sets its animation flag.
+        AndroidUtilities.runOnUIThread(task, 32);
+        return task::cancel;
+    }
+
     public BaseFragment getFragmentForAlert(int offset) {
         if (parentLayout == null || parentLayout.getFragmentStack().size() <= 1 + offset) {
             return this;
