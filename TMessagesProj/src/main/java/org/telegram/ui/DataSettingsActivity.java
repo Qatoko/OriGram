@@ -490,9 +490,9 @@ public class DataSettingsActivity extends BaseFragment {
         } else if (position == resetDownloadRow) {
             showResetDownloadPanel();
         } else if (position == storageUsageRow) {
-            presentFragment(new CacheControlActivity());
+            showSettingsSectionPanel(new CacheControlActivity(), R.drawable.msg_filled_storageusage);
         } else if (position == dataUsageRow) {
-            presentFragment(new DataUsage2Activity());
+            showSettingsSectionPanel(new DataUsage2Activity(), R.drawable.msg_filled_datausage);
         } else if (position == storageNumRow) {
             AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
             builder.setTitle(LocaleController.getString(R.string.StoragePath));
@@ -564,7 +564,7 @@ public class DataSettingsActivity extends BaseFragment {
             builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
             showDialog(builder.create());
         } else if (position == proxyRow) {
-            presentFragment(new ProxyListActivity());
+            showSettingsSectionPanel(new ProxyListActivity(), R.drawable.msg_link);
         } else if (position == enableStreamRow) {
             SharedConfig.toggleStreamMedia();
             DataRow textCheckCell = (DataRow) view;
@@ -679,7 +679,7 @@ public class DataSettingsActivity extends BaseFragment {
             this.position = position;
             org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, last);
             if (toggle != null) return;
-            OriGramActionButton.Kind next = type == 5 || position == storageNumRow || position == clearDraftsRow ? OriGramActionButton.Kind.PANEL
+            OriGramActionButton.Kind next = type == 5 || position == storageNumRow || position == clearDraftsRow || position == storageUsageRow || position == dataUsageRow || position == proxyRow ? OriGramActionButton.Kind.PANEL
                     : position == resetDownloadRow ? OriGramActionButton.Kind.DESTRUCTIVE
                     : OriGramActionButton.Kind.PAGE;
             if (action == null || next != kind) {
