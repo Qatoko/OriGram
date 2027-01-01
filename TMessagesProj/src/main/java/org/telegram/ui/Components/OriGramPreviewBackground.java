@@ -29,6 +29,7 @@ public class OriGramPreviewBackground {
     private int closeGeneration;
     private Runnable pendingStart;
     private View pendingStartHost;
+    private Runnable cancelOpeningFrame;
     private View openingAnimationHost;
     private View.OnAttachStateChangeListener openingAnimationAttachment;
     private boolean detached, backInProgress;
@@ -139,6 +140,10 @@ public class OriGramPreviewBackground {
     }
 
     private void clearPendingStart() {
+        if (cancelOpeningFrame != null) {
+            cancelOpeningFrame.run();
+            cancelOpeningFrame = null;
+        }
         if (pendingStart != null && pendingStartHost != null) {
             pendingStartHost.removeCallbacks(pendingStart);
         }
@@ -252,7 +257,7 @@ public class OriGramPreviewBackground {
                 }
                 animator.start();
             };
-            openingHost.postOnAnimation(pendingStart);
+            cancelOpeningFrame = OriGramPreviewTransition.afterFirstFrame(openingHost, pendingStart);
         }
     }
 
