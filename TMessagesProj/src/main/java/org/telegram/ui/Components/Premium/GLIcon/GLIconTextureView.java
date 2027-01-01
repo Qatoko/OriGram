@@ -963,6 +963,30 @@ public class GLIconTextureView extends TextureView implements TextureView.Surfac
         }
     }
 
+    /** The pager exposes both pages during a swipe, before either page's
+     * fragment lifecycle changes. Start motion as soon as its GL frame is ready. */
+    public void setTabArtworkVisible(boolean visible) {
+        dialogIsVisible = !visible;
+        cancelIdleAnimation();
+        if (!visible) {
+            whenReady(null);
+            cancelAnimatons();
+            setPaused(true);
+            return;
+        }
+        setPaused(false);
+        whenReady(() -> {
+            if (!attached || isPaused() || dialogIsVisible || touched || !idleAnimationEnabled) return;
+            if ((animatorSet != null && animatorSet.isRunning()) ||
+                    (backAnimation != null && backAnimation.isRunning())) {
+                scheduleIdleAnimation(idleDelay);
+            } else {
+                // Begin with actual motion rather than the normal two-second idle delay.
+                startIdleAnimation();
+            }
+        });
+    }
+
     public void setDialogVisible(boolean isVisible) {
         dialogIsVisible = isVisible;
         if (isVisible) {
