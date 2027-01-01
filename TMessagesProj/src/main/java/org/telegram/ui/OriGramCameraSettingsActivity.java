@@ -20,6 +20,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.OriGramDropdown;
+import org.telegram.ui.Components.OriGramCapsuleSlider;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.OriGramPreviewLayout;
 import org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay;
@@ -57,6 +58,8 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         Supplier<String> value;
         String[] choices;
         IntConsumer choose;
+        IntSetting numericSetting;
+        int[] numericValues;
         Supplier<Boolean> checked;
         Supplier<Boolean> enabled;
         Runnable action;
@@ -190,10 +193,20 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
     }
     private static String bitrate(int n){if(n==RoundVideoBitratePolicy.ADAPTIVE)return getString(R.string.OriGramRoundVideoAdaptiveBitrate);return n%1000000==0?(n/1000000)+" Mbps":n>1000000?String.format(Locale.US,"%.1f Mbps",n/1000000f):(n/1000)+" kbps";}
     private void percentages(int title, int icon, IntSetting setting, int... values){
-        String[] labels = new String[values.length];
-        for (int i = 0; i < values.length; i++) labels[i] = values[i] + "%";
-        value(title, icon, setting::reset, () -> setting.get() + "%", labels, i -> setting.set(values[i]));
+        Row row = new Row(title, icon, setting::reset);
+        row.numericSetting = setting;
+        row.numericValues = values.clone();
+        add(row);
     }
+
+    private static int nearestIndex(int[] values, int current) {
+        int closest = 0;
+        for (int i = 1; i < values.length; i++) {
+            if (Math.abs((long) values[i] - current) < Math.abs((long) values[closest] - current)) closest = i;
+        }
+        return closest;
+    }
+
     private void buildRows(){
         sections.clear();
         header(R.string.OriGramCameraGestures);
@@ -272,6 +285,19 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
                         toggle.setEnabled(row.enabled.get());
                     });
                     control = toggle;
+                } else if (row.numericSetting != null) {
+                    int[] values = row.numericValues;
+                    OriGramCapsuleSlider slider = new OriGramCapsuleSlider(context, getResourceProvider(), getString(row.title),
+                            i -> values[i] + "%", i -> {
+                        row.numericSetting.set(values[i]);
+                        refresh();
+                    }, false, false);
+                    slider.setLabelIcon(row.icon);
+                    bindings.add(() -> {
+                        slider.setState(0, values.length - 1, nearestIndex(values, row.numericSetting.get()));
+                        slider.updateColors();
+                    });
+                    control = slider;
                 } else if (row.choices != null) {
                     OriGramDropdown dropdown = new OriGramDropdown(context, getResourceProvider(), getString(row.title),
                             row.choices, i -> row.choices[i].equals(row.value.get()), i -> {
