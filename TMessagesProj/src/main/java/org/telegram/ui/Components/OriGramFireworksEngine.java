@@ -33,9 +33,18 @@ public final class OriGramFireworksEngine {
     private static final Random random = new Random();
     private static final int[] location = new int[2];
     private static final Point screen = new Point();
+    private static final float[] frozenHsv = new float[3];
+    private static final float[] frozenX = new float[52], frozenY = new float[52];
     private static long nextAuto;
     private static boolean loaded;
-    static { for (int i=0;i<CAP;i++) bursts[i]=new Burst(); }
+    static {
+        for (int i=0;i<CAP;i++) bursts[i]=new Burst();
+        for (int i=0;i<frozenX.length;i++) {
+            double angle=i*2.399963229728653;
+            frozenX[i]=(float)Math.cos(angle);
+            frozenY[i]=(float)Math.sin(angle);
+        }
+    }
     private OriGramFireworksEngine() {}
     private static SharedPreferences prefs() {
         return ApplicationLoader.applicationContext.getSharedPreferences("origram_fireworks", Context.MODE_PRIVATE);
@@ -225,7 +234,6 @@ public final class OriGramFireworksEngine {
         canvas.translate(-location[0],-location[1]);
         float baseSize=Math.min(screen.x,screen.y)*.25f*1.18f;
         int mode=OriGramDecorColors.mode(OriGramDecorColors.FIREWORKS);
-        int selected=OriGramDecorColors.color(OriGramDecorColors.FIREWORKS);
         for(Burst b:bursts){
             long age=now-b.start;
             if(b.start==0||age<0||age>=b.total())continue;
@@ -296,8 +304,7 @@ public final class OriGramFireworksEngine {
         if(!enabled())return;
         float size=Math.min(width,height)*.21f*1.18f;
         int mode=OriGramDecorColors.mode(OriGramDecorColors.FIREWORKS);
-        int selected=OriGramDecorColors.color(OriGramDecorColors.FIREWORKS);
-        float[] hsv=new float[3];
+        float[] hsv=frozenHsv;
         for(int n=0;n<2;n++){
             int ink=mode==OriGramDecorColors.DEFAULT?NATURAL_COLORS[n]:OriGramDecorColors.color(OriGramDecorColors.FIREWORKS,n+217);
             if(mode==OriGramDecorColors.ACCENT){
@@ -309,9 +316,8 @@ public final class OriGramFireworksEngine {
             for(int i=0;i<count;i++){
                 paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(ink,0xffffffff,(i%7)*.055f));
                 paint.setAlpha(70+(i*29+n*17)%125);
-                double angle=i*2.399963229728653;
                 float radius=size*(n==0?.67f:1.28f)*(.18f+.82f*((i*17)%19)/18f);
-                float vx=(float)Math.cos(angle),vy=(float)Math.sin(angle);
+                float vx=frozenX[i],vy=frozenY[i];
                 float r=AndroidUtilities.dpf2(.7f+(i%7)*.14f);
                 drawDrop(canvas,width*(n==0?.28f:.70f)+vx*radius,
                         height*(n==0?.25f:.60f)+vy*radius,vx,vy,r,r*2.4f);
