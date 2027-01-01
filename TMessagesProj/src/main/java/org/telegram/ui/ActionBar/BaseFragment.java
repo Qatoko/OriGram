@@ -830,7 +830,7 @@ public abstract class BaseFragment {
             @Override public void run() {
                 if (cancelled || isFinished || isPaused()) return;
                 INavigationLayout layout = getParentLayout();
-                if (layout != null && (layout.isTransitionAnimationInProgress() || layout.isSwipeInProgress())) {
+                if (inTransitionAnimation || layout != null && (layout.isTransitionAnimationInProgress() || layout.isSwipeInProgress())) {
                     AndroidUtilities.runOnUIThread(this, 32);
                     return;
                 }
