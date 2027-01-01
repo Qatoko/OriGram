@@ -249,6 +249,20 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
     }
 
+    @Override
+    protected boolean isForwardTabTransition(int from, int to) {
+        final int[] order = oriGramTabOrder();
+        int fromRank = -1, toRank = -1;
+        for (int i = 0; i < order.length; i++) {
+            final int id = order[i];
+            if (id == (newsTabShown ? INDEX_CONTACTS : INDEX_NEWS)) continue;
+            final int position = indexToPosition(id);
+            if (position == from) fromRank = i;
+            if (position == to) toRank = i;
+        }
+        return fromRank >= 0 && toRank >= 0 ? fromRank < toRank : super.isForwardTabTransition(from, to);
+    }
+
     private int indexToPosition(int index) {
         switch (index) {
             case INDEX_CHATS: return positionChats();
