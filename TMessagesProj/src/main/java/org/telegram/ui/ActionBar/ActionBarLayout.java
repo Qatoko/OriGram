@@ -1374,7 +1374,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     private boolean drawOriGramPageChild(Canvas canvas, View child, long drawingTime, int width,
                                         View front, int style, float progress) {
-        float touch = Utilities.clamp01((predictiveBackY - getLocationYForBook()) / Math.max(1f, getHeight()));
+        // Only the book fold uses touch height; other styles do not need a window-coordinate lookup.
+        float touch = style == SharedConfig.BACK_BOOK
+                ? Utilities.clamp01((predictiveBackY - getLocationYForBook()) / Math.max(1f, getHeight())) : .5f;
         return oriGramTransitionRenderer.draw(canvas, child, drawingTime, width, getWidth(), getHeight(),
                 front, style, progress, predictiveBackLeft, touch, liquidOriginX, liquidOriginY, getPaddingLeft(), oriGramPageDrawer);
     }
