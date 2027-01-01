@@ -115,7 +115,9 @@ public class DataSettingsActivity extends BaseFragment {
     private int rowCount;
 
     private boolean storageUsageLoading;
-    private long storageUsageSize;
+    private long storageUsageSize = -1;
+    private Runnable cancelStorageRefresh;
+    private int storageRefreshGeneration;
 
     @Override
     public boolean onFragmentCreate() {
@@ -367,24 +369,31 @@ public class DataSettingsActivity extends BaseFragment {
         }
     }
 
+    private void cancelStorageRefresh() {
+        storageRefreshGeneration++;
+        if (cancelStorageRefresh != null) {
+            cancelStorageRefresh.run();
+            cancelStorageRefresh = null;
+        }
+    }
+
     private void loadCacheSize() {
-        final Runnable fireLoading = () -> {
-            storageUsageLoading = true;
-            if (listAdapter != null && storageUsageRow >= 0) {
-                rebind(storageUsageRow);
-            }
-        };
-        AndroidUtilities.runOnUIThread(fireLoading, 100);
-
-        CacheControlActivity.calculateTotalSize(size -> {
-            AndroidUtilities.cancelRunOnUIThread(fireLoading);
-            storageUsageSize = size;
-            storageUsageLoading = false;
-            if (listAdapter != null && storageUsageRow >= 0) {
-                rebind(storageUsageRow);
-            }
+        cancelStorageRefresh();
+        final int generation = storageRefreshGeneration;
+        final Long cached = CacheControlActivity.getCachedTotalSize();
+        if (cached != null) storageUsageSize = cached;
+        storageUsageLoading = storageUsageSize < 0;
+        if (listAdapter != null && storageUsageRow >= 0) rebind(storageUsageRow);
+        cancelStorageRefresh = runAfterNavigationIdle(() -> {
+            cancelStorageRefresh = null;
+            CacheControlActivity.calculateTotalSize(size -> {
+                if (generation != storageRefreshGeneration || isFinished || isPaused()) return;
+                if (storageUsageSize == size && !storageUsageLoading) return;
+                storageUsageSize = size;
+                storageUsageLoading = false;
+                if (listAdapter != null && storageUsageRow >= 0) rebind(storageUsageRow);
+            });
         });
-
     }
 
     private void rebind(int position) {
@@ -417,8 +426,8 @@ public class DataSettingsActivity extends BaseFragment {
 
     @Override
     public void onFragmentDestroy() {
+        cancelStorageRefresh();
         super.onFragmentDestroy();
-        CacheControlActivity.canceled = true;
     }
 
     @Override
@@ -610,6 +619,7 @@ public class DataSettingsActivity extends BaseFragment {
         rebind(storageNumRow);
         ImageLoader.getInstance().checkMediaPaths(() -> {
             CacheControlActivity.resetCalculatedTotalSIze();
+            storageUsageSize = -1;
             loadCacheSize();
         });
     }
@@ -622,9 +632,15 @@ public class DataSettingsActivity extends BaseFragment {
     @Override
     public void onResume() {
         super.onResume();
+        updateRows(false);
         loadCacheSize();
         rebindAll();
-        updateRows(false);
+    }
+
+    @Override
+    public void onPause() {
+        cancelStorageRefresh();
+        super.onPause();
     }
 
     private int dataIcon(int position) {
@@ -1200,7 +1216,7 @@ public class DataSettingsActivity extends BaseFragment {
                 case 6: {
                     DataRow textCell = (DataRow) holder.itemView;
                     if (position == storageUsageRow) {
-                        if (storageUsageLoading) {
+                        if (storageUsageLoading || storageUsageSize < 0) {
                             textCell.setAction(LocaleController.getString(R.string.StorageUsage), LocaleController.getString(R.string.Loading));
                         } else {
                             textCell.setAction(LocaleController.getString(R.string.StorageUsage), AndroidUtilities.formatFileSize(Math.max(0L, storageUsageSize)));
