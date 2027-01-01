@@ -42,6 +42,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.audioinfo.AudioInfo;
 import org.telegram.messenger.utils.TextWatcherImpl;
+import org.telegram.utils.OriGramStableOrder;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tlgen.*;
@@ -472,7 +473,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             reordered.add((MediaController.AudioEntry) row.object);
         }
         ArrayList<MediaController.AudioEntry> full = orderedMusicCopy(scope, source);
-        if (!OriGramPickerOrder.replaceSubset(full, reordered)) {
+        if (!OriGramStableOrder.replaceSubset(full, reordered)) {
             updateAfterMusicDrag = true;
             return;
         }
