@@ -1318,14 +1318,43 @@ public abstract class BaseFragment {
                 }
                 actionBarLayout[0].setFragmentStack(new ArrayList<>());
                 actionBarLayout[0].addFragmentToStack(fragment);
+                if (params != null && params.oriGramSettingsIcon != 0 && fragment.getSimpleActionBar() != null) {
+                    fragment.getSimpleActionBar().setOccupyStatusBar(false);
+                }
                 actionBarLayout[0].showLastFragment();
                 actionBarLayout[0].getView().setPadding(backgroundPaddingLeft, 0, backgroundPaddingLeft, 0);
                 ViewGroup view = actionBarLayout[0].getView();
-                containerView = view;
+                final INavigationLayout sheetNavigation = actionBarLayout[0];
+                final org.telegram.ui.Components.OriGramSettingsSectionPanel settingsPanel;
+                if (params != null && params.oriGramSettingsIcon != 0) {
+                    settingsPanel = new org.telegram.ui.Components.OriGramSettingsSectionPanel(
+                            getContext(), fragment.getResourceProvider(), sheetNavigation, fragment, params.oriGramSettingsIcon);
+                    setCustomView(settingsPanel);
+                    org.telegram.ui.Components.OriGramSettingsCapsules.configureCompactControlSheet(this, fragment.getResourceProvider());
+                } else {
+                    settingsPanel = null;
+                    containerView = view;
+                }
                 setApplyBottomPadding(false);
                 setOnDismissListener(dialog -> {
-                    fragment.onPause();
-                    fragment.onFragmentDestroy();
+                    if (settingsPanel != null) {
+                        settingsPanel.release();
+                        // A settings panel can contain a nested navigation stack. Clean up
+                        // every retained fragment, not only the initial section.
+                        ArrayList<BaseFragment> remaining = new ArrayList<>(sheetNavigation.getFragmentStack());
+                        for (int i = remaining.size() - 1; i >= 0; i--) {
+                            BaseFragment page = remaining.get(i);
+                            if (!page.isFinished) {
+                                if (!page.isPaused()) page.onPause();
+                                page.onFragmentDestroy();
+                            }
+                            page.setParentLayout(null);
+                        }
+                        sheetNavigation.getFragmentStack().clear();
+                    } else {
+                        fragment.onPause();
+                        fragment.onFragmentDestroy();
+                    }
                     if (params != null && params.onDismiss != null) {
                         params.onDismiss.run();
                     }
@@ -1350,6 +1379,13 @@ public abstract class BaseFragment {
             @Override
             protected boolean canDismissWithSwipe() {
                 return false;
+            }
+
+            @Override
+            public boolean supportsOriGramPredictiveBack() {
+                return super.supportsOriGramPredictiveBack()
+                        && (params == null || params.oriGramSettingsIcon == 0
+                        || actionBarLayout[0] == null || actionBarLayout[0].getFragmentStack().size() <= 1);
             }
 
             @Override
@@ -1418,7 +1454,8 @@ public abstract class BaseFragment {
                     // the container ends above the keyboard and takes the side insets itself
                     final Insets systemInsets = AndroidUtilities.getDefaultWindowInsets(WindowInsetsCompat.toWindowInsetsCompat(lastInsets), false);
                     final boolean keyboardShown = lastInsets.getSystemWindowInsetBottom() > AndroidUtilities.navigationBarHeight + dp(10);
-                    final Insets insets = Insets.of(0, systemInsets.top, 0, keyboardShown ? 0 : systemInsets.bottom);
+                    final Insets insets = Insets.of(0, params != null && params.oriGramSettingsIcon != 0 ? 0 : systemInsets.top,
+                            0, keyboardShown ? 0 : systemInsets.bottom);
                     ViewCompat.dispatchApplyWindowInsets(actionBarLayout[0].getView(), new WindowInsetsCompat.Builder()
                         .setInsets(WindowInsetsCompat.Type.systemBars(), insets)
                         .setInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars(), insets)
@@ -1866,6 +1903,8 @@ public abstract class BaseFragment {
         public Runnable onOpenAnimationFinished;
         public Runnable onPreFinished;
         public boolean occupyNavigationBar;
+        /** Opt-in shared OriGram settings panel with a section illustration. */
+        public int oriGramSettingsIcon;
     }
 
     public EdgeToEdgeSupportMode getEdgeToEdgeSupportMode() {
