@@ -23,12 +23,14 @@ public final class OriGramNativeHolidayEffects {
     private static final Set<View> hosts = Collections.newSetFromMap(new WeakHashMap<View, Boolean>());
     private static boolean loaded;
     private static int revision;
+    private static int particleSelection;
     private static long nextDateCheck;
     private static boolean newYearDay, hatSeason, drawerNewYear, drawerValentine, drawerHalloween;
     private static final Runnable DATE_TICK = new Runnable() {
         @Override public void run() {
             nextDateCheck = 0;
             for (View host : hosts) if (host != null) host.invalidate();
+            OriGramSnowEngine.invalidateWeatherHosts();
             scheduleDateTick();
         }
     };
@@ -58,6 +60,8 @@ public final class OriGramNativeHolidayEffects {
         modes[effect] = mode;
         prefs().edit().putInt(KEYS[effect], mode).apply();
         revision++;
+        particleSelection = 0;
+        OriGramSnowEngine.invalidateWeatherHosts();
         for (View host : hosts) if (host != null) host.invalidate();
         scheduleDateTick();
     }
@@ -90,6 +94,18 @@ public final class OriGramNativeHolidayEffects {
             case DRAWER_HALLOWEEN: return drawerHalloween;
             default: return false;
         }
+    }
+
+    public static boolean isParticleActive(int effect) {
+        if (particleSelection != 0 && isActive(FIREWORKS)) {
+            return effect == SNOW ? particleSelection == 1 : particleSelection == 2;
+        }
+        return isActive(effect);
+    }
+
+    public static void cycleSeasonalParticles() {
+        particleSelection = particleSelection == 2 ? 1 : 2;
+        OriGramSnowEngine.invalidateWeatherHosts();
     }
 
     /** Forced modes override the calendar, so every family can be previewed any day. */
