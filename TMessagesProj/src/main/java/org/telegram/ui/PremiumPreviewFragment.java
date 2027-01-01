@@ -254,6 +254,7 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
     float totalProgress;
     private final int type;
     private boolean oriGramTabbed, oriGramTabInsetsApplied;
+    private boolean oriGramTabArtworkVisible;
     private final boolean whiteBackground;
     private String source;
 
@@ -988,7 +989,7 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
         updateColors();
         updateRows();
 
-        backgroundView.imageView.startEnterAnimation(-180, 200);
+        if (!oriGramTabbed) backgroundView.imageView.startEnterAnimation(-180, 200);
         if (forcePremium) {
             AndroidUtilities.runOnUIThread(() -> getMediaDataController().loadPremiumPromo(false), 400);
         }
@@ -2206,11 +2207,13 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
     @Override
     public void onResume() {
         super.onResume();
-        if (backgroundView != null && backgroundView.imageView != null) {
-            backgroundView.imageView.setPaused(false);
-            backgroundView.imageView.setDialogVisible(false);
+        if (!oriGramTabbed) {
+            if (backgroundView != null && backgroundView.imageView != null) {
+                backgroundView.imageView.setPaused(false);
+                backgroundView.imageView.setDialogVisible(false);
+            }
+            if (particlesView != null) particlesView.setPaused(false);
         }
-        particlesView.setPaused(false);
         Bulletin.addDelegate(this, new Bulletin.Delegate() {
             @Override
             public int getBottomOffset(int tag) {
@@ -2222,11 +2225,11 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
     @Override
     public void onPause() {
         super.onPause();
-        if (backgroundView != null && backgroundView.imageView != null) {
-            backgroundView.imageView.setDialogVisible(true);
-        }
-        if (particlesView != null) {
-            particlesView.setPaused(true);
+        if (!oriGramTabbed) {
+            if (backgroundView != null && backgroundView.imageView != null) {
+                backgroundView.imageView.setDialogVisible(true);
+            }
+            if (particlesView != null) particlesView.setPaused(true);
         }
         Bulletin.removeDelegate(this);
     }
@@ -2311,13 +2314,31 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
         updateDialogVisibility(false);
     }
 
+    void setOriGramTabArtworkVisible(boolean visible) {
+        if (!oriGramTabbed || oriGramTabArtworkVisible == visible) return;
+        oriGramTabArtworkVisible = visible;
+        updateOriGramTabArtwork();
+    }
+
+    private void updateOriGramTabArtwork() {
+        boolean animate = oriGramTabArtworkVisible && !isDialogVisible;
+        if (backgroundView != null && backgroundView.imageView != null) {
+            backgroundView.imageView.setTabArtworkVisible(animate);
+        }
+        if (particlesView != null) particlesView.setPaused(!animate);
+    }
+
     private void updateDialogVisibility(boolean isVisible) {
         if (isVisible != isDialogVisible) {
             isDialogVisible = isVisible;
-            if (backgroundView != null && backgroundView.imageView != null) {
-                backgroundView.imageView.setDialogVisible(isVisible);
+            if (oriGramTabbed) {
+                updateOriGramTabArtwork();
+            } else {
+                if (backgroundView != null && backgroundView.imageView != null) {
+                    backgroundView.imageView.setDialogVisible(isVisible);
+                }
+                if (particlesView != null) particlesView.setPaused(isVisible);
             }
-            particlesView.setPaused(isVisible);
             contentView.invalidate();
         }
     }
