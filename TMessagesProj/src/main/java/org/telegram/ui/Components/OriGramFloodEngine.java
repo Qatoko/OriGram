@@ -522,7 +522,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
     public static boolean refractionSupported() { return OriGramFloodRefraction.supported(); }
 
     static void drawRefractionBehind(View host) {
-        if (OriGramSnowEngine.allowsWeatherHost(host) && OriGramSnowEngine.allowRainRefraction() && getOption(3) && INSTANCE.level > .015f) OriGramFloodRefraction.applyBehind(host);
+        if (OriGramSnowEngine.allowsWeatherHost(host) && OriGramSnowEngine.effectAllowedOn(OriGramSnowEngine.RAIN, host)
+                && OriGramSnowEngine.allowRainRefraction() && getOption(3) && INSTANCE.level > .015f) OriGramFloodRefraction.applyBehind(host);
         else OriGramFloodRefraction.clearForHost(host);
     }
     public static void setOption(int i, boolean value) {
@@ -553,7 +554,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
     public static void pause() { INSTANCE.stop(); }
 
     public static void onOverlayTouch(View host, MotionEvent event) {
-        if (!OriGramSnowEngine.allowsWeatherHost(host)) return;
+        if (!OriGramSnowEngine.allowsWeatherHost(host)
+                || !OriGramSnowEngine.effectAllowedOn(OriGramSnowEngine.RAIN, host)) return;
         OriGramLeafEngine.touch(host, event);
         OriGramFogEngine.touch(host, event);
         if (INSTANCE.surfaceReady) INSTANCE.observeTouch(event);
@@ -980,7 +982,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
     }
 
     public static void draw(Canvas canvas, View host, float top, float bottom) {
-        if (!OriGramSnowEngine.allowsWeatherHost(host)) return;
+        if (!OriGramSnowEngine.allowsWeatherHost(host)
+                || !OriGramSnowEngine.effectAllowedOn(OriGramSnowEngine.RAIN, host)) return;
         if (!enabled()) {
             OriGramWeatherAudio.setWaterDepth(0f);
             OriGramWeatherAudio.waterMotion(0f);
