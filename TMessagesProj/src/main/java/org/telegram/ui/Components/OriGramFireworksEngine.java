@@ -98,7 +98,7 @@ public final class OriGramFireworksEngine {
             start=at;
             x=range(.16f,.84f);y=range(.16f,.55f);
             origin=clamp(x+range(-.17f,.17f),.04f,.96f);
-            flight=Math.round(range(1150,1650));life=Math.round(range(1850,2600));
+            flight=Math.round(range(1150,1650)*1.25f);life=Math.round(range(1850,2600));
             scale=range(.58f,1.48f);
             opacity=range(.72f,.96f);stretch=range(.85f,1.15f);gravity=range(.25f,.48f);
             hue=range(-9,9);tone=range(-.12f,.18f);
@@ -208,7 +208,7 @@ public final class OriGramFireworksEngine {
         if(screen.x<=0||screen.y<=0)return;
         int save=canvas.save();canvas.clipRect(0,top,host.getWidth(),bottom);
         canvas.translate(-location[0],-location[1]);
-        float baseSize=Math.min(screen.x,screen.y)*.25f;
+        float baseSize=Math.min(screen.x,screen.y)*.25f*1.18f;
         int mode=OriGramDecorColors.mode(OriGramDecorColors.FIREWORKS);
         int selected=OriGramDecorColors.color(OriGramDecorColors.FIREWORKS);
         for(Burst b:bursts){
@@ -226,14 +226,14 @@ public final class OriGramFireworksEngine {
                     float earlier=t-j*.027f;
                     if(earlier<0)continue;
                     paint.setColor(b.ink);paint.setAlpha(Math.round(100*b.opacity*(1-j*.21f)*(1-t*.6f)));
-                    float r=AndroidUtilities.dpf2(1.05f-j*.15f);
+                    float r=AndroidUtilities.dpf2((1.05f-j*.15f)*1.15f);
                     drawDrop(canvas,origin+(x-origin)*rise(earlier),screen.y+height*rise(earlier),
-                            vx,vy,r,AndroidUtilities.dpf2(3.5f));
+                            vx,vy,r,AndroidUtilities.dpf2(3.5f*1.15f));
                 }
                 paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(b.ink,0xffffffff,.28f));
                 paint.setAlpha(Math.round(255*b.opacity*(1f-t*.12f)));
-                drawDrop(canvas,px,py,vx,vy,AndroidUtilities.dpf2(1.8f),
-                        AndroidUtilities.dpf2(5f+8f*(1f-t)));
+                drawDrop(canvas,px,py,vx,vy,AndroidUtilities.dpf2(1.8f*1.15f),
+                        AndroidUtilities.dpf2((5f+8f*(1f-t))*1.15f));
             }else{
                 float t=(age-b.flight)/(float)b.life;
                 // A short, soft hot core bridges the rocket and the expanding spark cloud.
@@ -276,7 +276,7 @@ public final class OriGramFireworksEngine {
     }
     static void drawFrozen(Canvas canvas,float width,float height){
         if(!enabled())return;
-        float size=Math.min(width,height)*.21f;
+        float size=Math.min(width,height)*.21f*1.18f;
         int mode=OriGramDecorColors.mode(OriGramDecorColors.FIREWORKS);
         int selected=OriGramDecorColors.color(OriGramDecorColors.FIREWORKS);
         float[] hsv=new float[3];
