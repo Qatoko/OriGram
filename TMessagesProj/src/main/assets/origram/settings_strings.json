@@ -1,5 +1,12 @@
 {
   "en": {
+    "weather_placement": "Placement",
+    "weather_chat_behind": "In chats · behind",
+    "weather_chat_front": "In chats · above",
+    "weather_everywhere_behind": "Everywhere · behind",
+    "weather_everywhere_front": "Everywhere · above",
+    "native_snow_placement": "Snow · placement",
+    "native_fireworks_placement": "Fireworks · placement",
     "stream_compact_hint": "Play before the download completes, when possible",
     "draft_cleanup_title": "Delete cloud drafts",
     "draft_cleanup_empty": "No available drafts in ordinary chats",
@@ -565,6 +572,13 @@
     "auto_delete_global_hint": "Applies to new chats you start."
   },
   "ru": {
+    "weather_placement": "Расположение",
+    "weather_chat_behind": "В чатах · сзади",
+    "weather_chat_front": "В чатах · поверх",
+    "weather_everywhere_behind": "Везде · сзади",
+    "weather_everywhere_front": "Везде · поверх",
+    "native_snow_placement": "Снег · расположение",
+    "native_fireworks_placement": "Салют · расположение",
     "stream_compact_hint": "Воспроизводить до завершения загрузки, если возможно",
     "draft_cleanup_title": "Удалить облачные черновики",
     "draft_cleanup_empty": "Нет черновиков в обычных чатах",
