@@ -271,6 +271,13 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
         setOriGramDragHandle(true);
         setOriGramCompactHandlePadding(true);
         setOriGramPredictiveBackRequested(true);
+        // Non-input pack sheets share the Activity's modal Back route.
+        // If a nested or pager-local host requires a window, leave Back
+        // with that same Activity instead of competing for dialog focus.
+        if (fragment != null) {
+            setOriGramModalHostRequested(true);
+            setOriGramActivityBackOwner(fragment.getParentActivity());
+        }
         setBackgroundColorKey(Theme.key_dialogBackground);
         fixNavigationBar();
 
@@ -563,7 +570,11 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
 
     @Override
     public void onBackPressed() {
-        if (ContentPreviewViewer.getInstance().isVisible()) {
+        if (popupWindow != null && popupWindow.isShowing()) {
+            popupWindow.dismiss();
+            return;
+        }
+        if (ContentPreviewViewer.hasInstance() && ContentPreviewViewer.getInstance().isVisible()) {
             ContentPreviewViewer.getInstance().closeWithMenu();
             return;
         }
