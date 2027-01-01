@@ -15110,6 +15110,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     stylePreview.noteTextOrigin(canvas);
                 }
 
+                if (a == linkBlockNum && !explanation || a == linkExplanationBlockNum && explanation) {
+                    if (!drawOnlyText && links.draw(canvas, false)) {
+                        invalidate();
+                    }
+                    drawProgressLoadingLink(canvas, a);
+                }
                 float collapsed = 1f;
                 int blockSpoilersColor = spoilersColor;
                 final int width = (int) (block.maxRight + dp(24) > maxWidth * .7f ? maxWidth : block.maxRight + dp(24));
@@ -15230,11 +15236,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         }
                     }
                 }
-                if (a == linkBlockNum && !explanation || a == linkExplanationBlockNum && explanation) {
-                    if (!drawOnlyText && links.draw(canvas)) {
-                        invalidate();
-                    }
-                    drawProgressLoadingLink(canvas, a);
+                if ((a == linkBlockNum && !explanation || a == linkExplanationBlockNum && explanation)
+                        && !drawOnlyText && links.draw(canvas, true)) {
+                    invalidate();
                 }
                 if (a == linkSelectionBlockNum && quoteHighlight == null && !urlPathSelection.isEmpty() && !drawOnlyText) {
                     final Paint paint = currentMessageObject != null && currentMessageObject.isOutOwner() ? Theme.chat_outUrlPaint : Theme.chat_urlPaint;
