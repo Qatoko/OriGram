@@ -8049,13 +8049,31 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
+    private final class LogicTransitionCell extends LogicCapsuleRow {
+        final OriGramActionButton button;
+
+        LogicTransitionCell(Context context) {
+            super(context);
+            button = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.PANEL, "");
+            button.setOnClickListener(v -> org.telegram.ui.Components.OriGramTransitionPanel.show(ThemeActivity.this));
+            addView(button, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        void bind(int position) {
+            spacing(position);
+            button.setText(ogText("predictive_back_style"));
+            org.telegram.ui.Components.OriGramInlineLabelIcon.apply(button, R.drawable.msg_arrow_back);
+            button.updateColors();
+        }
+    }
+
     private final class LogicDropdownCell extends LogicCapsuleRow {
         OriGramDropdown dropdown;
         int kind = -1;
         LogicDropdownCell(Context context) { super(context); }
         void bind(int position) {
             spacing(position);
-            int next = position == distanceRow ? 0 : position == videoSeekIntervalRow ? 1 : position == predictiveBackStyleRow ? 3 : 2;
+            int next = position == distanceRow ? 0 : position == videoSeekIntervalRow ? 1 : 2;
             if (dropdown == null || kind != next) {
                 removeAllViews();
                 kind = next;
@@ -8071,19 +8089,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     for (int i = 0; i < values.length; i++) labels[i] = LocaleController.formatPluralString("Seconds", values[i]);
                     dropdown = new OriGramDropdown(getContext(), getResourceProvider(), ogText("video_seek_interval"), labels,
                             i -> values[i] == SharedConfig.videoSeekSeconds(), i -> SharedConfig.setVideoSeekSeconds(values[i]), false, null);
-                } else if (kind == 3) {
-                    final int[] styles = SharedConfig.oriGramTransitionModes();
-                    final String[] labels = org.telegram.ui.Components.OriGramTransitionPanel.modeLabels();
-                    dropdown = new OriGramDropdown(getContext(), getResourceProvider(), ogText("predictive_back_style"),
-                            labels, i -> SharedConfig.getOriGramBackStyle() == styles[i], i -> {
-                                SharedConfig.setOriGramBackStyle(styles[i]);
-                                if (styles[i] == SharedConfig.BACK_CUSTOM) {
-                                    post(() -> {
-                                        if (isAttachedToWindow() && getParentActivity() != null)
-                                            org.telegram.ui.Components.OriGramTransitionPanel.show(ThemeActivity.this);
-                                    });
-                                }
-                            }, false, null);
                 } else {
                     dropdown = new OriGramDropdown(getContext(), getResourceProvider(), getString(R.string.MicrophoneForVoiceMessages),
                             new String[]{getString(R.string.MicrophoneForVoiceMessagesBuiltIn), getString(R.string.MicrophoneForVoiceMessagesScoIfConnected)},
@@ -8101,7 +8106,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                                 }
                             }, false, null);
                 }
-                dropdown.setLabelIcon(kind == 0 ? R.drawable.msg_location : kind == 1 ? R.drawable.msg_speed : kind == 3 ? R.drawable.msg_arrow_back : R.drawable.speech_row_mic);
+                dropdown.setLabelIcon(kind == 0 ? R.drawable.msg_location : kind == 1 ? R.drawable.msg_speed : R.drawable.speech_row_mic);
                 dropdown.setUniformSecondaryColor(true);
                 addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
             }
@@ -8154,7 +8159,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final static int TYPE_APP_ICON = 20;
         private final static int TYPE_CHOOSE_COLOR = 21;
         private final static int TYPE_CHAT_APPEARANCE_PREVIEW = 24;
-        private final static int TYPE_CHAT_HEADER_PREVIEW = 43, TYPE_COMPOSER_PREVIEW = 44;
+        private final static int TYPE_CHAT_HEADER_PREVIEW = 43, TYPE_COMPOSER_PREVIEW = 44, TYPE_LOGIC_TRANSITIONS = 45;
         private final static int TYPE_THEME_EDITOR_BUTTON = 25;
         private final static int TYPE_ORIGRAM_CHAT_LIST_PREVIEW = 27;
         private final static int TYPE_ORIGRAM_MENU_PREVIEW = 28;
@@ -8182,7 +8187,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     type == TYPE_NIGHT_THEME || type == TYPE_THEME_LIST || type == TYPE_THEME_ACCENT_LIST ||
                     type == TYPE_TEXT_PREFERENCE || type == 18 || type == TYPE_APP_ICON || type == TYPE_CHOOSE_COLOR ||
                     type == TYPE_CHAT_APPEARANCE_PREVIEW || type == TYPE_CHAT_HEADER_PREVIEW || type == TYPE_COMPOSER_PREVIEW || type == TYPE_ORIGRAM_MENU_PREVIEW || type == TYPE_APPEARANCE_ASSETS_PREVIEW ||
-                    type == TYPE_LOGIC_TOGGLE || type == TYPE_LOGIC_DROPDOWN || type == TYPE_LOGIC_BROWSER || type == TYPE_UTILITY_SPEECH ||
+                    type == TYPE_LOGIC_TOGGLE || type == TYPE_LOGIC_DROPDOWN || type == TYPE_LOGIC_TRANSITIONS || type == TYPE_LOGIC_BROWSER || type == TYPE_UTILITY_SPEECH ||
                     type >= TYPE_INTERFACE_HEADER && type <= TYPE_INTERFACE_MEDIA_PICKER;
         }
 
@@ -8245,6 +8250,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             switch (viewType) {
                 case TYPE_LOGIC_TOGGLE:
                     view = new LogicToggleCell(mContext);
+                    break;
+                case TYPE_LOGIC_TRANSITIONS:
+                    view = new LogicTransitionCell(mContext);
                     break;
                 case TYPE_LOGIC_DROPDOWN:
                     view = new LogicDropdownCell(mContext);
@@ -8580,6 +8588,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             switch (holder.getItemViewType()) {
                 case TYPE_LOGIC_TOGGLE:
                     ((LogicToggleCell) holder.itemView).bind(position);
+                    break;
+                case TYPE_LOGIC_TRANSITIONS:
+                    ((LogicTransitionCell) holder.itemView).bind(position);
                     break;
                 case TYPE_LOGIC_DROPDOWN:
                     ((LogicDropdownCell) holder.itemView).bind(position);
@@ -8989,7 +9000,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (currentType == THEME_TYPE_LOGIC) {
                 if (position == messagesHeaderRow || position == otherHeaderRow || position == mediaSoundHeaderRow) return TYPE_LOGIC_HEADER;
                 if (position == messagesSectionRow || position == otherSectionRow || position == mediaSoundSectionRow || position == lastShadowRow) return TYPE_LOGIC_GAP;
-                if (position == distanceRow || position == bluetoothScoRow || position == videoSeekIntervalRow || position == predictiveBackStyleRow) return TYPE_LOGIC_DROPDOWN;
+                if (position == predictiveBackStyleRow) return TYPE_LOGIC_TRANSITIONS;
+                if (position == distanceRow || position == bluetoothScoRow || position == videoSeekIntervalRow) return TYPE_LOGIC_DROPDOWN;
                 if (position == browserRow) return TYPE_LOGIC_BROWSER;
                 return TYPE_LOGIC_TOGGLE;
             }
