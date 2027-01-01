@@ -1,5 +1,8 @@
 {
   "en": {
+    "native_holiday_drawer_newyear": "New Year icons",
+    "native_holiday_drawer_valentine": "Valentine’s Day icons",
+    "native_holiday_drawer_halloween": "Halloween icons",
     "native_holiday_effects": "Telegram effects",
     "native_holiday_snow": "Snow",
     "native_holiday_fireworks": "Fireworks",
@@ -546,6 +549,9 @@
     "smooth_section_transitions": "Smooth transitions between sections"
   },
   "ru": {
+    "native_holiday_drawer_newyear": "Новогодние иконки",
+    "native_holiday_drawer_valentine": "Иконки 14 февраля",
+    "native_holiday_drawer_halloween": "Иконки Хэллоуина",
     "native_holiday_effects": "Эффекты Telegram",
     "native_holiday_snow": "Снег",
     "native_holiday_fireworks": "Салют",

@@ -55,6 +55,14 @@ public final class OriGramDrawerItems {
             this.defaultVisible = defaultVisible;
         }
         public int icon(boolean dark) {
+            int event = OriGramNativeHolidayEffects.drawerEvent();
+            if (event >= 0) switch (this) {
+                case GROUP: return event == 0 ? R.drawable.msg_groups_ny : event == 1 ? R.drawable.msg_groups_14 : R.drawable.msg_groups_hw;
+                case CONTACTS: return event == 0 ? R.drawable.msg_contacts_ny : event == 1 ? R.drawable.msg_contacts_14 : R.drawable.msg_contacts_hw;
+                case CALLS: return event == 0 ? R.drawable.msg_calls_ny : event == 1 ? R.drawable.msg_calls_14 : R.drawable.msg_calls_hw;
+                case SAVED: return event == 0 ? R.drawable.msg_saved_ny : event == 1 ? R.drawable.msg_saved_14 : R.drawable.msg_saved_hw;
+                case SETTINGS: return event == 0 ? R.drawable.msg_settings_ny : event == 1 ? R.drawable.msg_settings_14 : R.drawable.msg_settings_hw;
+            }
             return this == THEME && dark ? R.drawable.menu_day_mode_24 : icon;
         }
         public int label(boolean dark) {

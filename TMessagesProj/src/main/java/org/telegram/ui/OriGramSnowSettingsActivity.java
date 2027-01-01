@@ -1154,6 +1154,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             case "snow_fall": return R.drawable.ori_trial_snow;
             case "native_holiday_fireworks": return R.drawable.ori_native_fireworks;
             case "native_holiday_hat": return R.drawable.newyear;
+            case "native_holiday_drawer_newyear": return R.drawable.msg_groups_ny;
+            case "native_holiday_drawer_valentine": return R.drawable.msg_groups_14;
+            case "native_holiday_drawer_halloween": return R.drawable.msg_groups_hw;
             case "flood_rain_enabled": case "flood_glass_drops": return R.drawable.ori_native_rain;
             case "weather_storm": return R.drawable.ori_native_storm;
             case "weather_frost": return R.drawable.ori_native_frost;
@@ -1439,7 +1442,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     private void buildNativeHolidayPanel(Context context, LinearLayout panel) {
         section(context, panel, "native_holiday_effects");
         String[] choices = {text("native_holiday_seasonal"), text("native_holiday_always"), text("native_holiday_off")};
-        String[] labels = {"native_holiday_snow", "native_holiday_fireworks", "native_holiday_hat"};
+        String[] labels = {"native_holiday_snow", "native_holiday_fireworks", "native_holiday_hat", "native_holiday_drawer_newyear", "native_holiday_drawer_valentine", "native_holiday_drawer_halloween"};
         for (int i = 0; i < labels.length; i++) {
             final int effect = i;
             addSelector(context, panel, labels[i], choices,
@@ -1920,6 +1923,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 if("fog_shake_time".equals(key)) OriGramFogEngine.setShakeSeconds(5);
                 break;
             case COMMON:
+                String[] nativeKeys={"native_holiday_snow", "native_holiday_fireworks", "native_holiday_hat", "native_holiday_drawer_newyear", "native_holiday_drawer_valentine", "native_holiday_drawer_halloween"};
+                for(int i=0;i<nativeKeys.length;i++) if(nativeKeys[i].equals(key)) { OriGramNativeHolidayEffects.setMode(i, OriGramNativeHolidayEffects.SEASONAL); return; }
                 String[] fireOptions={"fireworks_enabled"};
                 for(int i=0;i<fireOptions.length;i++)if(fireOptions[i].equals(key)){OriGramFireworksEngine.resetOption(i);return;}
                 if("fireworks_frequency".equals(key)){OriGramFireworksEngine.setFrequency(OriGramFireworksEngine.MEDIUM);return;}
@@ -1949,7 +1954,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             {"weather_frost","frost_break","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","frost_break_mode","weather_audio_ice","weather_haptic_ice"},
             {"weather_leaves","leaf_accumulate","leaf_interact","weather_over_media","leaf_motion","leaf_types","leaf_palette","leaf_density","leaf_size","leaf_opacity","weather_audio_leaves","weather_haptic_leaves"},
             {"weather_fog","fog_touch","fog_scroll","weather_over_media","fog_banks","fog_density","fog_speed","fog_restore","weather_wipe_area","fog_style","fog_shake_time","weather_audio_fog","weather_haptic_fog"},
-            {"weather_audio_volume","snow_frame_rate","weather_audio_underwater","garland_enabled","garland_palette","garland_density","garland_placement","pine_enabled","pine_placement","pine_palette","pine_density","pine_wrap","garland_wrap","fireworks_enabled","fireworks_over_messages","fireworks_over_media","fireworks_frequency","fireworks_palette"}
+            {"weather_audio_volume","snow_frame_rate","weather_audio_underwater","garland_enabled","garland_palette","garland_density","garland_placement","pine_enabled","pine_placement","pine_palette","pine_density","pine_wrap","garland_wrap","fireworks_enabled","fireworks_over_messages","fireworks_over_media","fireworks_frequency","fireworks_palette","native_holiday_snow","native_holiday_fireworks","native_holiday_hat","native_holiday_drawer_newyear","native_holiday_drawer_valentine","native_holiday_drawer_halloween"}
         };
         if (kind < 0 || kind >= keys.length) return;
         if (kind == 0) for(String key:SNOW_LABELS) resetSetting(kind,key);
