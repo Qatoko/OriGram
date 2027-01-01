@@ -2842,7 +2842,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         invalidate();
     }
 
-    @Override protected void onDraw(Canvas canvas) {
+    @Override public void onDraw(Canvas canvas) {
         if (oriGramWeatherBackground)
             OriGramSnowEngine.drawBackgroundWeather(canvas, this, Theme.getColor(Theme.key_windowBackgroundGray));
         // RecyclerView draws its section decorations after the weather, then its rows.
