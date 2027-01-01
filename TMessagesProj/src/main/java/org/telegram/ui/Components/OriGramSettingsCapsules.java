@@ -54,14 +54,69 @@ public final class OriGramSettingsCapsules {
         sheet.setBackgroundColor(controlSurfaceColor(provider));
     }
 
-    public static void addControlSheetTitle(LinearLayout content, Theme.ResourcesProvider provider, CharSequence label) {
-        TextView title = new TextView(content.getContext());
+    private static TextView controlSheetTitle(Context context, Theme.ResourcesProvider provider, CharSequence label) {
+        TextView title = new TextView(context);
         title.setText(label);
         title.setTextSize(18);
         title.setGravity(Gravity.CENTER);
         title.setTypeface(AndroidUtilities.bold());
-        title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, provider));
-        content.addView(title, new LinearLayout.LayoutParams(-1, AndroidUtilities.dp(42)));
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.setPadding(AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12), 0);
+        ThemeBind.textColor(title, Theme.key_dialogTextBlack, provider);
+        OriGramPreviewEditor.styleHeaderCapsule(title, provider);
+        return title;
+    }
+
+    public static void addControlSheetTitle(LinearLayout content, Theme.ResourcesProvider provider, CharSequence label) {
+        TextView title = controlSheetTitle(content.getContext(), provider, label);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, AndroidUtilities.dp(40));
+        lp.bottomMargin = AndroidUtilities.dp(8);
+        content.addView(title, lp);
+    }
+
+    /** Fixed capsule above the scroll viewport; the first row starts below it,
+     * but subsequent rows can pass behind it without a gradient or hard seam. */
+    public static final class FloatingSheetHeader extends android.widget.FrameLayout {
+        private final ViewGroup scroll;
+        private final TextView title;
+        private final Theme.ResourcesProvider provider;
+
+        public FloatingSheetHeader(ViewGroup scroll, Theme.ResourcesProvider provider, CharSequence label) {
+            super(scroll.getContext());
+            this.scroll = scroll;
+            this.provider = provider;
+            scroll.setPadding(scroll.getPaddingLeft(), scroll.getPaddingTop() + AndroidUtilities.dp(48),
+                    scroll.getPaddingRight(), scroll.getPaddingBottom());
+            scroll.setClipToPadding(false);
+            scroll.setVerticalFadingEdgeEnabled(false);
+            addView(scroll, new LayoutParams(-1, -2));
+            title = controlSheetTitle(getContext(), provider, label);
+            title.setClickable(true); // Do not activate controls hidden behind the title.
+            LayoutParams params = new LayoutParams(-1, AndroidUtilities.dp(40), Gravity.TOP);
+            params.setMargins(AndroidUtilities.dp(12), AndroidUtilities.dp(4), AndroidUtilities.dp(12), 0);
+            addView(title, params);
+        }
+
+        public void setTitle(CharSequence label) {
+            title.setText(label);
+            OriGramPreviewEditor.styleHeaderCapsule(title, provider);
+        }
+
+        public void install(BottomSheet sheet) {
+            sheet.setCustomView(this);
+            sheet.setOriGramNavigationScroll(scroll);
+            scroll.setClipToPadding(false);
+        }
+
+        @Override protected boolean drawChild(android.graphics.Canvas canvas, View child, long drawingTime) {
+            if (child != scroll || scroll.getPaddingBottom() == 0) return super.drawChild(canvas, child, drawingTime);
+            int save = canvas.save();
+            canvas.clipRect(0, 0, getWidth(), Math.max(0, scroll.getBottom() - scroll.getPaddingBottom()));
+            boolean result = super.drawChild(canvas, child, drawingTime);
+            canvas.restoreToCount(save);
+            return result;
+        }
     }
 
     public static final class PackActionStyle {
