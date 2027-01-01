@@ -64,6 +64,11 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.FolderBottomSheet;
 import org.telegram.ui.Components.FilterTabsView;
 import org.telegram.ui.Components.OriGramChatListEditor;
+import org.telegram.ui.Components.OriGramActionButton;
+import org.telegram.ui.Components.OriGramToggleButton;
+import org.telegram.ui.Components.OriGramInlineLabelIcon;
+import org.telegram.ui.Components.OriGramIllustratedHeading;
+import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.OriGramPreviewBackground;
 import org.telegram.ui.Components.OriGramPreviewLayout;
 import org.telegram.ui.Components.OriGramSheetMotion;
@@ -814,22 +819,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
             if (position == folderAppearanceRow) {
                 openFolderEditor();
             } else if (item.viewType == VIEW_TYPE_CHECK) {
-                if (!getUserConfig().isPremium()) {
-                    showDialog(new PremiumFeatureBottomSheet(this, PremiumPreviewFragment.PREMIUM_FEATURE_FOLDER_TAGS, true));
-                    return;
-                }
-                TLMethod_messages_toggleDialogFilterTags req = new TLMethod_messages_toggleDialogFilterTags();
-                req.enabled = !getMessagesController().folderTags;
-                getMessagesController().setFolderTags(req.enabled);
-                getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                    if (req.enabled && !loadedColors) {
-                        loadingFiltersForColors = true;
-                        loadedColors = true;
-                        saveFiltersOrder(() -> getMessagesController().loadRemoteFilters(true));
-                    }
-                }));
-                ((TextCheckCell) view).setChecked(getMessagesController().folderTags);
-                adapter.notifyItemRangeChanged(filtersSectionStart, filtersSectionEnd - filtersSectionStart);
+                if (view instanceof FolderTagsRow) toggleFolderTags(((FolderTagsRow) view).toggle);
             } else if (item.viewType == VIEW_TYPE_FILTER) {
                 MessagesController.DialogFilter filter = item.filter;
                 if (filter == null || filter.isDefault()) {
@@ -889,6 +879,61 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         void refresh() {
             strip.refreshOriGramFolderPresentation();
             strip.requestLayout();
+        }
+    }
+
+    private void toggleFolderTags(OriGramToggleButton toggle) {
+        if (!getUserConfig().isPremium()) {
+            showDialog(new PremiumFeatureBottomSheet(this, PremiumPreviewFragment.PREMIUM_FEATURE_FOLDER_TAGS, true));
+            return;
+        }
+        TLMethod_messages_toggleDialogFilterTags req = new TLMethod_messages_toggleDialogFilterTags();
+        req.enabled = !getMessagesController().folderTags;
+        getMessagesController().setFolderTags(req.enabled);
+        getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            if (req.enabled && !loadedColors) {
+                loadingFiltersForColors = true;
+                loadedColors = true;
+                saveFiltersOrder(() -> getMessagesController().loadRemoteFilters(true));
+            }
+        }));
+        toggle.setChecked(getMessagesController().folderTags);
+        if (filtersSectionStart >= 0 && filtersSectionEnd > filtersSectionStart)
+            adapter.notifyItemRangeChanged(filtersSectionStart, filtersSectionEnd - filtersSectionStart);
+    }
+
+    private final class FolderTagsRow extends LinearLayout {
+        final OriGramToggleButton toggle;
+        FolderTagsRow(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            OriGramSettingsCapsules.applyRowInsets(this, true);
+            toggle = new OriGramToggleButton(context, getResourceProvider(), "");
+            toggle.setOnClickListener(v -> toggleFolderTags(toggle));
+            addView(toggle, new LinearLayout.LayoutParams(-1, -2));
+        }
+        void bind(CharSequence title) {
+            toggle.setText(title);
+            toggle.setLabelIcon(getUserConfig().isPremium() ? 0 : R.drawable.permission_locked);
+            toggle.setChecked(getMessagesController().folderTags);
+        }
+    }
+
+    private final class FolderCreateRow extends LinearLayout {
+        final OriGramActionButton button;
+        FolderCreateRow(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            OriGramSettingsCapsules.applyRowInsets(this, true);
+            button = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.PAGE, "");
+            button.setOnClickListener(v -> createFolder(getParentLayout()));
+            addView(button, new LinearLayout.LayoutParams(-1, -2));
+        }
+        void bind(CharSequence title) {
+            button.setText(title);
+            OriGramInlineLabelIcon.apply(button, R.drawable.poll_add_plus);
         }
     }
 
@@ -1152,7 +1197,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
             View view;
             switch (viewType) {
                 case VIEW_TYPE_HEADER:
-                    view = new HeaderCell(mContext);
+                    view = new OriGramIllustratedHeading(mContext, getResourceProvider());
                     break;
                 case VIEW_TYPE_HINT:
                     view = new HintInnerCell(mContext, R.raw.filters, AndroidUtilities.replaceTags(LocaleController.formatString(R.string.CreateNewFilterInfo)));
@@ -1229,13 +1274,13 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                     view = new TextInfoPrivacyCell(mContext);
                     break;
                 case VIEW_TYPE_BUTTON:
-                    view = new TextCell(mContext);
+                    view = new FolderCreateRow(mContext);
                     break;
                 case VIEW_TYPE_FOLDER_PREVIEW:
                     view = new FolderPreviewCell(mContext);
                     break;
                 case VIEW_TYPE_CHECK:
-                    view = new TextCheckCell(mContext);
+                    view = new FolderTagsRow(mContext);
                     break;
                 case VIEW_TYPE_FILTER_SUGGESTION:
                 default:
@@ -1312,7 +1357,8 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
             boolean last = position + 1 >= items.size();
             switch (holder.getItemViewType()) {
                 case VIEW_TYPE_HEADER: {
-                    HeaderCell headerCell = (HeaderCell) holder.itemView;
+                    OriGramIllustratedHeading headerCell = (OriGramIllustratedHeading) holder.itemView;
+                    headerCell.setIcon(position == filtersSectionStart ? R.drawable.msg2_folder : 0);
                     headerCell.setText(item.text);
                     break;
                 }
@@ -1334,14 +1380,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                     break;
                 }
                 case VIEW_TYPE_BUTTON: {
-                    TextCell textCell = (TextCell) holder.itemView;
-                    Drawable drawable1 = mContext.getResources().getDrawable(R.drawable.poll_add_circle);
-                    Drawable drawable2 = mContext.getResources().getDrawable(R.drawable.poll_add_plus);
-                    drawable1.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_switchTrackChecked), PorterDuff.Mode.MULTIPLY));
-                    drawable2.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_checkboxCheck), PorterDuff.Mode.MULTIPLY));
-                    CombinedDrawable combinedDrawable = new CombinedDrawable(drawable1, drawable2);
-
-                    textCell.setTextAndIcon(item.text + "", combinedDrawable, false);
+                    ((FolderCreateRow) holder.itemView).bind(item.text);
                     break;
                 }
                 case VIEW_TYPE_FOLDER_PREVIEW: {
@@ -1349,9 +1388,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                     break;
                 }
                 case VIEW_TYPE_CHECK: {
-                    TextCheckCell cell = (TextCheckCell) holder.itemView;
-                    cell.setTextAndCheck(item.text, getMessagesController().folderTags, divider);
-                    cell.setCheckBoxIcon(!getUserConfig().isPremium() ? R.drawable.permission_locked : 0);
+                    ((FolderTagsRow) holder.itemView).bind(item.text);
                     break;
                 }
                 case VIEW_TYPE_FILTER_SUGGESTION: {
