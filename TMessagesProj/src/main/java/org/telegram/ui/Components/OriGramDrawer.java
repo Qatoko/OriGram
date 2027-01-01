@@ -151,40 +151,156 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
 
     /** Same profile surface in the drawer and its settings preview; no navigation in the preview. */
     public static LinearLayout createProfileCard(Context context, Theme.ResourcesProvider provider, int account, boolean compact) {
-        LinearLayout profile = new LinearLayout(context);
-        profile.setOrientation(compact ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        profile.setGravity(compact ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL);
-        profile.setPadding(dp(12), dp(compact ? 10 : 18), dp(12), dp(compact ? 10 : 18));
-        profile.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(20),
-                OriGramDrawerItems.profileSurface() ? Theme.getColor(Theme.key_windowBackgroundGray, provider) : 0x00000000,
-                Theme.getColor(Theme.key_listSelector, provider), 0xFF000000));
-        TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
-        AvatarDrawable avatarDrawable = new AvatarDrawable();
-        avatarDrawable.setInfo(account, user);
-        BackupImageView avatar = new BackupImageView(context);
-        int avatarSize = compact ? 40 : 60;
-        avatar.setRoundRadius(dp(avatarSize / 2f));
-        avatar.getImageReceiver().setCurrentAccount(account);
-        if (user != null) avatar.setForUserOrChat(user, avatarDrawable);
-        else avatar.setImageDrawable(avatarDrawable);
-        avatar.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        profile.addView(avatar, new LinearLayout.LayoutParams(dp(avatarSize), dp(avatarSize)));
+        return new DrawerProfileCard(context, provider, account, compact);
+    }
 
-        TextView name = new TextView(context);
-        name.setText(user == null ? LocaleController.getString(R.string.MainTabsProfile) : UserObject.getUserName(user));
-        name.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider));
-        name.setTextSize(compact ? 16 : 17);
-        name.setTypeface(AndroidUtilities.bold());
-        name.setGravity(compact ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.CENTER);
-        name.setMaxLines(2);
-        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams nameParams = compact
-                ? new LinearLayout.LayoutParams(0, -2, 1f)
-                : new LinearLayout.LayoutParams(-1, -2);
-        if (compact) nameParams.setMarginStart(dp(12));
-        else nameParams.topMargin = dp(8);
-        profile.addView(name, nameParams);
-        return profile;
+    private static final class DrawerProfileCard extends LinearLayout {
+        private final Theme.ResourcesProvider provider;
+        private final int account;
+        private final boolean compact, decorated;
+        private final LinearLayout content;
+        private final BackupImageView avatar;
+        private final TextView name;
+        private final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable pattern;
+        private long patternId;
+        private org.telegram.messenger.MessagesController.PeerColor peerColor;
+        private final android.graphics.Paint surfacePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF avatarBounds = new android.graphics.RectF();
+
+        DrawerProfileCard(Context context, Theme.ResourcesProvider provider, int account, boolean compact) {
+            super(context);
+            this.provider = provider;
+            this.account = account;
+            this.compact = compact;
+            decorated = OriGramDrawerItems.profileSurface();
+            setOrientation(VERTICAL);
+            setClipToOutline(true);
+            setWillNotDraw(false);
+            setBackground(Theme.createRoundRectDrawable(dp(20), android.graphics.Color.TRANSPARENT));
+            setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override public void getOutline(View view, android.graphics.Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(20));
+                }
+            });
+            setForeground(Theme.createSimpleSelectorRoundRectDrawable(dp(20), 0x00000000,
+                    Theme.getColor(Theme.key_listSelector, provider), 0xFF000000));
+            FrameLayout stack = new FrameLayout(context);
+            addView(stack, new LinearLayout.LayoutParams(-1, -2));
+            content = new LinearLayout(context);
+            content.setOrientation(compact ? HORIZONTAL : VERTICAL);
+            content.setGravity(compact ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL);
+            content.setPadding(dp(decorated && compact ? 26 : 12),
+                    dp(compact ? 14 : 18), dp(12), dp(compact ? 14 : 18));
+            final TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
+            final AvatarDrawable placeholder = new AvatarDrawable();
+            placeholder.setInfo(account, user);
+            avatar = new BackupImageView(context);
+            final int size = compact ? 40 : 64;
+            avatar.setRoundRadius(dp(size / 2f));
+            avatar.getImageReceiver().setCurrentAccount(account);
+            if (user != null) avatar.setForUserOrChat(user, placeholder);
+            else avatar.setImageDrawable(placeholder);
+            avatar.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            content.addView(avatar, new LinearLayout.LayoutParams(dp(size), dp(size)));
+
+            name = new TextView(context);
+            name.setText(user == null ? LocaleController.getString(R.string.MainTabsProfile) : UserObject.getUserName(user));
+            name.setTextSize(compact ? 16 : 17);
+            name.setTypeface(AndroidUtilities.bold());
+            name.setGravity(compact ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.CENTER);
+            name.setMaxLines(2);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams nameParams = compact
+                    ? new LinearLayout.LayoutParams(0, -2, 1f)
+                    : new LinearLayout.LayoutParams(-1, -2);
+            if (compact) nameParams.setMarginStart(dp(decorated ? 24 : 12));
+            else nameParams.topMargin = dp(8);
+            content.addView(name, nameParams);
+            if (decorated && user != null) {
+                org.telegram.ui.Stars.ProfileGiftsView gifts = new org.telegram.ui.Stars.ProfileGiftsView(
+                        context, account, user.id, avatar, null, provider);
+                gifts.setCardDecoration(compact);
+                stack.addView(gifts, LayoutHelper.createFrame(-1, -1));
+            }
+            stack.addView(content, LayoutHelper.createFrame(-1, -2));
+            pattern = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(this, false, dp(20),
+                    AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_STATIC);
+            updateDecoration();
+        }
+
+        private void updateDecoration() {
+            final TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
+            peerColor = null;
+            patternId = 0;
+            final int base = Theme.getColor(decorated ? Theme.key_actionBarDefault : Theme.key_windowBackgroundWhite, provider);
+            if (decorated && user != null) {
+                final org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(account);
+                final TLRPC.EmojiStatus status = mc.isSuspiciousPeer(user.id) ? null : user.emoji_status;
+                peerColor = org.telegram.messenger.MessagesController.PeerColor.fromCollectible(status);
+                if (peerColor == null && mc.profilePeerColors != null) {
+                    peerColor = mc.profilePeerColors.getColor(UserObject.getProfileColorId(user));
+                }
+                patternId = status instanceof TLRPC.TL_emojiStatusCollectible
+                        ? ((TLRPC.TL_emojiStatusCollectible) status).pattern_document_id : UserObject.getOnlyProfileEmojiId(user);
+                pattern.set(patternId, false);
+                final boolean dark = provider != null ? provider.isDark() : Theme.isCurrentThemeDark();
+                final int patternColor = peerColor != null && peerColor.patternColor != 0 ? peerColor.patternColor
+                        : org.telegram.ui.PeerColorActivity.adaptProfileEmojiColor(peerColor == null ? base : peerColor.getBgColor1(dark));
+                pattern.setColor(patternColor);
+            }
+            name.setTextColor(peerColor != null ? android.graphics.Color.WHITE
+                    : Theme.getColor(decorated ? Theme.key_actionBarDefaultTitle : Theme.key_windowBackgroundWhiteBlackText, provider));
+            surfacePaint.setShader(null);
+            invalidate();
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (decorated) {
+                pattern.attach();
+                updateDecoration();
+            }
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (decorated) pattern.detach();
+            super.onDetachedFromWindow();
+        }
+
+        @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            surfacePaint.setShader(null);
+        }
+
+        @Override protected void onDraw(android.graphics.Canvas canvas) {
+            super.onDraw(canvas);
+            if (!decorated || getWidth() <= 0 || getHeight() <= 0) return;
+            final boolean dark = provider != null ? provider.isDark() : Theme.isCurrentThemeDark();
+            if (peerColor != null) {
+                if (surfacePaint.getShader() == null) {
+                    surfacePaint.setShader(new android.graphics.RadialGradient(getWidth() / 2f,
+                            getHeight() * .60f, Math.max(getWidth() * .65f, getHeight()),
+                            new int[]{peerColor.getBgColor2(dark), peerColor.getBgColor1(dark)},
+                            null, android.graphics.Shader.TileMode.CLAMP));
+                }
+                surfacePaint.setColor(android.graphics.Color.WHITE);
+            } else {
+                surfacePaint.setColor(Theme.getColor(Theme.key_actionBarDefault, provider));
+            }
+            canvas.drawRect(0, 0, getWidth(), getHeight(), surfacePaint);
+            if (patternId != 0 && patternId != -1 && avatar.getWidth() > 0) {
+                avatarBounds.set(avatar.getX(), avatar.getY(), avatar.getX() + avatar.getWidth(), avatar.getY() + avatar.getHeight());
+                if (compact) {
+                    canvas.save();
+                    canvas.translate(avatarBounds.centerX(), avatarBounds.centerY());
+                    org.telegram.ui.Stars.StarGiftPatterns.drawPattern(canvas, pattern, getWidth(), getHeight(), 1f, .52f);
+                    canvas.restore();
+                } else {
+                    org.telegram.ui.Stars.StarGiftPatterns.drawProfileAnimatedPattern(canvas, pattern,
+                            getWidth(), getHeight(), 1f, avatarBounds, 1f);
+                }
+            }
+        }
     }
 
     public void setProfileAction(Runnable action) {
