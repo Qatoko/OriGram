@@ -4086,11 +4086,11 @@ public class MediaDataController extends BaseController {
     }
 
     public boolean searchEndReached() {
-        return messagesSearchEndReached[0] && lastMergeDialogId == 0 && messagesSearchEndReached[1] || (loadingSearchLocal || loadedPredirectedSearchLocal);
+        return messagesSearchEndReached[0] && (lastMergeDialogId == 0 || messagesSearchEndReached[1]) || (loadingSearchLocal || loadedPredirectedSearchLocal);
     }
 
     public void loadMoreSearchMessages(boolean fromList) {
-        if (loadingMoreSearchMessages || reqId != 0 || messagesSearchEndReached[0] && lastMergeDialogId == 0 && messagesSearchEndReached[1]) {
+        if (loadingMoreSearchMessages || reqId != 0 || mergeReqId != 0 || messagesSearchEndReached[0] && (lastMergeDialogId == 0 || messagesSearchEndReached[1])) {
             return;
         }
         int temp = lastReturnedNum;
@@ -4130,7 +4130,7 @@ public class MediaDataController extends BaseController {
                     loadingMoreSearchMessages = false;
                     return;
                 } else {
-                    if (messagesSearchEndReached[0] && mergeDialogId == 0 && messagesSearchEndReached[1]) {
+                    if (messagesSearchEndReached[0] && (mergeDialogId == 0 || messagesSearchEndReached[1])) {
                         lastReturnedNum--;
                         loadingMoreSearchMessages = false;
                         return;
@@ -4362,7 +4362,7 @@ public class MediaDataController extends BaseController {
                                     }
                                     MessageObject messageObject = searchResultMessages.get(lastReturnedNum);
                                     getNotificationCenter().postNotificationName(NotificationCenter.chatSearchResultsAvailable, guid, messageObject.getId(), getMask(), messageObject.getDialogId(), lastReturnedNum, getSearchCount(), jumpToMessage);
-                                } else if (isSaved) {
+                                } else {
                                     getNotificationCenter().postNotificationName(NotificationCenter.chatSearchResultsAvailable, guid, 0, getMask(), dialogId, lastReturnedNum, getSearchCount(), false);
                                 }
                             }
