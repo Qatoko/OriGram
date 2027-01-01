@@ -1478,7 +1478,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         dropdown.setStandaloneOverlay(effectsPanel.overlay);
         dropdown.setTag(key);
         dropdown.setAccentBySelectedFraction(true);
-        dropdown.setMenuMaxWidthDp(240);
         column.addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
         return dropdown;
     }
