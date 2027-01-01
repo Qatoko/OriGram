@@ -203,8 +203,9 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
 
         badgeNumberSection = rowCount++;
         badgeNumberShowRow = rowCount++;
-        badgeNumberMutedRow = rowCount++;
-        badgeNumberMessagesRow = rowCount++;
+        // Search targets still point to the section containing their controls.
+        badgeNumberMutedRow = badgeNumberShowRow;
+        badgeNumberMessagesRow = badgeNumberShowRow;
         badgeNumberSection2Row = rowCount++;
 
         inappSectionRow = rowCount++;
@@ -719,31 +720,6 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 enabled = preferences.getBoolean("EnableAutoNotifications", false);
                 editor.putBoolean("EnableAutoNotifications", !enabled);
                 editor.commit();
-            } else if (position == badgeNumberShowRow) {
-                SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
-                SharedPreferences.Editor editor = preferences.edit();
-                enabled = getNotificationsController().showBadgeNumber;
-                getNotificationsController().showBadgeNumber = !enabled;
-                editor.putBoolean("badgeNumber", getNotificationsController().showBadgeNumber);
-                editor.commit();
-                getNotificationsController().updateBadge();
-            } else if (position == badgeNumberMutedRow) {
-                SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
-                SharedPreferences.Editor editor = preferences.edit();
-                enabled = getNotificationsController().showBadgeMuted;
-                getNotificationsController().showBadgeMuted = !enabled;
-                editor.putBoolean("badgeNumberMuted", getNotificationsController().showBadgeMuted);
-                editor.commit();
-                getNotificationsController().updateBadge();
-                getMessagesStorage().updateMutedDialogsFiltersCounters();
-            } else if (position == badgeNumberMessagesRow) {
-                SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
-                SharedPreferences.Editor editor = preferences.edit();
-                enabled = getNotificationsController().showBadgeMessages;
-                getNotificationsController().showBadgeMessages = !enabled;
-                editor.putBoolean("badgeNumberMessages", getNotificationsController().showBadgeMessages);
-                editor.commit();
-                getNotificationsController().updateBadge();
             } else if (position == notificationsServiceConnectionRow) {
                 SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
                 enabled = preferences.getBoolean("pushConnection", getMessagesController().config.backgroundConnection.get());
@@ -895,7 +871,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.notificationsSettingsUpdated) {
-            adapter.notifyDataSetChanged();
+            if (adapter != null) adapter.notifyDataSetChanged();
         }
     }
 
@@ -924,9 +900,6 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
         if (position == notificationsServiceConnectionRow) return R.drawable.msg_link;
         if (position == contactJoinedRow) return R.drawable.msg_contact_add;
         if (position == pinnedMessageRow) return R.drawable.msg_pin;
-        if (position == badgeNumberShowRow) return R.drawable.msg2_notifications;
-        if (position == badgeNumberMutedRow) return R.drawable.msg_mute;
-        if (position == badgeNumberMessagesRow) return R.drawable.msg_markunread;
         if (position == accountsAllRow) return R.drawable.msg_groups;
         if (position == callsRingtoneRow) return R.drawable.settings_sounds;
         if (position == resetNotificationsRow) return R.drawable.msg_reset;
@@ -1041,8 +1014,69 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
     private static final int TYPE_PUSH_DROPDOWN = 7;
     private static final int TYPE_VIBRATION_DROPDOWN = 8;
     private static final int TYPE_REPEAT_DROPDOWN = 9;
+    private static final int TYPE_BADGE_CONTROLS = 10;
     private static final int[] VIBRATION_VALUES = {2, 0, 1, 3, 4};
     private static final int[] REPEAT_MINUTES = {0, 5, 10, 30, 60, 120, 240};
+
+    private final class BadgeControlsRow extends LinearLayout {
+        private final OriGramToggleButton show, muted, messages;
+        private final OriGramSettingsCapsules.Dependency details;
+
+        BadgeControlsRow(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setLayoutDirection(LAYOUT_DIRECTION_LTR);
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            OriGramSettingsCapsules.applyRowInsets(this, true);
+            show = badgeToggle(context, R.string.BadgeNumberShow, R.drawable.msg2_notifications);
+            muted = badgeToggle(context, R.string.BadgeNumberMutedChats, R.drawable.msg_mute);
+            messages = badgeToggle(context, R.string.BadgeNumberUnread, R.drawable.msg_markunread);
+            OriGramSettingsCapsules.compactRow(this, muted, messages);
+            details = OriGramSettingsCapsules.dependentRows(this, show, false, getChildAt(1));
+
+            show.setOnClickListener(v -> {
+                boolean checked = !getNotificationsController().showBadgeNumber;
+                getNotificationsController().showBadgeNumber = checked;
+                saveBadge("badgeNumber", checked);
+                refresh(true);
+            });
+            muted.setOnClickListener(v -> {
+                boolean checked = !getNotificationsController().showBadgeMuted;
+                getNotificationsController().showBadgeMuted = checked;
+                saveBadge("badgeNumberMuted", checked);
+                getMessagesStorage().updateMutedDialogsFiltersCounters();
+                refresh(false);
+            });
+            messages.setOnClickListener(v -> {
+                boolean checked = !getNotificationsController().showBadgeMessages;
+                getNotificationsController().showBadgeMessages = checked;
+                saveBadge("badgeNumberMessages", checked);
+                refresh(false);
+            });
+            refresh(false);
+        }
+
+        private OriGramToggleButton badgeToggle(Context context, int label, int icon) {
+            OriGramToggleButton toggle = new OriGramToggleButton(context, resourceProvider, getString(label));
+            toggle.setLabelIcon(icon);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            if (getChildCount() != 0) lp.topMargin = dp(OriGramSettingsCapsules.ROW_SIDE_DP);
+            addView(toggle, lp);
+            return toggle;
+        }
+
+        private void saveBadge(String key, boolean value) {
+            MessagesController.getNotificationsSettings(currentAccount).edit().putBoolean(key, value).commit();
+            getNotificationsController().updateBadge();
+        }
+
+        void refresh(boolean animated) {
+            show.setChecked(getNotificationsController().showBadgeNumber);
+            muted.setChecked(getNotificationsController().showBadgeMuted);
+            messages.setChecked(getNotificationsController().showBadgeMessages);
+            details.setExpanded(getNotificationsController().showBadgeNumber, animated);
+        }
+    }
 
     private final class DropdownRow extends LinearLayout {
         final OriGramDropdown dropdown;
@@ -1132,6 +1166,9 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     view.setTag(RecyclerListView.TAG_NOT_SECTION);
                     view.setLayoutParams(new RecyclerView.LayoutParams(-1, dp(8)));
                     break;
+                case TYPE_BADGE_CONTROLS:
+                    view = new BadgeControlsRow(mContext);
+                    break;
                 case TYPE_PUSH_DROPDOWN:
                 case TYPE_VIBRATION_DROPDOWN:
                 case TYPE_REPEAT_DROPDOWN:
@@ -1146,6 +1183,10 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
 
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
+            if (holder.itemView instanceof BadgeControlsRow) {
+                ((BadgeControlsRow) holder.itemView).refresh(false);
+                return;
+            }
             if (holder.itemView instanceof DropdownRow) {
                 ((DropdownRow) holder.itemView).bind(position + 1 >= rowCount || getItemViewType(position + 1) == 4);
                 return;
@@ -1203,12 +1244,6 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                         checkCell.setTextAndValueAndCheck(getString("NotificationsService", R.string.NotificationsService), getString("NotificationsServiceInfo", R.string.NotificationsServiceInfo), preferences.getBoolean("pushService", getMessagesController().config.keepAliveService.get()), true, true);
                     } else if (position == notificationsServiceConnectionRow) {
                         checkCell.setTextAndValueAndCheck(getString("NotificationsServiceConnection", R.string.NotificationsServiceConnection), getString("NotificationsServiceConnectionInfo", R.string.NotificationsServiceConnectionInfo), preferences.getBoolean("pushConnection", getMessagesController().config.backgroundConnection.get()), true, true);
-                    } else if (position == badgeNumberShowRow) {
-                        checkCell.setTextAndCheck(getString("BadgeNumberShow", R.string.BadgeNumberShow), getNotificationsController().showBadgeNumber, true);
-                    } else if (position == badgeNumberMutedRow) {
-                        checkCell.setTextAndCheck(getString("BadgeNumberMutedChats", R.string.BadgeNumberMutedChats), getNotificationsController().showBadgeMuted, true);
-                    } else if (position == badgeNumberMessagesRow) {
-                        checkCell.setTextAndCheck(getString("BadgeNumberUnread", R.string.BadgeNumberUnread), getNotificationsController().showBadgeMessages, false);
                     } else if (position == inchatSoundRow) {
                         checkCell.setTextAndCheck(getString("InChatSound", R.string.InChatSound), preferences.getBoolean("EnableInChatSound", true), true);
                     } else if (position == callsVibrateRow) {
@@ -1350,6 +1385,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
 
         @Override
         public int getItemViewType(int position) {
+            if (position == badgeNumberShowRow) return TYPE_BADGE_CONTROLS;
             if (position == pushProviderRow) return TYPE_PUSH_DROPDOWN;
             if (position == callsVibrateRow) return TYPE_VIBRATION_DROPDOWN;
             if (position == repeatRow) return TYPE_REPEAT_DROPDOWN;
@@ -1359,8 +1395,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 return 0;
             } else if (position == inappSoundRow || position == inappVibrateRow || position == notificationsServiceConnectionRow ||
                     position == inappPreviewRow || position == contactJoinedRow || position == pinnedMessageRow ||
-                    position == notificationsServiceRow || position == badgeNumberMutedRow || position == badgeNumberMessagesRow ||
-                    position == badgeNumberShowRow || position == inappPriorityRow || position == inchatSoundRow ||
+                    position == notificationsServiceRow || position == inappPriorityRow || position == inchatSoundRow ||
                     position == androidAutoAlertRow || position == accountsAllRow) {
                 return 1;
             } else if (position == resetNotificationsRow) {
