@@ -3654,10 +3654,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             colorsHost = new FrameLayout(context);
             colorsHost.setVisibility(GONE);
             editorContent.addView(colorsHost, LayoutHelper.createFrame(-1, -1, Gravity.TOP, 12, 0, 12, 0));
-            int headerOverlap = dp(standaloneChatUi ? OriGramPreviewLayout.HEADER_DP
-                    : OriGramPreviewEditor.TAB_HEIGHT + OriGramPreviewLayout.TAB_BOTTOM_DP);
-            ((OriGramPreviewEditor.Panel) panel).floatHeaderAboveBody(
-                    standaloneChatUi ? panelHeader : tabs, editorContent, settingsScroll, headerOverlap);
+            int headerOverlap = dp(OriGramPreviewLayout.HEADER_DP + (standaloneChatUi ? 0
+                    : OriGramPreviewEditor.TAB_HEIGHT + OriGramPreviewLayout.TAB_BOTTOM_DP));
+            ((OriGramPreviewEditor.Panel) panel).floatHeadersAboveBody(
+                    editorContent, settingsScroll, headerOverlap, panelHeader, tabs);
             // Embedded wallpaper and color pickers keep their original viewport.
             for (View embedded : new View[]{wallpaperHost, colorsHost}) {
                 FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) embedded.getLayoutParams();
@@ -5077,8 +5077,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) panel.getLayoutParams();
             params.height = availablePanelHeight;
             maxSettingsHeight = Math.max(0, availablePanelHeight - minimumPanelHeight)
-                    + dp(standaloneChatUi ? OriGramPreviewLayout.HEADER_DP
-                    : OriGramPreviewEditor.TAB_HEIGHT + OriGramPreviewLayout.TAB_BOTTOM_DP);
+                    + dp(OriGramPreviewLayout.HEADER_DP + (standaloneChatUi ? 0
+                    : OriGramPreviewEditor.TAB_HEIGHT + OriGramPreviewLayout.TAB_BOTTOM_DP));
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         }
 
