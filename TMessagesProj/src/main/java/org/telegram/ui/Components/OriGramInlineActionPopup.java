@@ -73,7 +73,11 @@ public final class OriGramInlineActionPopup {
         anchor.getLocationOnScreen(point);
         int x = point[0] + Math.round(touchX);
         int y = point[1] + Math.round(touchY);
-        PopupWindow window = new PopupWindow(layout, width, -2, true);
+        // An explanation is a passive overlay, not a new input window.
+        // Leave the composer focused and keep the current IME visible.
+        PopupWindow window = new PopupWindow(layout, width, -2, false);
+        window.setInputMethodMode(PopupWindow.INPUT_METHOD_NEEDED);
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
         window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
         window.setElevation(AndroidUtilities.dp(8));
         window.setOutsideTouchable(true);
