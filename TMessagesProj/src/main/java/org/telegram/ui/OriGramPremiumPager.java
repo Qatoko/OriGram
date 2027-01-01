@@ -76,8 +76,18 @@ public final class OriGramPremiumPager extends BaseFragment {
             @Override protected void onItemSelected(View currentPage, View oldPage, int position, int oldPosition) {
                 selectPage(position);
             }
+            @Override protected boolean useFrameReadyTabMotion() { return true; }
+            @Override protected void onTabPageSelected(int position, boolean forward) {
+                super.onTabPageSelected(position, forward);
+                syncArtworkVisibility();
+            }
             @Override public void onTabAnimationUpdate(boolean manual) {
+                syncArtworkVisibility();
                 updateIndicator();
+            }
+            @Override protected void onScrollEnd() {
+                super.onScrollEnd();
+                syncArtworkVisibility();
             }
         };
         root.addView(pager, new FrameLayout.LayoutParams(-1, -1));
@@ -138,7 +148,7 @@ public final class OriGramPremiumPager extends BaseFragment {
     }
 
     private void navigateToPage(int index) {
-        if (pager == null || pager.getCurrentPosition() == index) return;
+        if (pager == null || pager.isManualScrolling() || pager.getCurrentPosition() == index) return;
         if (OriGramPressMotion.canAnimate(pager)) pager.scrollToPosition(index);
         else pager.setPosition(index);
     }
@@ -176,10 +186,23 @@ public final class OriGramPremiumPager extends BaseFragment {
         return view;
     }
 
+    private void syncArtworkVisibility() {
+        View[] attached = pager == null ? null : pager.getViewPages();
+        for (PremiumPreviewFragment page : pages) {
+            if (page == null) continue;
+            View view = page.getFragmentView();
+            boolean visible = resumed && view != null && attached != null
+                    && (view == attached[0] || view == attached[1])
+                    && view.getParent() == pager && view.getVisibility() == View.VISIBLE;
+            page.setOriGramTabArtworkVisible(visible);
+        }
+    }
+
     private void selectPage(int position) {
         if (position < 0 || position >= pages.length) return;
         selected = position;
         syncActivePage();
+        syncArtworkVisibility();
         for (int i = 0; i < labels.length; i++) if (labels[i] != null) labels[i].setSelected(i == selected);
         updateIndicator();
         if (resumed) checkSystemBarColors();
@@ -286,10 +309,12 @@ public final class OriGramPremiumPager extends BaseFragment {
         resumed = true;
         updateTabColors();
         syncActivePage();
+        syncArtworkVisibility();
     }
 
     @Override public void onPause() {
         resumed = false;
+        syncArtworkVisibility();
         syncActivePage();
         super.onPause();
     }
@@ -365,6 +390,7 @@ public final class OriGramPremiumPager extends BaseFragment {
         for (int i = 0; i < pages.length; i++) {
             PremiumPreviewFragment page = pages[i];
             if (page != null) {
+                page.setOriGramTabArtworkVisible(false);
                 page.onFragmentDestroy();
                 page.setParentLayout(null);
                 page.clearViews();
