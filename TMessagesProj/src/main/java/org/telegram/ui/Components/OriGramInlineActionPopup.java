@@ -1,6 +1,5 @@
 package org.telegram.ui.Components;
 
-import android.graphics.Color;
 import android.graphics.Rect;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -67,8 +66,12 @@ public final class OriGramInlineActionPopup {
         }
         Rect frame = new Rect();
         anchor.getWindowVisibleDisplayFrame(frame);
-        int width = Math.min(AndroidUtilities.dp(232), frame.width() - AndroidUtilities.dp(16));
-        if (width <= 0) return;
+        int maximumWidth = Math.min(AndroidUtilities.dp(232), frame.width() - AndroidUtilities.dp(16));
+        if (maximumWidth <= 0) return;
+        layout.measure(View.MeasureSpec.makeMeasureSpec(maximumWidth, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(frame.height(), View.MeasureSpec.AT_MOST));
+        final int width = span.kind == OriGramInlineActionSpan.Kind.CURRENCY ? maximumWidth
+                : Math.min(maximumWidth, Math.max(AndroidUtilities.dp(96), layout.getMeasuredWidth()));
         int[] point = new int[2];
         anchor.getLocationOnScreen(point);
         int x = point[0] + Math.round(touchX);
@@ -78,7 +81,10 @@ public final class OriGramInlineActionPopup {
         PopupWindow window = new PopupWindow(layout, width, -2, false);
         window.setInputMethodMode(PopupWindow.INPUT_METHOD_NEEDED);
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
-        window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        window.setBackgroundDrawable(Theme.createRoundRectDrawable(AndroidUtilities.dp(16),
+                Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resourcesProvider)));
+        window.setAnimationStyle(R.style.PopupAnimation);
+        layout.setClipToOutline(true);
         window.setElevation(AndroidUtilities.dp(8));
         window.setOutsideTouchable(true);
         window.setOnDismissListener(() -> {
@@ -88,7 +94,11 @@ public final class OriGramInlineActionPopup {
             }
         });
         popup = window;
+        layout.setScaleX(.96f);
+        layout.setScaleY(.96f);
         place(window, layout, anchor, frame, width, x, y, true);
+        layout.animate().scaleX(1f).scaleY(1f).setDuration(150)
+                .setInterpolator(CubicBezierInterpolator.DEFAULT).start();
 
         if (span.kind == OriGramInlineActionSpan.Kind.CURRENCY) {
             new Thread(() -> {
