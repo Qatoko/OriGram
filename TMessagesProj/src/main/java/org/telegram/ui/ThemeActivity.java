@@ -2409,6 +2409,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             scroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
             panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
             panel.floatHeaderAboveScroll(title, scroll, dp(OriGramPreviewLayout.HEADER_DP));
+            panel.installHeaderGlass(getResourceProvider());
             refreshControls();
             preview.refresh(false);
         }
@@ -3658,6 +3659,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     : OriGramPreviewEditor.TAB_HEIGHT + OriGramPreviewLayout.TAB_BOTTOM_DP));
             ((OriGramPreviewEditor.Panel) panel).floatHeadersAboveBody(
                     editorContent, settingsScroll, headerOverlap, panelHeader, tabs);
+            ((OriGramPreviewEditor.Panel) panel).installHeaderGlass(getResourceProvider());
+            headerOverlap += dp(OriGramPreviewLayout.HANDLE_DP);
             // Embedded wallpaper and color pickers keep their original viewport.
             for (View embedded : new View[]{wallpaperHost, colorsHost}) {
                 FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) embedded.getLayoutParams();
@@ -4921,7 +4924,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         private void updateTabSelectionColors() {
             if (!standaloneChatUi && !tabs.isLaidOut()) tabs.select(selectedTab, false);
-            tabs.setBackground(OriGramPreviewEditor.tabSurface(getTabSurface()));
+            OriGramPreviewEditor.styleHeaderCapsule(tabs, getResourceProvider());
             for (int i = 0; i < tabLabels.length; i++) {
                 ImageView label = tabLabels[i];
                 label.setSelected(i == selectedTab);
@@ -5077,7 +5080,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) panel.getLayoutParams();
             params.height = availablePanelHeight;
             maxSettingsHeight = Math.max(0, availablePanelHeight - minimumPanelHeight)
-                    + dp(OriGramPreviewLayout.HEADER_DP + (standaloneChatUi ? 0
+                    + dp(OriGramPreviewLayout.HANDLE_DP + OriGramPreviewLayout.HEADER_DP + (standaloneChatUi ? 0
                     : OriGramPreviewEditor.TAB_HEIGHT + OriGramPreviewLayout.TAB_BOTTOM_DP));
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         }
