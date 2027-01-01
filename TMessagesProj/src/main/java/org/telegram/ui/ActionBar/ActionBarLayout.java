@@ -30,6 +30,7 @@ import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
+import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -1405,21 +1406,70 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         return drawn;
     }
 
-    // The top page is progressively removed for every style. Opening simply
-    // runs the same geometry backwards, with the new page as the top page.
     private boolean oriGramPageTransition,oriGramPageOpening;
     private int oriGramPageStyle;
     private float oriGramPageProgress;
-    private final OriGramPageFragments pageFragments = new OriGramPageFragments();
+    private static final float IMPACT_LANDING = .58f;
+    private final Paint impactFogPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private RadialGradient impactFogGradient;
 
-    private static boolean isFragmentedPageStyle(int style) {
-        return style == SharedConfig.BACK_PAPER || style == SharedConfig.BACK_GLASS;
+    private static int oriGramPageDuration(int style, boolean opening) {
+        if (style == SharedConfig.BACK_IMPACT) return opening ? 560 : 300;
+        return style == SharedConfig.BACK_BOOK ? 350 : 300;
     }
 
-    private static int oriGramPageDuration(int style) {
-        if (style == SharedConfig.BACK_PAPER) return 460;
-        if (style == SharedConfig.BACK_GLASS) return 440;
-        return style == SharedConfig.BACK_BOOK ? 350 : 300;
+    private void drawImpactFog(Canvas canvas, View page, int width, float progress) {
+        final float t = Utilities.clamp01((progress - IMPACT_LANDING) / (1f - IMPACT_LANDING));
+        if (t <= 0f || t >= 1f) return;
+        if (impactFogGradient == null) {
+            impactFogGradient = new RadialGradient(0f, 0f, 1f,
+                    new int[]{0xb0e5e3df, 0x70c9c7c4, 0x20c9c7c4, 0x00c9c7c4},
+                    new float[]{0f, .43f, .75f, 1f}, Shader.TileMode.CLAMP);
+            impactFogPaint.setShader(impactFogGradient);
+        }
+        final float fade = Math.min(1f, t / .09f) * (1f - t) * (1f - t);
+        final float height = page.getHeight();
+        impactFogPaint.setAlpha(Math.round(190f * fade));
+        for (int i = 0; i < 7; i++) {
+            final float spread = (i - 3) / 3f;
+            final float x = page.getLeft() + width * (.5f + spread * (.43f + .18f * t));
+            final float y = page.getBottom() - height * (.015f + (.08f + (i % 3) * .026f) * t);
+            final float rx = width * (.20f + .13f * t);
+            final float ry = height * (.065f + (.10f + (i % 2) * .025f) * t);
+            final int save = canvas.save();
+            canvas.translate(x, y);
+            canvas.scale(rx, ry);
+            canvas.drawCircle(0f, 0f, 1f, impactFogPaint);
+            canvas.restoreToCount(save);
+        }
+    }
+
+    private boolean drawImpactPageChild(Canvas canvas, View child, long drawingTime, int width,
+                                        boolean top, float p) {
+        final boolean opening = oriGramPageTransition && oriGramPageOpening;
+        final float progress = 1f - p;
+        final int save = canvas.save();
+        if (top) {
+            final float height = Math.max(getHeight(), child.getHeight());
+            float offset;
+            if (opening) {
+                if (progress < IMPACT_LANDING) {
+                    final float fall = progress / IMPACT_LANDING;
+                    offset = -height * (1f - fall * fall);
+                } else {
+                    final float settle = (progress - IMPACT_LANDING) / (1f - IMPACT_LANDING);
+                    offset = -dp(12) * (float) Math.sin(Math.PI * settle) * (1f - settle);
+                }
+            } else {
+                offset = -height * (oriGramPageTransition ? p * p : p);
+            }
+            canvas.translate(0f, offset);
+        }
+        canvas.translate(-child.getTranslationX(), 0f);
+        final boolean drawn = super.drawChild(canvas, child, drawingTime);
+        canvas.restoreToCount(save);
+        if (top && opening) drawImpactFog(canvas, child, width, progress);
+        return drawn;
     }
 
     private boolean drawOriGramPageChild(Canvas canvas, View child, long drawingTime, int width,
@@ -1430,17 +1480,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         }
         final boolean top = child == front;
         if (top && p >= .9999f) return false;
-        if (isFragmentedPageStyle(style)) {
-            if (top && p > .0001f) {
-                final float impactY = Utilities.clamp01((predictiveBackY - getLocationYForBook()) / Math.max(1f, getHeight()));
-                if (pageFragments.draw(canvas, child, p, style == SharedConfig.BACK_GLASS,
-                        predictiveBackLeft, impactY)) return false;
-                // Unsupported or unavailable capture: still complete the navigation.
-                style = SharedConfig.BACK_TELEGRAM;
-            } else {
-                canvas.translate(-child.getTranslationX(), 0f);
-                return super.drawChild(canvas, child, drawingTime);
-            }
+        if (style == SharedConfig.BACK_IMPACT) {
+            return drawImpactPageChild(canvas, child, drawingTime, width, top, p);
         }
         final float direction = predictiveBackLeft ? 1f : -1f;
         if (style == SharedConfig.BACK_TELEGRAM) {
@@ -1460,7 +1501,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     private void beginOriGramPageTransition(boolean open){
         if(isSheet)return;
-        pageFragments.clear();
         oriGramPageTransition=true;oriGramPageOpening=open;
         oriGramPageStyle=SharedConfig.resolveOriGramTransitionStyle(open);
         oriGramPageProgress=open?1f:0f;
@@ -1719,7 +1759,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     private void onSlideAnimationEnd(final boolean backAnimation) {
-        pageFragments.clear();
         if (!backAnimation) {
             if (fragmentsStack.size() < 2) {
                 checkBlackScreen("onSlideAnimationEnd exit");
@@ -1787,7 +1826,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     private void prepareForMoving() {
-        pageFragments.clear();
         if(!predictiveBackInProgress){predictiveBackStyle=SharedConfig.resolveOriGramTransitionStyle(false);predictiveBackLeft=true;predictiveBackY=getLocationYForBook()+getHeight()*.5f;}
         clearOriGramHeaderDrag();
         maybeStartTracking = false;
@@ -2035,8 +2073,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         final float progress=Utilities.clamp01(t);
         // Same normalized geometry as timed open/close; the finger owns the
         // progress until the existing stack commit/cancel animator takes over.
-        float reach=isFragmentedPageStyle(predictiveBackStyle)?.78f:
-                predictiveBackStyle==SharedConfig.BACK_BOOK?.60f:.65f;
+        float reach=predictiveBackStyle==SharedConfig.BACK_BOOK?.60f:.65f;
         float dx=containerView.getMeasuredWidth()*reach*progress;
         containerView.setTranslationX(dx);
         setInnerTranslationX(dx);
@@ -2086,7 +2123,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         float target=backAnimation?0f:width;
         distToMove=Math.abs(target-innerTranslationX);
         if(!overrideTransition){
-            int full = oriGramPageDuration(predictiveBackStyle);
+            int full = oriGramPageDuration(predictiveBackStyle, false);
             int duration=Math.max(90,Math.round(full*distToMove/width));
             animatorSet.playTogether(ObjectAnimator.ofFloat(containerView,View.TRANSLATION_X,target).setDuration(duration),
                     ObjectAnimator.ofFloat(this,"innerTranslationX",target).setDuration(duration));
@@ -2171,14 +2208,13 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     @Override
     public void onLowMemory() {
-        pageFragments.clear();
         for (BaseFragment fragment : fragmentsStack) {
             fragment.onLowMemory();
         }
     }
 
     private void onAnimationEndCheck(boolean byCheck) {
-        if(oriGramPageTransition){pageFragments.clear();oriGramPageTransition=false;containerView.setTranslationX(0f);containerViewBack.setTranslationX(0f);invalidate();}
+        if(oriGramPageTransition){oriGramPageTransition=false;containerView.setTranslationX(0f);containerViewBack.setTranslationX(0f);invalidate();}
         onCloseAnimationEnd();
         onOpenAnimationEnd();
         if (waitingForKeyboardCloseRunnable != null) {
@@ -2307,7 +2343,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     dt = 18;
                 }
                 lastFrameTime = newTime;
-                float duration = oriGramPageTransition?oriGramPageDuration(oriGramPageStyle):preview && open ? 190.0f : 150.0f;
+                float duration = oriGramPageTransition?oriGramPageDuration(oriGramPageStyle, open):preview && open ? 190.0f : 150.0f;
                 animationProgress += dt / duration;
                 if (animationProgress > 1.0f) {
                     animationProgress = 1.0f;
@@ -2353,7 +2389,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     interpolated = decelerateInterpolator.getInterpolation(animationProgress);
                 }
                 if (oriGramPageTransition) {
-                    float f=CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(animationProgress);
+                    float f=oriGramPageStyle == SharedConfig.BACK_IMPACT ? animationProgress :
+                            CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(animationProgress);
                     oriGramPageProgress=open?1f-f:f;
                     invalidate();
                 } else if (open) {
@@ -3981,7 +4018,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     @Override
     protected void onDetachedFromWindow() {
-        pageFragments.clear();
         clearOriGramHeaderDrag();
         super.onDetachedFromWindow();
         attached = false;

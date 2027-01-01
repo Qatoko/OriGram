@@ -324,7 +324,7 @@ public class SharedConfig {
     private static volatile boolean oriGramArchiveInFolderMenu;
 
     // Value 3 belonged to the removed no-preview mode; never reuse it.
-    public static final int BACK_TELEGRAM = 0, BACK_CLASSIC = 2, BACK_BOOK = 4, BACK_PAPER = 6, BACK_GLASS = 7, BACK_CUSTOM = 8;
+    public static final int BACK_TELEGRAM = 0, BACK_CLASSIC = 2, BACK_BOOK = 4, BACK_CUSTOM = 8, BACK_IMPACT = 9;
     private static volatile int oriGramBackStyle = BACK_TELEGRAM;
 
     public static int getOriGramBackStyle() { return oriGramBackStyle; }
@@ -333,14 +333,13 @@ public class SharedConfig {
         MessagesController.getGlobalMainSettings().edit().putInt("oriGramBackStyle", oriGramBackStyle).apply();
     }
     private static int normalizeOriGramBackStyle(int style) {
-        // Migrate old Material 3 to Telegram and old dissolve to paper.
-        if (style == 5) return BACK_PAPER;
-        return style == BACK_CLASSIC || style == BACK_BOOK || style == BACK_PAPER || style == BACK_GLASS || style == BACK_CUSTOM
+        // Retired styles fall back to Telegram.
+        return style == BACK_CLASSIC || style == BACK_BOOK || style == BACK_IMPACT || style == BACK_CUSTOM
                 ? style : BACK_TELEGRAM;
     }
 
     public static int[] oriGramTransitionStyles() {
-        return new int[]{BACK_TELEGRAM, BACK_CLASSIC, BACK_BOOK, BACK_PAPER, BACK_GLASS};
+        return new int[]{BACK_TELEGRAM, BACK_CLASSIC, BACK_BOOK, BACK_IMPACT};
     }
 
     private static String transitionWeightKey(boolean forward, int style) {
@@ -352,7 +351,7 @@ public class SharedConfig {
         int[] weights = new int[styles.length];
         SharedPreferences prefs = MessagesController.getGlobalMainSettings();
         for (int i = 0; i < styles.length; i++) {
-            weights[i] = OriGramTransitionWeights.clamp(prefs.getInt(transitionWeightKey(forward, styles[i]), 20));
+            weights[i] = OriGramTransitionWeights.clamp(prefs.getInt(transitionWeightKey(forward, styles[i]), styles[i] == BACK_IMPACT ? 0 : 20));
         }
         return weights;
     }
