@@ -203,6 +203,26 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
 
     private SessionsActivity webSessionsActivityPreload;
 
+    private boolean privacyRefreshPosted;
+    private final Runnable privacyRefresh = () -> {
+        privacyRefreshPosted = false;
+        if (!isFinished && listAdapter != null) {
+            // Privacy-rule responses arrive independently. Update their
+            // existing rows together instead of rebinding the entire screen.
+            int end = privacyShadowRow;
+            if (phoneNumberRow >= 0 && end > phoneNumberRow)
+                listAdapter.notifyItemRangeChanged(phoneNumberRow, end - phoneNumberRow);
+            if (deleteAccountRow >= 0) listAdapter.notifyItemChanged(deleteAccountRow);
+            if (newChatsRow >= 0) listAdapter.notifyItemChanged(newChatsRow);
+        }
+    };
+
+    private void schedulePrivacyRefresh() {
+        if (listAdapter == null || privacyRefreshPosted || isFinished) return;
+        privacyRefreshPosted = true;
+        AndroidUtilities.runOnUIThread(privacyRefresh, 16);
+    }
+
     @Override
     public boolean onFragmentCreate() {
         super.onFragmentCreate();
@@ -219,7 +239,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
 
         updateRows();
         loadPasswordSettings();
-        loadPasskeys();
+        if (passkeysRow >= 0) loadPasskeys();
 
         getNotificationCenter().addWeakObserver(this, NotificationCenter.privacyRulesUpdated);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.didSetOrRemoveTwoStepPassword);
@@ -248,6 +268,8 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
 
     @Override
     public void onFragmentDestroy() {
+        AndroidUtilities.cancelRunOnUIThread(privacyRefresh);
+        privacyRefreshPosted = false;
         super.onFragmentDestroy();
         getNotificationCenter().removeObserver(this, NotificationCenter.privacyRulesUpdated);
         getNotificationCenter().removeObserver(this, NotificationCenter.didSetOrRemoveTwoStepPassword);
@@ -545,9 +567,11 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         });
 
         BotBiometry.getBots(getContext(), currentAccount, bots -> {
+            if (isFinished) return;
+            boolean hadBots = !biometryBots.isEmpty();
             biometryBots.clear();
             biometryBots.addAll(bots);
-            updateRows(true);
+            if (hadBots != !biometryBots.isEmpty()) updateRows(true);
         });
 
         return fragmentView;
@@ -566,8 +590,8 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(12), dp(4), dp(12), dp(8));
         scroll.addView(content, new android.widget.ScrollView.LayoutParams(-1, -2));
-        org.telegram.ui.Components.OriGramSettingsCapsules.addControlSheetTitle(content, provider,
-                getString(R.string.PrivacyPaymentsClearAlertTitle));
+        OriGramSettingsCapsules.FloatingSheetHeader header = new OriGramSettingsCapsules.FloatingSheetHeader(
+                scroll, provider, getString(R.string.PrivacyPaymentsClearAlertTitle));
         final boolean[] selected = {true, true};
         final boolean[] confirm = {false};
         OriGramActionButton clearButton = new OriGramActionButton(context, provider, OriGramActionButton.Kind.DESTRUCTIVE,
@@ -591,8 +615,10 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
             confirm[0] = true;
             sheet.dismiss();
         });
+        OriGramSettingsCapsules.compactRow(content, shipping, payment);
+        View choices = content.getChildAt(0);
         content.addView(clearButton, new LinearLayout.LayoutParams(-1, -2));
-        org.telegram.ui.Components.OriGramSettingsCapsules.wrap(content, provider, null, shipping, payment, clearButton);
+        OriGramSettingsCapsules.wrap(content, provider, null, choices, clearButton);
         TextView info = new TextView(context);
         info.setText(getString(R.string.PrivacyPaymentsClearAlertText));
         info.setTextSize(13);
@@ -600,8 +626,8 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         info.setTextColor(org.telegram.ui.Components.OriGramSettingsCapsules.secondaryTextColor(provider));
         info.setPadding(dp(8), dp(4), dp(8), dp(8));
         content.addView(info, new LinearLayout.LayoutParams(-1, -2));
-        sheet.setCustomView(scroll);
-        org.telegram.ui.Components.OriGramSettingsCapsules.configureCompactControlSheet(sheet, provider);
+        OriGramSettingsCapsules.configureCompactControlSheet(sheet, provider);
+        header.install(sheet);
         sheet.setAllowNestedScroll(true);
         showDialog(sheet, dialog -> {
             if (!confirm[0] || isFinished) return;
@@ -647,9 +673,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                 noncontactsValue = privacySettings.new_noncontact_peers_require_premium;
                 feeValue = (privacySettings.flags & 32) != 0;
             }
-            if (listAdapter != null) {
-                listAdapter.notifyDataSetChanged();
-            }
+            schedulePrivacyRefresh();
         } else if (id == NotificationCenter.didSetOrRemoveTwoStepPassword) {
             if (args.length > 0) {
                 currentPassword = (TLGen_account_Password) args[0];
@@ -828,8 +852,9 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
     private void loadPasskeys() {
         getConnectionsManager().sendRequestTyped(new TLMethod_account_getPasskeys(), AndroidUtilities::runOnUIThread, (passkeys, error) -> {
             if (passkeys != null) {
+                if (isFinished) return;
                 currentPasskeys = passkeys.passkeys;
-                updateRows();
+                if (listAdapter != null && passkeysRow >= 0) listAdapter.notifyItemChanged(passkeysRow);
             }
         });
     }
