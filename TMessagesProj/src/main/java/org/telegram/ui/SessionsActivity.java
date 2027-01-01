@@ -35,6 +35,7 @@ import org.telegram.ui.Components.OriGramInlineLabelIcon;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.OriGramIllustratedHeading;
 import org.telegram.ui.Components.OriGramPressMotion;
+import org.telegram.ui.Components.RadialProgressView;
 import android.net.Uri;
 import android.os.Build;
 import android.text.SpannableString;
@@ -660,6 +661,8 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         if (!sessionsLoaded) {
             updateRows();
             if (listAdapter != null) listAdapter.notifyDataSetChanged();
+        } else if (listAdapter != null && noOtherSessionsRow >= 0) {
+            listAdapter.notifyItemChanged(noOtherSessionsRow);
         }
         if (currentType == 0) {
             TLMethod_account_getAuthorizations req = new TLMethod_account_getAuthorizations();
@@ -769,21 +772,28 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         ttlDivideRow = -1;
         recentSessionRow = -1;
 
-        if (currentType == 0 && getMessagesController().config.qrLoginCamera.get()) {
-            qrCodeRow = rowCount++;
-            qrCodeDividerRow = rowCount++;
-        }
+        final boolean showQr = currentType == TYPE_DEVICES && getMessagesController().config.qrLoginCamera.get();
         if (!sessionsLoaded) {
             if (currentType == TYPE_DEVICES) {
                 currentSessionSectionRow = rowCount++;
                 currentSessionRow = rowCount++;
             }
+            // Keep the loading state immediately after the known local device.
+            // QR help must not push the pending state off the screen.
             noOtherSessionsRow = rowCount++;
+            if (showQr) {
+                qrCodeDividerRow = rowCount++;
+                qrCodeRow = rowCount++;
+            }
             return;
         }
         if (currentSession != null) {
             currentSessionSectionRow = rowCount++;
             currentSessionRow = rowCount++;
+        }
+        if (showQr && (!sessions.isEmpty() || !passwordSessions.isEmpty() || bots != null && !bots.isEmpty())) {
+            qrCodeDividerRow = rowCount++;
+            qrCodeRow = rowCount++;
         }
 
 
@@ -794,7 +804,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         } else {
             terminateAllSessionsRow = -1;
             terminateAllSessionsDetailRow = -1;
-            if (currentType == 1 || currentSession != null) {
+            if ((currentType == 1 || currentSession != null) && (bots == null || bots.isEmpty())) {
                 noOtherSessionsRow = rowCount++;
             } else {
                 noOtherSessionsRow = -1;
@@ -826,6 +836,10 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             otherSessionsTerminateDetail = rowCount++;
         }
 
+        if (showQr && qrCodeRow < 0) {
+            qrCodeDividerRow = rowCount++;
+            qrCodeRow = rowCount++;
+        }
         if (ttlDays > 0) {
             ttlHeaderRow = rowCount++;
             ttlRow = rowCount++;
@@ -845,7 +859,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
 
     private final class SessionStatusRow extends FrameLayout implements Theme.Colorable {
         final LinearLayout surface;
-        final android.widget.ProgressBar progress;
+        final RadialProgressView progress;
         final TextView label;
 
         SessionStatusRow(Context context) {
@@ -853,12 +867,16 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
             OriGramSettingsCapsules.applyRowInsets(this, false);
             surface = new LinearLayout(context);
+            surface.setOrientation(LinearLayout.HORIZONTAL);
             surface.setGravity(Gravity.CENTER);
             surface.setPadding(dp(12), dp(14), dp(12), dp(14));
-            progress = new android.widget.ProgressBar(context);
-            progress.setIndeterminate(true);
-            LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(dp(20), dp(20));
-            progressParams.rightMargin = dp(8);
+            surface.setMinimumHeight(dp(56));
+            progress = new RadialProgressView(context, getResourceProvider());
+            progress.setSize(dp(24));
+            progress.setStrokeWidth(2f);
+            progress.setNoProgress(true);
+            LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(dp(28), dp(28));
+            progressParams.rightMargin = dp(10);
             surface.addView(progress, progressParams);
             label = new TextView(context);
             label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
@@ -869,7 +887,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         }
 
         void bind() {
-            boolean pending = !sessionsLoaded && loading;
+            boolean pending = loading;
             progress.setVisibility(pending ? View.VISIBLE : View.GONE);
             label.setText(getString(pending ? (currentType == TYPE_DEVICES ? R.string.OriGramLoadingDevices : R.string.OriGramLoadingWebSessions) : !sessionsLoaded ? R.string.OriGramSessionsLoadFailed : currentType == TYPE_DEVICES ? R.string.OriGramNoOtherDevices : R.string.OriGramNoWebSessions));
             updateColors();
@@ -881,7 +899,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                     ? Theme.createSimpleSelectorRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), base, getThemedColor(Theme.key_listSelector), 0xFF000000)
                     : Theme.createRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), base));
             label.setTextColor(getThemedColor(!sessionsLoaded && !loading ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_windowBackgroundWhiteGrayText));
-            progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(getThemedColor(Theme.key_windowBackgroundWhiteBlueText)));
+            progress.setProgressColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         }
 
         @Override public void addColorKeys(HashSet<Integer> keys) {
