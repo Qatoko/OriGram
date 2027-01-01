@@ -705,6 +705,19 @@ public final class OriGramPreviewEditor {
             setClickable(true);
         }
 
+        /** Keep the header fixed while the scrollable body can pass behind its capsules. */
+        public void floatHeaderAboveScroll(View header, ViewGroup scroll, int overlap) {
+            if (header.getParent() != this || scroll.getParent() != this || overlap <= 0) return;
+            android.widget.LinearLayout.LayoutParams lp = (android.widget.LinearLayout.LayoutParams) scroll.getLayoutParams();
+            lp.topMargin -= overlap;
+            scroll.setLayoutParams(lp);
+            scroll.setPadding(scroll.getPaddingLeft(), scroll.getPaddingTop() + overlap,
+                    scroll.getPaddingRight(), scroll.getPaddingBottom());
+            scroll.setClipToPadding(false);
+            scroll.setVerticalFadingEdgeEnabled(false);
+            header.setTranslationZ(dp(2));
+        }
+
         @Override public void setTranslationY(float translationY) {
             super.setTranslationY(translationY);
             if (getChildCount() > 0) getChildAt(0).invalidate();
@@ -1040,6 +1053,13 @@ public final class OriGramPreviewEditor {
 
     /** Native text views keep their own layout and render nodes throughout a
      * transition. Only their translation and opacity change, never their text. */
+    /** Separate neutral surfaces for titles and their side actions. */
+    public static void styleHeaderCapsule(View view, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
+        view.setBackground(org.telegram.ui.ActionBar.Theme.createRoundRectDrawable(dp(20),
+                OriGramSettingsCapsules.sectionSurfaceColor(provider) | 0xff000000));
+        view.setClipToOutline(true);
+    }
+
     public static final class TitleView extends android.widget.FrameLayout {
         private final java.util.ArrayList<TextView> outgoing = new java.util.ArrayList<>();
         private TextView current, incoming;
@@ -1055,6 +1075,7 @@ public final class OriGramPreviewEditor {
         private boolean singleLine = true;
         private TextUtils.TruncateAt ellipsize = TextUtils.TruncateAt.END;
         private final Paint mask = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private boolean capsuleStyled;
 
         public TitleView(android.content.Context context) {
             super(context);
@@ -1063,6 +1084,12 @@ public final class OriGramPreviewEditor {
             mask.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
             current = newLabel("");
             addView(current, labelParams());
+        }
+
+        public void setCapsuleStyle(org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
+            capsuleStyled = true;
+            styleHeaderCapsule(this, provider);
+            setClipChildren(true);
         }
 
         private android.widget.FrameLayout.LayoutParams labelParams() {
@@ -1243,7 +1270,7 @@ public final class OriGramPreviewEditor {
 
         @Override protected void dispatchDraw(Canvas canvas) {
             float w = getWidth(), h = getHeight();
-            if (incoming == null || w <= 0f || h <= 0f) {
+            if (capsuleStyled || incoming == null || w <= 0f || h <= 0f) {
                 super.dispatchDraw(canvas);
                 return;
             }
