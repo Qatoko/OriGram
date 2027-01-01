@@ -80,6 +80,16 @@ public final class OriGramSettingsStrings {
         register(R.string.OriGramBackgroundDownloadInfo, "OriGramBackgroundDownloadInfo", "background_download_info");
         register(R.string.OriGramBackgroundDownloadPause, "OriGramBackgroundDownloadPause", "background_download_pause");
         register(R.string.OriGramBackgroundDownloadProgress, "OriGramBackgroundDownloadProgress", "background_download_progress");
+        register(R.string.OriGramStreamCompactHint, "OriGramStreamCompactHint", "stream_compact_hint");
+        register(R.string.OriGramDraftCleanupTitle, "OriGramDraftCleanupTitle", "draft_cleanup_title");
+        register(R.string.OriGramDraftCleanupEmpty, "OriGramDraftCleanupEmpty", "draft_cleanup_empty");
+        register(R.string.OriGramDraftCleanupLoading, "OriGramDraftCleanupLoading", "draft_cleanup_loading");
+        register(R.string.OriGramDraftCleanupConfirm, "OriGramDraftCleanupConfirm", "draft_cleanup_confirm");
+        register(R.string.OriGramDraftCleanupScope, "OriGramDraftCleanupScope", "draft_cleanup_scope");
+        register(R.string.OriGramDraftCleanupRemoved, "OriGramDraftCleanupRemoved", "draft_cleanup_removed");
+        register(R.string.OriGramSpeakMessage, "OriGramSpeakMessage", "speak_message");
+        register(R.string.OriGramStopSpeech, "OriGramStopSpeech", "stop_speech");
+        register(R.string.OriGramSpeechUnavailable, "OriGramSpeechUnavailable", "speech_unavailable");
         // Drawer strings must follow the in-app language even in locale-filtered APKs.
         register(R.string.OriGramDrawerTitle, "OriGramDrawerTitle", "drawer_resource_title");
         register(R.string.OriGramDrawerAddActions, "OriGramDrawerAddActions", "drawer_resource_add_actions");
