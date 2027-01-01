@@ -1409,12 +1409,12 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private boolean oriGramPageTransition,oriGramPageOpening;
     private int oriGramPageStyle;
     private float oriGramPageProgress;
-    private static final float IMPACT_LANDING = .58f;
+    private static final float IMPACT_LANDING = .52f;
     private final Paint impactFogPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private RadialGradient impactFogGradient;
 
     private static int oriGramPageDuration(int style, boolean opening) {
-        if (style == SharedConfig.BACK_IMPACT) return opening ? 560 : 300;
+        if (style == SharedConfig.BACK_IMPACT) return 300;
         return style == SharedConfig.BACK_BOOK ? 350 : 300;
     }
 
