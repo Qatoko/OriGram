@@ -31,6 +31,62 @@ import java.util.HashMap;
 
 public class BotBiometrySettings extends BaseFragment {
 
+    public static void showPanel(BaseFragment owner) {
+        if (owner == null || owner.isFinished || owner.getParentActivity() == null) return;
+        Context context = owner.getParentActivity();
+        Theme.ResourcesProvider provider = owner.getResourceProvider();
+        int account = owner.getCurrentAccount();
+        org.telegram.ui.ActionBar.BottomSheet sheet = new org.telegram.ui.ActionBar.BottomSheet(context, false, provider);
+        org.telegram.ui.Components.OriGramSheetMotion.AnimatedScrollView scroll =
+                new org.telegram.ui.Components.OriGramSheetMotion.AnimatedScrollView(context);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setFillViewport(false);
+        android.widget.LinearLayout content = new android.widget.LinearLayout(context);
+        content.setOrientation(android.widget.LinearLayout.VERTICAL);
+        content.setPadding(org.telegram.messenger.AndroidUtilities.dp(12), org.telegram.messenger.AndroidUtilities.dp(4),
+                org.telegram.messenger.AndroidUtilities.dp(12), org.telegram.messenger.AndroidUtilities.dp(8));
+        scroll.addView(content, new android.widget.ScrollView.LayoutParams(-1, -2));
+        org.telegram.ui.Components.OriGramSettingsCapsules.addControlSheetTitle(content, provider, getString(R.string.PrivacyBiometryBots));
+        android.widget.TextView status = new android.widget.TextView(context);
+        status.setText(getString(R.string.Loading));
+        status.setGravity(Gravity.CENTER);
+        status.setTextColor(org.telegram.ui.Components.OriGramSettingsCapsules.secondaryTextColor(provider));
+        content.addView(status, new android.widget.LinearLayout.LayoutParams(-1, -2));
+        sheet.setCustomView(scroll);
+        org.telegram.ui.Components.OriGramSettingsCapsules.configureCompactControlSheet(sheet, provider);
+        sheet.setAllowNestedScroll(true);
+        final boolean[] closed = {false};
+        if (owner.showDialog(sheet, dialog -> closed[0] = true) == null) return;
+        BotBiometry.getBots(context, account, bots -> {
+            if (closed[0] || owner.isFinished) return;
+            content.removeView(status);
+            ArrayList<View> rows = new ArrayList<>();
+            for (BotBiometry.Bot bot : bots) {
+                SpannableStringBuilder name = new SpannableStringBuilder("a   ");
+                AvatarSpan avatar = new AvatarSpan(null, account, 24);
+                avatar.setUser(bot.user);
+                name.setSpan(avatar, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                name.append(UserObject.getUserName(bot.user));
+                org.telegram.ui.Components.OriGramToggleButton toggle =
+                        new org.telegram.ui.Components.OriGramToggleButton(context, provider, name);
+                toggle.setChecked(!bot.disabled);
+                toggle.setOnClickListener(v -> {
+                    bot.disabled = !bot.disabled;
+                    BotBiometry.toggleBotDisabled(context, account, bot.user.id, bot.disabled);
+                    toggle.setChecked(!bot.disabled);
+                });
+                content.addView(toggle, new android.widget.LinearLayout.LayoutParams(-1, -2));
+                rows.add(toggle);
+            }
+            if (!rows.isEmpty()) org.telegram.ui.Components.OriGramSettingsCapsules.wrap(content, provider, null, rows.toArray(new View[0]));
+            status.setText(getString(R.string.PrivacyBiometryBotsInfo));
+            status.setTextSize(13);
+            status.setPadding(org.telegram.messenger.AndroidUtilities.dp(8), org.telegram.messenger.AndroidUtilities.dp(4),
+                    org.telegram.messenger.AndroidUtilities.dp(8), org.telegram.messenger.AndroidUtilities.dp(8));
+            content.addView(status, new android.widget.LinearLayout.LayoutParams(-1, -2));
+        });
+    }
+
     private UniversalRecyclerView listView;
 
     @Override
