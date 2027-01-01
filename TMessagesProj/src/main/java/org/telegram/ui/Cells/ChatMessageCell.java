@@ -2577,7 +2577,17 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     final float left = block.textLayout.getLineLeft(line);
                     if (left <= x && left + block.textLayout.getLineWidth(line) >= x) {
                         Spannable buffer = (Spannable) currentMessageObject.displayText();
-                        CharacterStyle[] link = buffer.getSpans(off, off, ClickableSpan.class);
+                        org.telegram.ui.Components.OriGramInlineActionSpan annotation =
+                                org.telegram.ui.Components.OriGramInlineActionSpan.hit(block.textLayout, x, y);
+                        CharacterStyle[] link = annotation != null ? new CharacterStyle[]{annotation}
+                                : buffer.getSpans(off, off, ClickableSpan.class);
+                        if (annotation == null && link.length > 0) {
+                            java.util.ArrayList<CharacterStyle> filtered = new java.util.ArrayList<>();
+                            for (CharacterStyle item : link) {
+                                if (!(item instanceof org.telegram.ui.Components.OriGramInlineActionSpan)) filtered.add(item);
+                            }
+                            link = filtered.toArray(new CharacterStyle[0]);
+                        }
                         boolean isMono = false;
                         if (link == null || link.length == 0) {
                             link = buffer.getSpans(off, off, URLSpanMono.class);
@@ -2602,7 +2612,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                 } else if (pressedLink == null || pressedLink.getSpan() != link[0]) {
                                     links.removeLink(pressedLink);
                                     pressedLink = new LinkSpanDrawable(link[0], resourcesProvider, x, y, spanSupportsLongPress(link[0]));
-                                    pressedLink.setColor(getThemedColor(currentMessageObject.isOutOwner() ? Theme.key_chat_outLinkSelectBackground : Theme.key_chat_linkSelectBackground));
+                                    pressedLink.setColor(link[0] instanceof org.telegram.ui.Components.OriGramInlineActionSpan
+                                            ? Theme.multAlpha(getThemedColor(currentMessageObject.isOutOwner() ? Theme.key_chat_messageTextOut : Theme.key_chat_messageTextIn), .18f)
+                                            : getThemedColor(currentMessageObject.isOutOwner() ? Theme.key_chat_outLinkSelectBackground : Theme.key_chat_linkSelectBackground));
                                     if (block.quote && quoteLine != null) {
                                         pressedLink.setColor(Theme.multAlpha(quoteLine.getColor(), Theme.isCurrentThemeDark() ? .13f : .10f));
                                     }
@@ -2818,7 +2830,17 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     final float left = block.textLayout.getLineLeft(line);
                     if (left <= x && left + block.textLayout.getLineWidth(line) >= x) {
                         Spannable buffer = (Spannable) currentCaption;
-                        CharacterStyle[] link = buffer.getSpans(off, off, ClickableSpan.class);
+                        org.telegram.ui.Components.OriGramInlineActionSpan annotation =
+                                org.telegram.ui.Components.OriGramInlineActionSpan.hit(block.textLayout, x, y);
+                        CharacterStyle[] link = annotation != null ? new CharacterStyle[]{annotation}
+                                : buffer.getSpans(off, off, ClickableSpan.class);
+                        if (annotation == null && link.length > 0) {
+                            java.util.ArrayList<CharacterStyle> filtered = new java.util.ArrayList<>();
+                            for (CharacterStyle item : link) {
+                                if (!(item instanceof org.telegram.ui.Components.OriGramInlineActionSpan)) filtered.add(item);
+                            }
+                            link = filtered.toArray(new CharacterStyle[0]);
+                        }
                         boolean isMono = false;
                         if (link == null || link.length == 0) {
                             link = buffer.getSpans(off, off, URLSpanMono.class);
@@ -2843,7 +2865,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                 } else if (pressedLink == null || pressedLink.getSpan() != link[0]) {
                                     links.removeLink(pressedLink);
                                     pressedLink = new LinkSpanDrawable(link[0], resourcesProvider, x, y, spanSupportsLongPress(link[0]));
-                                    pressedLink.setColor(getThemedColor(currentMessageObject.isOutOwner() ? Theme.key_chat_outLinkSelectBackground : Theme.key_chat_linkSelectBackground));
+                                    pressedLink.setColor(link[0] instanceof org.telegram.ui.Components.OriGramInlineActionSpan
+                                            ? Theme.multAlpha(getThemedColor(currentMessageObject.isOutOwner() ? Theme.key_chat_messageTextOut : Theme.key_chat_messageTextIn), .18f)
+                                            : getThemedColor(currentMessageObject.isOutOwner() ? Theme.key_chat_outLinkSelectBackground : Theme.key_chat_linkSelectBackground));
                                     if (block.quote && quoteLine != null) {
                                         pressedLink.setColor(Theme.multAlpha(quoteLine.getColor(), Theme.isCurrentThemeDark() ? .13f : .10f));
                                     }
@@ -15247,6 +15271,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     }
 
                     if (needDrawTextDefault) {
+                        org.telegram.ui.Components.OriGramInlineActionSpan.drawBackgrounds(canvas, block.textLayout);
                         SpoilerEffect.renderWithRipple(this, invalidateSpoilersParent, blockSpoilersColor, 0, block.spoilersPatchedTextLayout, 0, block.textLayout, block.spoilers, canvas, currentPosition != null);
                     }
                     Emoji.emojiDrawingYOffset = 0;
