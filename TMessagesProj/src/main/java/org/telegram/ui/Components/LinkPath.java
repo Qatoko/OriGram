@@ -26,6 +26,13 @@ public class LinkPath extends CornerPath {
     private float lastTop = -1;
     private float xOffset, yOffset;
     private boolean useRoundRect;
+    private boolean inlineAnnotation;
+
+    /** Actual rounded contours, shared by annotation backgrounds and press feedback. */
+    public void setInlineAnnotation(boolean value) {
+        inlineAnnotation = value;
+        if (value) setUseCornerPathImplementation(false);
+    }
     private boolean allowReset = true;
     private int baselineShift;
     private int lineHeight;
@@ -151,7 +158,13 @@ public class LinkPath extends CornerPath {
             }
             centerX = (right + left) / 2;
             centerY = (y2 + y) / 2;
-            if (useRoundRect) {
+            if (inlineAnnotation) {
+                if (right <= left || y2 <= y) return;
+                float inset = AndroidUtilities.dpf2(1);
+                float radius = Math.min(AndroidUtilities.dpf2(5), (y2 - y) / 2f);
+                super.addRoundRect(left - inset, y + inset, right + inset, y2 - inset,
+                        radius, radius, dir);
+            } else if (useRoundRect) {
 //            final CharSequence text = currentLayout.getText();
 //            int startOffset = currentLayout.getOffsetForHorizontal(currentLine, left), endOffset = currentLayout.getOffsetForHorizontal(currentLine, right) + 1;
                 boolean startsWithWhitespace = false; // startOffset >= 0 && startOffset < text.length() && text.charAt(startOffset) == ' ';
