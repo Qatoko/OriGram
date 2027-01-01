@@ -527,6 +527,11 @@ public abstract class ViewPagerActivity extends BaseFragment {
             super(context);
         }
 
+        @Override
+        protected boolean useFrameReadyTabMotion() {
+            return ViewPagerActivity.this.usesOriGramSystemTransitions();
+        }
+
         private boolean tabletLayout;
         public void setTabletLayout(boolean tabletLayout) {
             if (this.tabletLayout == tabletLayout) return;
