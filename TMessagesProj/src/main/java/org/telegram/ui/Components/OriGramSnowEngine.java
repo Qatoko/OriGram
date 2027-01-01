@@ -2301,9 +2301,8 @@ public final class OriGramSnowEngine {
         if (host != settingsPreviewHost || !canDrawWeather(host, true, 0, host.getHeight())) return;
         watch(host);
         registerFallHost(host);
-        drawStormBackground(canvas, host, 0, host.getHeight(), true);
-        if (fallVisible()) drawSnowLayer(canvas, host, background, 0, host.getHeight(), false);
-        drawOtherWeather(canvas, host, 0, host.getHeight());
+        if (inWeatherPass(STORM, true)) drawStormBackground(canvas, host, 0, host.getHeight(), true);
+        drawWeatherPass(canvas, host, background, 0, host.getHeight(), true, null, 0, 0);
     }
 
     private static boolean canDrawWeather(View host, boolean active, float top, float bottom) {
@@ -2552,40 +2551,6 @@ public final class OriGramSnowEngine {
         return true;
     }
 
-    private static boolean clipWeatherLayer(Canvas canvas, View host, View panel,
-                                            int horizontalPadding, int topPadding, int effect) {
-        if (panel != null && !overInterface(effect)) {
-            canvas.clipRect(0, 0, 0, 0);
-            return false;
-        }
-        if (!clipWeatherPanel(canvas, host, panel, horizontalPadding, topPadding)) return false;
-        clipContent(canvas, host, effect);
-        return true;
-    }
-
-    private static void drawFogLayer(Canvas canvas, View host, float top, float bottom,
-                                     View panel, int horizontalPadding, int topPadding) {
-        if (!OriGramFogEngine.visible()) return;
-        int save = canvas.save();
-        if (!clipWeatherLayer(canvas, host, panel, horizontalPadding, topPadding, FOG)) {
-            canvas.restoreToCount(save);
-            return;
-        }
-        OriGramFogEngine.draw(canvas,host,top,bottom);
-        canvas.restoreToCount(save);
-    }
-
-    private static void drawLeafLayer(Canvas canvas, View host, float top, float bottom,
-                                      View panel, int horizontalPadding, int topPadding, boolean advance) {
-        if (!OriGramLeafEngine.visible()) return;
-        final int save = canvas.save();
-        if (clipWeatherLayer(canvas, host, panel, horizontalPadding, topPadding, LEAVES)) {
-            OriGramLeafEngine.draw(canvas, host, top, bottom,
-                    OriGramFloodEngine.enabled(), OriGramFrostEngine.enabled(), advance);
-        }
-        canvas.restoreToCount(save);
-    }
-
     public static boolean hasActiveWeatherEffects() {
         if (OriGramStormEngine.hasScorches()) return true;
         for (int i = 0; i < layerKeys.length; i++) if (effectEnabled(i)) return true;
@@ -2598,51 +2563,66 @@ public final class OriGramSnowEngine {
         // No ambient tint; the storm timeline still advances before other effects draw.
     }
 
-    private static void drawOtherWeather(Canvas canvas, View host, float top, float bottom) {
-        drawOtherWeather(canvas, host, top, bottom, null, 0, 0);
+    private static boolean inWeatherPass(int effect, boolean foreground) {
+        return overInterface(effect) == foreground && (effectEnabled(effect)
+                || effect == STORM && OriGramStormEngine.hasScorches());
     }
 
-    private static void drawOtherWeather(Canvas canvas, View host, float top, float bottom,
-                                         View fogPanel, int horizontalPadding, int topPadding) {
+    private static boolean hasWeatherPass(boolean foreground) {
+        for (int i = 0; i < layerKeys.length; i++) {
+            if (inWeatherPass(i, foreground)) return true;
+        }
+        return false;
+    }
+
+    /** Background and foreground are actual draw passes, not silhouettes cut
+     * from a single overlay. Frost is deliberately always in the front pass. */
+    private static void drawWeatherPass(Canvas canvas, View host, int background, float top, float bottom,
+                                        boolean foreground, View panel, int horizontalPadding, int topPadding) {
         int save = canvas.save();
-        clipWeatherLayer(canvas,host,fogPanel,horizontalPadding,topPadding,RAIN);
-        OriGramFloodEngine.draw(canvas,host,top,bottom);
+        canvas.clipRect(0, top, host.getWidth(), bottom);
+        if (!clipWeatherPanel(canvas, host, panel, horizontalPadding, topPadding)) {
+            canvas.restoreToCount(save);
+            return;
+        }
+        if (inWeatherPass(SNOW, foreground))
+            GLOBAL_FALL.drawFall(canvas, host.getWidth(), host.getHeight(), 0, background, host);
+        if (inWeatherPass(RAIN, foreground)) OriGramFloodEngine.draw(canvas, host, top, bottom);
+        boolean storm = inWeatherPass(STORM, foreground);
+        if (storm) OriGramStormEngine.drawReflection(canvas, host, top, bottom);
+        if (inWeatherPass(LEAVES, foreground)) OriGramLeafEngine.draw(canvas, host, top, bottom,
+                OriGramFloodEngine.enabled(), OriGramFrostEngine.enabled(), true);
+        if (inWeatherPass(FOG, foreground)) OriGramFogEngine.draw(canvas, host, top, bottom);
+        if (inWeatherPass(FIREWORKS, foreground)) OriGramFireworksEngine.draw(canvas, host, top, bottom);
+        if (inWeatherPass(FROST, foreground)) OriGramFrostEngine.draw(canvas, host, top, bottom);
+        if (storm) OriGramStormEngine.draw(canvas, host, top, bottom);
         canvas.restoreToCount(save);
-        // Each effect has independent clipping, including the storm's lighting.
-        final boolean storm = OriGramStormEngine.enabled() || OriGramStormEngine.hasScorches();
-        if (storm) {
-            save = canvas.save();
-            clipWeatherLayer(canvas,host,fogPanel,horizontalPadding,topPadding,STORM);
-            OriGramStormEngine.drawReflection(canvas,host,top,bottom);
-            canvas.restoreToCount(save);
-        }
-        drawLeafLayer(canvas, host, top, bottom, fogPanel, horizontalPadding, topPadding, true);
-        drawFogLayer(canvas, host, top, bottom, fogPanel, horizontalPadding, topPadding);
-        if (OriGramFireworksEngine.enabled()) {
-            save = canvas.save();
-            clipWeatherLayer(canvas,host,fogPanel,horizontalPadding,topPadding,FIREWORKS);
-            OriGramFireworksEngine.draw(canvas,host,top,bottom);
-            canvas.restoreToCount(save);
-        }
-        if (OriGramFrostEngine.visible()) {
-            save = canvas.save();
-            clipWeatherPanel(canvas,host,fogPanel,horizontalPadding,topPadding);
-            OriGramFrostEngine.draw(canvas,host,top,bottom);
-            canvas.restoreToCount(save);
-        }
-        if (storm) {
-            save = canvas.save();
-            clipWeatherLayer(canvas,host,fogPanel,horizontalPadding,topPadding,STORM);
-            OriGramStormEngine.draw(canvas,host,top,bottom);
-            canvas.restoreToCount(save);
-        }
     }
 
-    private static void drawSnowLayer(Canvas canvas, View host, int background, float top, float bottom, boolean maskCapsules) {
-        final int save = canvas.save();
-        canvas.clipRect(0, top, host.getWidth(), bottom);
-        clipContent(canvas, host, SNOW);
-        GLOBAL_FALL.drawFall(canvas, host.getWidth(), host.getHeight(), 0, background, host);
+    /** Called after the wallpaper/flat background and before UI children draw. */
+    public static void drawBackgroundWeather(Canvas canvas, View host, int background) {
+        watch(host);
+        if (!hasWeatherPass(false) || !canDrawWeather(host, true, 0, host.getHeight())) return;
+        registerFallHost(host);
+        int save = saveScreenWeather(canvas, host, 0, host.getHeight());
+        if (inWeatherPass(STORM, false)) drawStormBackground(canvas, host, 0, host.getHeight(), true);
+        drawWeatherPass(canvas, host, background, 0, host.getHeight(), false, null, 0, 0);
+        canvas.restoreToCount(save);
+    }
+
+    /** Use the preview scene's coordinates while drawing inside its wallpaper view. */
+    public static void drawSettingsPreviewBackground(Canvas canvas, View wallpaper, int background) {
+        if (!(wallpaper.getParent() instanceof View)) return;
+        View host = (View) wallpaper.getParent();
+        watch(wallpaper);
+        if (host != settingsPreviewHost || !hasWeatherPass(false)
+                || !canDrawWeather(host, true, 0, host.getHeight())) return;
+        registerFallHost(wallpaper);
+        registerFallHost(host);
+        int save = canvas.save();
+        canvas.translate(-wallpaper.getLeft(), -wallpaper.getTop());
+        if (inWeatherPass(STORM, false)) drawStormBackground(canvas, host, 0, host.getHeight(), true);
+        drawWeatherPass(canvas, host, background, 0, host.getHeight(), false, null, 0, 0);
         canvas.restoreToCount(save);
     }
 
@@ -2655,12 +2635,8 @@ public final class OriGramSnowEngine {
         }
         registerFallHost(host);
         final int fadeSave = saveScreenWeather(canvas, host, top, bottom);
-        refreshLiveContentMasks(host);
-        drawStormBackground(canvas, host, top, bottom, topWeatherSheet() == null);
-        if (fallVisible()) drawSnowLayer(canvas, host, background, top, bottom, true);
-        // Never remove the background weather just because a sheet starts drawing.
-        // The sheet paints only over its own surface, from the same world.
-        drawOtherWeather(canvas,host,top,bottom);
+        if (inWeatherPass(STORM, true)) drawStormBackground(canvas, host, top, bottom, topWeatherSheet() == null);
+        drawWeatherPass(canvas, host, background, top, bottom, true, null, 0, 0);
         canvas.restoreToCount(fadeSave);
     }
 
@@ -2671,26 +2647,17 @@ public final class OriGramSnowEngine {
             releaseWeatherOverlay(host);
             return;
         }
-        if (!(fallVisible() && overInterface(SNOW)) && !OriGramFloodEngine.enabled() && !OriGramStormEngine.enabled() && !OriGramStormEngine.hasScorches() && !OriGramFrostEngine.visible() && !OriGramLeafEngine.visible() && !OriGramFogEngine.visible() && !OriGramFireworksEngine.enabled()) {
+        if (!hasWeatherPass(true)) {
             releaseWeatherOverlay(host);
             return;
         }
         registerWeatherSheet(host);
         registerFallHost(host);
         final int fadeSave = saveScreenWeather(canvas, host, 0, host.getHeight());
-        refreshLiveContentMasks(host);
-        if(topWeatherSheet()==host)OriGramStormEngine.prepare(host,0,host.getHeight());
-        int stormSave=canvas.save();
-        if(clipWeatherPanel(canvas,host,panel,horizontalPadding,topPadding))drawStormBackground(canvas,host,0,host.getHeight(),false);
-        canvas.restoreToCount(stormSave);
-        if (fallVisible() && overInterface(SNOW)) {
-            int snowSave = canvas.save();
-            if (clipWeatherPanel(canvas, host, panel, horizontalPadding, topPadding)) {
-                drawSnowLayer(canvas, host, Theme.getColor(Theme.key_dialogBackground), 0, host.getHeight(), false);
-            }
-            canvas.restoreToCount(snowSave);
-        }
-        drawOtherWeather(canvas, host, 0, host.getHeight(), panel, horizontalPadding, topPadding);
+        if (inWeatherPass(STORM, true) && topWeatherSheet() == host)
+            OriGramStormEngine.prepare(host, 0, host.getHeight());
+        drawWeatherPass(canvas, host, Theme.getColor(Theme.key_dialogBackground), 0, host.getHeight(),
+                true, panel, horizontalPadding, topPadding);
         canvas.restoreToCount(fadeSave);
     }
 
@@ -2704,9 +2671,8 @@ public final class OriGramSnowEngine {
         }
         registerFallHost(host);
         final int fadeSave = saveScreenWeather(canvas, host, 0, host.getHeight());
-        drawStormBackground(canvas, host, 0, host.getHeight(), true);
-        if (fallVisible()) drawSnowLayer(canvas, host, 0xff000000, 0, host.getHeight(), false);
-        drawOtherWeather(canvas, host, 0, host.getHeight());
+        if (inWeatherPass(STORM, true)) drawStormBackground(canvas, host, 0, host.getHeight(), true);
+        drawWeatherPass(canvas, host, 0xff000000, 0, host.getHeight(), true, null, 0, 0);
         canvas.restoreToCount(fadeSave);
     }
 
