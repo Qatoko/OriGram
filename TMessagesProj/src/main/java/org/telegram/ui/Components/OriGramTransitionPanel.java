@@ -20,13 +20,6 @@ public final class OriGramTransitionPanel {
                 ogText("predictive_back_cube"), ogText("predictive_back_space")};
     }
 
-    public static String[] modeLabels() {
-        String[] styles = styleLabels();
-        String[] modes = java.util.Arrays.copyOf(styles, styles.length + 1);
-        modes[styles.length] = ogText("predictive_back_custom");
-        return modes;
-    }
-
     public static void show(BaseFragment owner) {
         Context context = owner.getParentActivity();
         if (context == null) return;
@@ -40,7 +33,7 @@ public final class OriGramTransitionPanel {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(12), dp(8), dp(12), dp(8));
         scroll.addView(content, new FrameLayout.LayoutParams(-1, -2));
-        OriGramSettingsCapsules.addControlSheetTitle(content, provider, ogText("predictive_back_custom"));
+        OriGramSettingsCapsules.addControlSheetTitle(content, provider, ogText("predictive_back_style"));
         builder.setCustomView(scroll);
         BottomSheet sheet = builder.create();
         final int[] styles = SharedConfig.oriGramTransitionStyles();
