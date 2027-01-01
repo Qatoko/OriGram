@@ -117,6 +117,7 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
         }
         linkPath.setUseCornerPathImplementation(!isLite);
         linkPath.reset();
+        linkPath.setInlineAnnotation(mSpan instanceof OriGramInlineActionSpan);
         mPathes.add(linkPath);
         mPathesCount = mPathes.size();
         return linkPath;
@@ -136,6 +137,18 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
     }
 
     public boolean draw(Canvas canvas) {
+        if (mSpan instanceof OriGramInlineActionSpan) {
+            if (mSelectionPaint == null) mSelectionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            final long now = SystemClock.elapsedRealtime();
+            if (mStart < 0) mStart = now;
+            float appear = isLite ? 1f : CubicBezierInterpolator.DEFAULT.getInterpolation(Math.min(1f, (now - mStart) / 100f));
+            float release = mReleaseStart < 0 ? 0f : Math.min(1f, Math.max(0f, (now - mReleaseStart) / 100f));
+            mSelectionPaint.setColor(color);
+            mSelectionPaint.setAlpha(Math.round(Color.alpha(color) * appear * (1f - release)));
+            mSelectionPaint.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < mPathesCount; i++) canvas.drawPath(mPathes.get(i), mSelectionPaint);
+            return appear < 1f || mReleaseStart >= 0 && release < 1f;
+        }
         final int radius = isLite ? 0 : dp(CORNER_RADIUS_DP);
         boolean cornerRadiusUpdate = cornerRadius != radius;
         if (mSelectionPaint == null) {
