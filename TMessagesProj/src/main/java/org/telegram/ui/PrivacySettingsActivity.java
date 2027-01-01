@@ -1251,14 +1251,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                     view = new PrivacyActionRow(mContext);
                     break;
                 case 2:
-                    TextView header = new TextView(mContext);
-                    header.setGravity(Gravity.CENTER);
-                    header.setTextSize(14);
-                    header.setTypeface(AndroidUtilities.bold());
-                    header.setPadding(dp(10), dp(10), dp(10), dp(5));
-                    ThemeBind.textColor(header, Theme.key_windowBackgroundWhiteGrayText);
-                    if (Build.VERSION.SDK_INT >= 28) header.setAccessibilityHeading(true);
-                    view = header;
+                    view = new org.telegram.ui.Components.OriGramIllustratedHeading(mContext, getResourceProvider());
                     break;
                 case 4:
                     view = new View(mContext);
@@ -1439,7 +1432,11 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                     textCell.setDrawLoading(showLoading, loadingLen, animated);
                     break;
                 case 2:
-                    TextView headerCell = (TextView) holder.itemView;
+                    org.telegram.ui.Components.OriGramIllustratedHeading headerCell = (org.telegram.ui.Components.OriGramIllustratedHeading) holder.itemView;
+                    headerCell.setIcon(position == securitySectionRow ? R.drawable.msg2_secret
+                            : position == privacySectionRow ? R.drawable.msg2_permissions
+                            : position == contactsSectionRow ? R.drawable.msg_contacts
+                            : position == botsSectionRow ? R.drawable.msg2_permissions : 0);
                     if (position == privacySectionRow) {
                         headerCell.setText(getString("PrivacyTitle", R.string.PrivacyTitle));
                     } else if (position == securitySectionRow) {
