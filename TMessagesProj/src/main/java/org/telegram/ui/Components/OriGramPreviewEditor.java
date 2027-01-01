@@ -634,6 +634,7 @@ public final class OriGramPreviewEditor {
                 if (tabConsumed) return true;
                 tabCandidate = bodyTabReady() && getTranslationY() == 0f
                         && hitBodyView(tabBody, event.getRawX(), event.getRawY())
+                        && !hitFloatingHeader(event.getRawX(), event.getRawY())
                         && !protectedBodyHit(tabBody, event.getRawX(), event.getRawY());
                 tabDownX = event.getRawX();
                 tabDownY = event.getRawY();
@@ -712,7 +713,16 @@ public final class OriGramPreviewEditor {
 
         /** For a multi-page editor, reserve the inset only in its scrolling page. */
         public void floatHeaderAboveBody(View header, ViewGroup body, ViewGroup scroll, int overlap) {
-            if (header.getParent() != this || body.getParent() != this || overlap <= 0) return;
+            floatHeadersAboveBody(body, scroll, overlap, header);
+        }
+
+        /** A title and a tab strip form one floating chrome area, not two
+         * separate scroll boundaries. Draw the body behind both of them. */
+        public void floatHeadersAboveBody(ViewGroup body, ViewGroup scroll, int overlap, View... headers) {
+            if (body.getParent() != this || overlap <= 0 || headers.length == 0) return;
+            for (View header : headers) {
+                if (header.getParent() != this) return;
+            }
             android.widget.LinearLayout.LayoutParams lp = (android.widget.LinearLayout.LayoutParams) body.getLayoutParams();
             lp.topMargin -= overlap;
             body.setLayoutParams(lp);
@@ -720,11 +730,21 @@ public final class OriGramPreviewEditor {
                     scroll.getPaddingRight(), scroll.getPaddingBottom());
             scroll.setClipToPadding(false);
             scroll.setVerticalFadingEdgeEnabled(false);
-            header.setTranslationZ(dp(2));
+            for (View header : headers) header.setTranslationZ(dp(2));
+            floatingHeaders = headers;
             floatingBody = body;
         }
 
         private ViewGroup floatingBody;
+        private View[] floatingHeaders;
+
+        private boolean hitFloatingHeader(float rawX, float rawY) {
+            if (floatingHeaders == null) return false;
+            for (View header : floatingHeaders) {
+                if (hitBodyView(header, rawX, rawY)) return true;
+            }
+            return false;
+        }
 
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             super.onMeasure(widthSpec, heightSpec);
@@ -838,7 +858,7 @@ public final class OriGramPreviewEditor {
             if (type == android.view.MotionEvent.ACTION_DOWN) {
                 cancelResetHold();
                 resetConsumed = false;
-                if (canResetHold()) {
+                if (canResetHold() && !hitFloatingHeader(event.getRawX(), event.getRawY())) {
                     heldReset = resetFinder.apply(event.getRawX(), event.getRawY());
                     if (heldReset != null) {
                         resetDown = android.view.MotionEvent.obtain(event);
@@ -1140,6 +1160,8 @@ public final class OriGramPreviewEditor {
                 capsuleStyled = true;
                 for (int i = 0; i < getChildCount(); i++) getChildAt(i).setPadding(dp(12), 0, dp(12), 0);
                 setClipChildren(true);
+                // The opaque capsule must not pass a tap to a hidden row.
+                setClickable(true);
             }
             styleHeaderCapsule(this, provider);
         }
