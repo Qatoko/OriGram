@@ -311,7 +311,12 @@ public class SpoilerEffect extends Drawable {
         final Paint shaderPaint = SpoilerEffectBitmapFactory.getInstance().getPaint();
         shaderPaint.setColorFilter(colorFilter);
 
-        canvas.drawRect(bounds, shaderPaint);
+        // Keep the full rectangular text mask: rounded particles must never reveal glyphs at the corners.
+        final float radius = Math.min(AndroidUtilities.dpf2(5), Math.min(bounds.width(), bounds.height()) / 2f);
+        final boolean wasAntiAlias = shaderPaint.isAntiAlias();
+        shaderPaint.setAntiAlias(true);
+        canvas.drawRoundRect(bounds.left, bounds.top, bounds.right, bounds.bottom, radius, radius, shaderPaint);
+        shaderPaint.setAntiAlias(wasAntiAlias);
         if (LiteMode.isEnabled(LiteMode.FLAG_CHAT_SPOILER)) {
             Choreographer60FpsContent.getInstance().postInvalidateDrawable(this);
             SpoilerEffectBitmapFactory.getInstance().checkUpdate();
