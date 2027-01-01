@@ -124,7 +124,6 @@ import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
-import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BackDrawable;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -2953,44 +2952,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         topFadeDrawable.setAlpha(0);
         bottomFadeDrawable.setAlpha(0);
 
-        oriGramTabsCapsule = new FrameLayout(context);
-        BlurredBackgroundDrawable tabsViewBackground = iBlur3FactoryLiquidGlass.create(oriGramTabsCapsule, BlurredBackgroundProviderImpl.mainTabs(resourcesProvider));
+        BlurredBackgroundDrawable tabsViewBackground = iBlur3FactoryLiquidGlass.create(buttonsRecyclerViewWrapper, BlurredBackgroundProviderImpl.mainTabs(resourcesProvider));
         tabsViewBackground.setRadius(dp(56 / 2f));
         tabsViewBackground.setPadding(dp(7));
-        oriGramTabsCapsule.setBackground(tabsViewBackground);
+        buttonsRecyclerViewWrapper.setBackground(tabsViewBackground);
         buttonsRecyclerView.setPadding(dp(11), dp(11), dp(11), dp(11));
         buttonsRecyclerView.setClipToOutline(true);
         buttonsRecyclerView.setOutlineProvider(ViewOutlineProviderImpl.boundsWithPaddingRoundRect(dp(11), dp(56 / 2f)));
 
         buttonsRecyclerView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        oriGramTabsCapsule.addView(buttonsRecyclerView, LayoutHelper.createFrameMatchParent());
-        oriGramBottomAlbum = new TextView(context);
-        oriGramBottomAlbum.setGravity(Gravity.CENTER);
-        oriGramBottomAlbum.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        oriGramBottomAlbum.setTypeface(AndroidUtilities.bold());
-        oriGramBottomAlbum.setSingleLine(true);
-        oriGramBottomAlbum.setEllipsize(TextUtils.TruncateAt.END);
-        oriGramBottomAlbum.setPadding(dp(12), 0, dp(12), 0);
-        oriGramBottomAlbum.setVisibility(View.GONE);
-        oriGramBottomAlbum.setOnClickListener(v -> {
-            if (useOriGramBottomGalleryActions() && photoLayout != null) {
-                photoLayout.openOriGramAlbumsFromTab(v);
-            }
-        });
-        oriGramTabsCapsule.addView(oriGramBottomAlbum,
-                LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 56, Gravity.CENTER, 7, 0, 7, 0));
-        buttonsRecyclerViewWrapper.addView(oriGramTabsCapsule, LayoutHelper.createFrameMatchParent());
-        oriGramBottomCamera = createOriGramPickerAction(context, R.drawable.camera,
-                getString(R.string.AccDescrInstantCamera), Gravity.LEFT);
-        oriGramBottomMore = createOriGramPickerAction(context, R.drawable.ic_ab_other,
-                getString(R.string.AccDescrMoreOptions), Gravity.RIGHT);
-        oriGramBottomCamera.setOnClickListener(v -> {
-            if (photoLayout != null && currentAttachLayout == photoLayout && nextAttachLayout == null) {
-                finishOriGramChatKeyboard(true);
-                photoLayout.openCameraFromHeader();
-            }
-        });
-        oriGramBottomMore.setOnClickListener(this::openOriGramPickerMore);
+        buttonsRecyclerViewWrapper.addView(buttonsRecyclerView, LayoutHelper.createFrameMatchParent());
         containerView.addView(buttonsRecyclerViewWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 70, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         buttonsRecyclerView.setOnItemClickListener((view, position) -> {
             BaseFragment lastFragment = baseFragment;
@@ -3010,8 +2981,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     if (!photosEnabled && !videosEnabled) {
                         showLayout(restrictedLayout = new ChatAttachRestrictedLayout(1, this, getContext(), resourcesProvider));
                     }
-                    if (useOriGramBottomGalleryActions() && currentAttachLayout == photoLayout && nextAttachLayout == null
-                            && photoLayout.openOriGramAlbumsFromTab(view)) return;
                     showLayout(photoLayout);
                 } else if (num == LAYOUT_TYPE_MONEY) {
                     if (gramLayout == null && baseFragment instanceof ChatActivity) {
@@ -3142,7 +3111,26 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 }
             } else if (view instanceof AttachBotButton) {
                 AttachBotButton button = (AttachBotButton) view;
-                openOriGramPickerBot(button.attachMenuBot, button.currentUser);
+                if (button.attachMenuBot != null) {
+                    if (button.attachMenuBot.inactive) {
+                        WebAppDisclaimerAlert.show(getContext(), (allowSendMessage) -> {
+                            TLMethod_messages_toggleBotInAttachMenu botRequest = new TLMethod_messages_toggleBotInAttachMenu();
+                            botRequest.bot = MessagesController.getInstance(currentAccount).getInputUser(button.attachMenuBot.bot_id);
+                            botRequest.enabled = true;
+                            botRequest.write_allowed = true;
+                            ConnectionsManager.getInstance(currentAccount).sendRequest(botRequest, (response2, error2) -> AndroidUtilities.runOnUIThread(() -> {
+                                button.attachMenuBot.inactive = button.attachMenuBot.side_menu_disclaimer_needed = false;
+                                showBotLayout(button.attachMenuBot.bot_id, true);
+                                MediaDataController.getInstance(currentAccount).updateAttachMenuBotsInCache();
+                            }), ConnectionsManager.RequestFlagInvokeAfter | ConnectionsManager.RequestFlagFailOnServerErrors);
+                        }, null, null);
+                    } else {
+                        showBotLayout(button.attachMenuBot.bot_id, true);
+                    }
+                } else {
+                    delegate.didSelectBot(button.currentUser);
+                    dismiss();
+                }
             }
 
             int left = view.getLeft();
@@ -4230,164 +4218,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 })
                 .setNegativeButton(getString("Cancel", R.string.Cancel), null)
                 .show();
-    }
-
-    // Experimental bottom-first navigation for the regular chat attachment sheet.
-    private FrameLayout oriGramTabsCapsule;
-    private ImageView oriGramBottomCamera, oriGramBottomMore;
-    private TextView oriGramBottomAlbum;
-    private boolean oriGramFullscreenAlbumMode;
-
-    private boolean useOriGramBottomPicker() {
-        return isOriGramChatAttachment() && !isPollAttach && editingMessageObject == null;
-    }
-
-    private boolean useOriGramBottomGalleryActions() {
-        return useOriGramBottomPicker() && typeButtonsAvailable && photoLayout != null
-                && currentAttachLayout == photoLayout && nextAttachLayout == null
-                && photoLayout.getSelectedItemsCount() == 0 && !menuShowed
-                && (frameLayout2 == null || frameLayout2.getTag() == null);
-    }
-
-    private ImageView createOriGramPickerAction(Context context, int icon, CharSequence label, int gravity) {
-        ImageView view = new ImageView(context);
-        view.setImageResource(icon);
-        view.setScaleType(ImageView.ScaleType.CENTER);
-        view.setColorFilter(getThemedColor(Theme.key_dialogTextBlack));
-        view.setContentDescription(label);
-        view.setBackground(iBlur3FactoryLiquidGlass.create(view, BlurredBackgroundProviderImpl.mainTabs(resourcesProvider))
-                .setRadius(dp(28)));
-        view.setVisibility(View.GONE);
-        buttonsRecyclerViewWrapper.addView(view, LayoutHelper.createFrame(56, 56, gravity | Gravity.CENTER_VERTICAL, 7, 0, 7, 0));
-        return view;
-    }
-
-    private void updateOriGramBottomPickerActions() {
-        if (oriGramTabsCapsule == null || oriGramBottomCamera == null || oriGramBottomMore == null || oriGramBottomAlbum == null) return;
-        final boolean gallery = useOriGramBottomGalleryActions();
-        final boolean album = gallery && oriGramFullscreenAlbumMode;
-        updateOriGramBottomAlbum(album);
-        final boolean camera = gallery && photoLayout.hasHeaderCamera() && (photosEnabled || videosEnabled);
-        final boolean more = useOriGramBottomPicker() && typeButtonsAvailable
-                && (gallery && (photosEnabled || videosEnabled) || buttonsAdapter != null && buttonsAdapter.hasOverflowBots());
-        final int left = camera ? dp(60) : 0, right = more ? dp(60) : 0;
-        final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) oriGramTabsCapsule.getLayoutParams();
-        if (lp.leftMargin != left || lp.rightMargin != right) {
-            lp.leftMargin = left;
-            lp.rightMargin = right;
-            oriGramTabsCapsule.setLayoutParams(lp);
-        }
-        if (oriGramBottomCamera.getVisibility() != (camera ? View.VISIBLE : View.GONE))
-            oriGramBottomCamera.setVisibility(camera ? View.VISIBLE : View.GONE);
-        if (oriGramBottomMore.getVisibility() != (more ? View.VISIBLE : View.GONE))
-            oriGramBottomMore.setVisibility(more ? View.VISIBLE : View.GONE);
-        final int color = getThemedColor(Theme.key_dialogTextBlack);
-        oriGramBottomCamera.setColorFilter(color);
-        oriGramBottomMore.setColorFilter(color);
-    }
-
-    /** In fullscreen the gallery owns the centre pill; keep the two side actions in place. */
-    private void updateOriGramBottomAlbum(boolean album) {
-        if (oriGramBottomAlbum == null || buttonsRecyclerView == null) return;
-        if (album && photoLayout != null) {
-            final CharSequence title = photoLayout.getHeaderSpec().title;
-            final CharSequence label = (TextUtils.isEmpty(title) ? getString(R.string.ChatGallery) : title) + "  \u25BE";
-            if (!TextUtils.equals(oriGramBottomAlbum.getText(), label)) {
-                oriGramBottomAlbum.setText(label);
-                oriGramBottomAlbum.setContentDescription(TextUtils.isEmpty(title) ? getString(R.string.ChatGallery) : title);
-            }
-            oriGramBottomAlbum.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-        }
-        final int albumVisibility = album ? View.VISIBLE : View.GONE;
-        if (oriGramBottomAlbum.getVisibility() != albumVisibility) {
-            oriGramBottomAlbum.setVisibility(albumVisibility);
-        }
-        final int tabsVisibility = album ? View.INVISIBLE : View.VISIBLE;
-        if (buttonsRecyclerView.getVisibility() != tabsVisibility) {
-            buttonsRecyclerView.setVisibility(tabsVisibility);
-        }
-    }
-
-    private void openOriGramPickerMore(View anchor) {
-        if (!useOriGramBottomPicker() || buttonsAdapter == null) return;
-        final ItemOptions options = ItemOptions.makeOptions(containerView, resourcesProvider, anchor, false, true)
-                .setMenuOverlay(getHeaderMenuOverlay(), new OriGramPickerMenuHost(anchor));
-        if (useOriGramBottomGalleryActions() && selectedMenuItem != null && selectedMenuItem.getPopupLayout() != null) {
-            selectedMenuItem.prepareSubMenu();
-            options.addFrom(selectedMenuItem.getPopupLayout(), actionBar.getActionBarMenuOnItemClick());
-        }
-        for (TLGen_AttachMenuBot bot : buttonsAdapter.attachMenuBots) {
-            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(bot.bot_id);
-            if (user != null) options.addBot(bot, () -> openOriGramPickerBot(bot, user), () -> onLongClickBotButton(bot, user));
-        }
-        if (buttonsAdapter.hasOverflowInlineBots()) {
-            for (TLGen_TopPeer peer : MediaDataController.getInstance(currentAccount).inlineBots) {
-                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(peer.peer.user_id);
-                if (user != null) options.addChecked(false, UserObject.getUserName(user),
-                        () -> openOriGramPickerBot(null, user), () -> onLongClickBotButton(null, user));
-            }
-        }
-        options.show();
-    }
-
-    private void openOriGramPickerBot(TLGen_AttachMenuBot bot, TLGen_User user) {
-        if (destroyed || user == null) return;
-        if (bot != null) {
-            if (bot.inactive) {
-                WebAppDisclaimerAlert.show(getContext(), (allowSendMessage) -> {
-                    TLMethod_messages_toggleBotInAttachMenu botRequest = new TLMethod_messages_toggleBotInAttachMenu();
-                    botRequest.bot = MessagesController.getInstance(currentAccount).getInputUser(bot.bot_id);
-                    botRequest.enabled = true;
-                    botRequest.write_allowed = true;
-                    ConnectionsManager.getInstance(currentAccount).sendRequest(botRequest, (response2, error2) -> AndroidUtilities.runOnUIThread(() -> {
-                        bot.inactive = bot.side_menu_disclaimer_needed = false;
-                        showBotLayout(bot.bot_id, true);
-                        MediaDataController.getInstance(currentAccount).updateAttachMenuBotsInCache();
-                    }), ConnectionsManager.RequestFlagInvokeAfter | ConnectionsManager.RequestFlagFailOnServerErrors);
-                }, null, null);
-            } else {
-                showBotLayout(bot.bot_id, true);
-            }
-        } else {
-            delegate.didSelectBot(user);
-            dismiss();
-        }
-    }
-
-    boolean openOriGramPickerAlbumMenu(View anchor, ActionBarPopupWindow.ActionBarPopupWindowLayout content) {
-        if (!useOriGramBottomGalleryActions() || anchor == null || content == null) return false;
-        final SimpleActionBarMenuOverlay overlay = getHeaderMenuOverlay();
-        if (overlay == null) return false;
-        overlay.open(new OriGramPickerMenuHost(anchor), content);
-        return true;
-    }
-
-    void closeOriGramPickerAlbumMenu() {
-        if (headerMenuOverlay != null && headerMenuOverlay.isOpened()) headerMenuOverlay.close(true);
-    }
-
-    private final class OriGramPickerMenuHost implements org.telegram.ui.ActionBar.MenuOverlayHost {
-        private final View anchor;
-        private SimpleActionBarMenuOverlay overlay;
-        OriGramPickerMenuHost(View anchor) { this.anchor = anchor; }
-        @Override public View getMenuHostView() { return anchor; }
-        @Override public BlurredBackgroundDrawable createMenuGlass(View owner) { return simpleActionBar.createMenuGlass(owner); }
-        @Override public org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider getMenuGlassColorProvider() { return simpleActionBar.getMenuGlassColorProvider(); }
-        @Override public org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider getButtonsGlassColorProvider() { return BlurredBackgroundProviderImpl.mainTabs(resourcesProvider); }
-        @Override public int getButtonsGlassBackgroundColor() { return simpleActionBar.getButtonsGlassBackgroundColor(); }
-        @Override public boolean hasMenuGlassStroke() { return simpleActionBar.hasMenuGlassStroke(); }
-        @Override public void setMenuGlassFrostedProgress(float progress) {}
-        @Override public boolean getMenuItemGlassRect(ActionBarMenuItem item, RectF out) {
-            out.set(0, 0, anchor.getWidth(), anchor.getHeight());
-            return true;
-        }
-        @Override public View getMenuView() { return anchor; }
-        @Override public void setMenuOverlay(SimpleActionBarMenuOverlay overlay, ActionBarMenuItem item) { this.overlay = overlay; }
-        @Override public SimpleActionBarMenuOverlay getOpenMenuOverlay() { return overlay; }
-        @Override public Theme.ResourcesProvider getMenuResourcesProvider() { return resourcesProvider; }
-        @Override public boolean isMenuFromPillBelow() { return true; }
-        @Override public float getMenuAnchorCornerRadius() { return dp(28); }
-        @Override public boolean keepsButtonGlassUnderMenu() { return true; }
     }
 
     public boolean usesSharedAttachmentSheet() {
@@ -9841,7 +9671,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (!typeButtonsAvailable || (currentAttachLayout != null && !currentAttachLayout.shouldHideBottomButtons())) {
             return;
         }
-        final boolean pinned = header.isPinned() && !useOriGramBottomGalleryActions();
+        final boolean pinned = header.isPinned();
         final boolean hidden = show || pinned;
         buttonsRecyclerViewWrapper.setAlpha(hidden ? 0f : 1f);
         buttonsRecyclerViewWrapper.setTranslationY(show ? dp(36) : pinned ? dp(44) : 0f);
@@ -13063,11 +12893,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         final AttachAlertLayout owner = nextAttachLayout != null && header.getAlpha() == 0 ? nextAttachLayout : currentAttachLayout;
         final HeaderSpec spec = owner.getHeaderSpec();
-        if (owner == photoLayout && useOriGramBottomGalleryActions()) {
-            spec.camera = false;
-            spec.more = false;
-        }
-        updateOriGramBottomPickerActions();
         final boolean locationCapsules = owner instanceof ChatAttachAlertLocationLayout;
         simpleActionBar.setFlatSheetHeader(locationCapsules || isSharedListAttachment(owner) || usesUnifiedMediaSheet(owner));
         // A map shares the same flat-to-glass header morph as the gallery.
@@ -13389,16 +13214,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     /** Fade the fixed bottom tabs in place: the sheet's upper edge is the only moving boundary. */
     private void updateFullscreenTabs(float progress) {
-        final boolean gallery = useOriGramBottomGalleryActions();
-        // Keep the normal tabs until the gallery reaches fullscreen. A small
-        // hysteresis prevents repeated swaps at the edge while dragging.
-        final boolean albumMode = gallery && progress >= (oriGramFullscreenAlbumMode ? .85f : .98f);
-        if (oriGramFullscreenAlbumMode != albumMode) {
-            oriGramFullscreenAlbumMode = albumMode;
-            updateOriGramBottomPickerActions();
-        }
         if (!canAnimateFullscreenTabs()) return;
-        final float hidden = gallery ? 0f : Math.max(0f, Math.min(1f, progress));
+        final float hidden = Math.max(0f, Math.min(1f, progress));
         buttonsRecyclerViewWrapper.setAlpha(1f - hidden);
         buttonsRecyclerViewWrapper.setTranslationY(0f);
         final int visibility = hidden >= 1f ? View.INVISIBLE : View.VISIBLE;
@@ -14651,23 +14468,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         @Override
         public int getItemCount() {
             int count = buttonsCount;
-            if (!useOriGramBottomPicker() && editingMessageObject == null && baseFragment instanceof ChatActivity && !articlePicker && !isPollAttach) {
+            if (editingMessageObject == null && baseFragment instanceof ChatActivity && !articlePicker && !isPollAttach) {
                 count += MediaDataController.getInstance(currentAccount).inlineBots.size();
             }
             return count;
         }
 
-        boolean hasOverflowInlineBots() {
-            return useOriGramBottomPicker() && !MediaDataController.getInstance(currentAccount).inlineBots.isEmpty();
-        }
-
-        boolean hasOverflowBots() {
-            return useOriGramBottomPicker() && (!attachMenuBots.isEmpty() || hasOverflowInlineBots());
-        }
-
         @Override
         public void notifyDataSetChanged() {
-            attachMenuBots.clear();
             buttonsCount = 0;
             galleryButton = -1;
             documentButton = -1;
@@ -14771,14 +14579,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             }
                         }
 
-                        if (!useOriGramBottomPicker()) buttonsCount += attachMenuBots.size();
+                        buttonsCount += attachMenuBots.size();
                         attachBotsEndRow = buttonsCount;
                     }
                 }
             }
             naturalWidths.clear();
             super.notifyDataSetChanged();
-            updateOriGramBottomPickerActions();
         }
 
         public int getButtonsCount() {
