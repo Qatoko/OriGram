@@ -549,7 +549,9 @@
     "background_download_info": "Continue manual downloads in the background. Progress appears in notifications.",
     "background_download_pause": "Pause",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
-    "smooth_section_transitions": "Smooth transitions between sections"
+    "smooth_section_transitions": "Smooth transitions between sections",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "ru": {
     "native_holiday_drawer_newyear": "Новогодние иконки",
@@ -1101,7 +1103,9 @@
     "background_download_info": "Продолжать ручные загрузки в фоне. Прогресс — в уведомлениях.",
     "background_download_pause": "Приостановить",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с",
-    "smooth_section_transitions": "Плавные переходы между разделами"
+    "smooth_section_transitions": "Плавные переходы между разделами",
+    "auto_delete_apply_existing": "Применить к существующим чатам",
+    "auto_delete_global_hint": "Срок применяется к новым чатам, которые вы начинаете."
   },
   "ar": {
     "login_phone_prompt": "اختر بلدك وأدخل رقم هاتفك",
@@ -1238,7 +1242,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/ث",
     "smooth_section_transitions": "انتقالات سلسة بين الأقسام",
     "hide_zalgo": "تصفية النص المشوّه",
-    "hide_zalgo_info": "يخفي العلامات المتراكمة على الحروف. يبقى النص الأصلي والنسخ دون تغيير."
+    "hide_zalgo_info": "يخفي العلامات المتراكمة على الحروف. يبقى النص الأصلي والنسخ دون تغيير.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "de": {
     "loading_devices": "Geräte werden geladen…",
@@ -1387,7 +1393,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Fließende Übergänge zwischen Bereichen",
     "hide_zalgo": "Verzerrten Text filtern",
-    "hide_zalgo_info": "Blendet übermäßig gestapelte Zeichen auf Buchstaben aus. Originaltext und Kopieren bleiben unverändert."
+    "hide_zalgo_info": "Blendet übermäßig gestapelte Zeichen auf Buchstaben aus. Originaltext und Kopieren bleiben unverändert.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "es": {
     "loading_devices": "Cargando dispositivos…",
@@ -1536,7 +1544,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Transiciones suaves entre secciones",
     "hide_zalgo": "Filtrar texto distorsionado",
-    "hide_zalgo_info": "Oculta los signos excesivos acumulados sobre las letras. El texto original y la copia no cambian."
+    "hide_zalgo_info": "Oculta los signos excesivos acumulados sobre las letras. El texto original y la copia no cambian.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "it": {
     "login_phone_prompt": "Scegli il tuo paese e inserisci il tuo numero di telefono",
@@ -1673,7 +1683,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Transizioni fluide tra sezioni",
     "hide_zalgo": "Filtra testo distorto",
-    "hide_zalgo_info": "Nasconde i segni eccessivi sovrapposti alle lettere. Il testo originale e la copia non cambiano."
+    "hide_zalgo_info": "Nasconde i segni eccessivi sovrapposti alle lettere. Il testo originale e la copia non cambiano.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "nl": {
     "login_phone_prompt": "Kies je land en voer je telefoonnummer in",
@@ -1810,7 +1822,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Vloeiende overgangen tussen secties",
     "hide_zalgo": "Vervormde tekst filteren",
-    "hide_zalgo_info": "Verbergt overtollige tekens op letters. De oorspronkelijke tekst en het kopiëren blijven ongewijzigd."
+    "hide_zalgo_info": "Verbergt overtollige tekens op letters. De oorspronkelijke tekst en het kopiëren blijven ongewijzigd.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "pt": {
     "login_phone_prompt": "Escolha o seu país e introduza o seu número de telefone",
@@ -1947,7 +1961,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Transições suaves entre seções",
     "hide_zalgo": "Filtrar texto distorcido",
-    "hide_zalgo_info": "Oculta marcas excessivas acumuladas nas letras. O texto original e a cópia não mudam."
+    "hide_zalgo_info": "Oculta marcas excessivas acumuladas nas letras. O texto original e a cópia não mudam.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "ko": {
     "login_phone_prompt": "국가를 선택하고 전화번호를 입력하세요",
@@ -2084,7 +2100,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/초",
     "smooth_section_transitions": "섹션 간 부드러운 전환",
     "hide_zalgo": "왜곡된 텍스트 필터",
-    "hide_zalgo_info": "글자에 과도하게 겹친 기호를 숨깁니다. 원문과 복사는 변경되지 않습니다."
+    "hide_zalgo_info": "글자에 과도하게 겹친 기호를 숨깁니다. 원문과 복사는 변경되지 않습니다.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "uk": {
     "loading_devices": "Завантаження пристроїв…",
@@ -2233,7 +2251,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с",
     "smooth_section_transitions": "Плавні переходи між розділами",
     "hide_zalgo": "Фільтр спотвореного тексту",
-    "hide_zalgo_info": "Приховує надмірне нагромадження знаків на літерах. Початковий текст і копіювання не змінюються."
+    "hide_zalgo_info": "Приховує надмірне нагромадження знаків на літерах. Початковий текст і копіювання не змінюються.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "fr": {
     "loading_devices": "Chargement des appareils…",
@@ -2382,7 +2402,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Transitions fluides entre les sections",
     "hide_zalgo": "Filtrer le texte déformé",
-    "hide_zalgo_info": "Masque les signes excessifs empilés sur les lettres. Le texte original et la copie restent inchangés."
+    "hide_zalgo_info": "Masque les signes excessifs empilés sur les lettres. Le texte original et la copie restent inchangés.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "tr": {
     "login_phone_prompt": "Ülkenizi seçin ve telefon numaranızı girin",
@@ -2519,7 +2541,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/sn",
     "smooth_section_transitions": "Bölümler arasında yumuşak geçişler",
     "hide_zalgo": "Bozuk metni filtrele",
-    "hide_zalgo_info": "Harflerin üzerinde biriken aşırı işaretleri gizler. Özgün metin ve kopyalama değişmez."
+    "hide_zalgo_info": "Harflerin üzerinde biriken aşırı işaretleri gizler. Özgün metin ve kopyalama değişmez.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "fa": {
     "login_phone_prompt": "کشور خود را انتخاب کنید و شماره تلفن خود را وارد کنید",
@@ -2656,7 +2680,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/ث",
     "smooth_section_transitions": "جابه‌جایی روان بین بخش‌ها",
     "hide_zalgo": "فیلتر متن به‌هم‌ریخته",
-    "hide_zalgo_info": "نشانه‌های اضافی روی حروف را پنهان می‌کند. متن اصلی و کپی کردن تغییر نمی‌کند."
+    "hide_zalgo_info": "نشانه‌های اضافی روی حروف را پنهان می‌کند. متن اصلی و کپی کردن تغییر نمی‌کند.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "he": {
     "login_phone_prompt": "בחרו את המדינה שלכם והזינו את מספר הטלפון",
@@ -2793,7 +2819,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/ש׳",
     "smooth_section_transitions": "מעברים חלקים בין חלקים",
     "hide_zalgo": "סינון טקסט מעוות",
-    "hide_zalgo_info": "מסתיר סימנים עודפים שהצטברו על אותיות. הטקסט המקורי וההעתקה אינם משתנים."
+    "hide_zalgo_info": "מסתיר סימנים עודפים שהצטברו על אותיות. הטקסט המקורי וההעתקה אינם משתנים.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "ja": {
     "login_phone_prompt": "国を選択し、電話番号を入力してください",
@@ -2930,7 +2958,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/秒",
     "smooth_section_transitions": "セクション間の滑らかな切り替え",
     "hide_zalgo": "崩れたテキストをフィルター",
-    "hide_zalgo_info": "文字に重なった過剰な記号を非表示にします。元のテキストとコピー内容は変わりません。"
+    "hide_zalgo_info": "文字に重なった過剰な記号を非表示にします。元のテキストとコピー内容は変わりません。",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "zh": {
     "login_phone_prompt": "请选择国家或地区并输入手机号码",
@@ -3067,7 +3097,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/秒",
     "smooth_section_transitions": "页面间平滑过渡",
     "hide_zalgo": "过滤扭曲文本",
-    "hide_zalgo_info": "隐藏叠加在字母上的多余符号。原文和复制内容不变。"
+    "hide_zalgo_info": "隐藏叠加在字母上的多余符号。原文和复制内容不变。",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "zh_tw": {
     "login_phone_prompt": "請選擇國家或地區並輸入手機號碼",
@@ -3204,7 +3236,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/秒",
     "smooth_section_transitions": "頁面間平滑轉場",
     "hide_zalgo": "過濾扭曲文字",
-    "hide_zalgo_info": "隱藏疊加在字母上的多餘符號。原文和複製內容不變。"
+    "hide_zalgo_info": "隱藏疊加在字母上的多餘符號。原文和複製內容不變。",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "pl": {
     "login_phone_prompt": "Wybierz kraj i wpisz numer telefonu",
@@ -3341,7 +3375,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Płynne przejścia między sekcjami",
     "hide_zalgo": "Filtr zniekształconego tekstu",
-    "hide_zalgo_info": "Ukrywa nadmiar znaków nałożonych na litery. Oryginalny tekst i kopiowanie pozostają bez zmian."
+    "hide_zalgo_info": "Ukrywa nadmiar znaków nałożonych na litery. Oryginalny tekst i kopiowanie pozostają bez zmian.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "id": {
     "login_phone_prompt": "Pilih negara Anda dan masukkan nomor telepon",
@@ -3478,7 +3514,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/dtk",
     "smooth_section_transitions": "Transisi halus antarbagian",
     "hide_zalgo": "Filter teks terdistorsi",
-    "hide_zalgo_info": "Menyembunyikan tanda berlebihan yang menumpuk pada huruf. Teks asli dan penyalinan tetap sama."
+    "hide_zalgo_info": "Menyembunyikan tanda berlebihan yang menumpuk pada huruf. Teks asli dan penyalinan tetap sama.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "ms": {
     "login_phone_prompt": "Pilih negara anda dan masukkan nombor telefon",
@@ -3615,7 +3653,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Peralihan lancar antara bahagian",
     "hide_zalgo": "Tapis teks terherot",
-    "hide_zalgo_info": "Menyembunyikan tanda berlebihan yang bertindih pada huruf. Teks asal dan penyalinan tidak berubah."
+    "hide_zalgo_info": "Menyembunyikan tanda berlebihan yang bertindih pada huruf. Teks asal dan penyalinan tidak berubah.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "vi": {
     "login_phone_prompt": "Chọn quốc gia và nhập số điện thoại của bạn",
@@ -3752,7 +3792,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/giây",
     "smooth_section_transitions": "Chuyển tiếp mượt giữa các mục",
     "hide_zalgo": "Lọc văn bản biến dạng",
-    "hide_zalgo_info": "Ẩn các dấu xếp chồng quá mức trên chữ cái. Văn bản gốc và nội dung sao chép không đổi."
+    "hide_zalgo_info": "Ẩn các dấu xếp chồng quá mức trên chữ cái. Văn bản gốc và nội dung sao chép không đổi.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "fi": {
     "login_phone_prompt": "Valitse maasi ja syötä puhelinnumerosi",
@@ -3889,7 +3931,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Sulavat siirtymät osioiden välillä",
     "hide_zalgo": "Suodata vääristynyt teksti",
-    "hide_zalgo_info": "Piilottaa kirjainten päälle kasautuneet ylimääräiset merkit. Alkuperäinen teksti ja kopiointi eivät muutu."
+    "hide_zalgo_info": "Piilottaa kirjainten päälle kasautuneet ylimääräiset merkit. Alkuperäinen teksti ja kopiointi eivät muutu.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "sv": {
     "login_phone_prompt": "Välj ditt land och ange ditt telefonnummer",
@@ -4026,7 +4070,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Mjuka övergångar mellan avsnitt",
     "hide_zalgo": "Filtrera förvrängd text",
-    "hide_zalgo_info": "Döljer överflödiga tecken staplade på bokstäver. Originaltext och kopiering förblir oförändrade."
+    "hide_zalgo_info": "Döljer överflödiga tecken staplade på bokstäver. Originaltext och kopiering förblir oförändrade.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "cs": {
     "login_phone_prompt": "Vyberte zemi a zadejte telefonní číslo",
@@ -4163,7 +4209,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Plynulé přechody mezi sekcemi",
     "hide_zalgo": "Filtrovat zkreslený text",
-    "hide_zalgo_info": "Skryje nadbytečné znaky nahromaděné na písmenech. Původní text a kopírování se nemění."
+    "hide_zalgo_info": "Skryje nadbytečné znaky nahromaděné na písmenech. Původní text a kopírování se nemění.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "ro": {
     "login_phone_prompt": "Alegeți țara și introduceți numărul de telefon",
@@ -4300,7 +4348,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Tranziții fluide între secțiuni",
     "hide_zalgo": "Filtrează textul distorsionat",
-    "hide_zalgo_info": "Ascunde semnele excesive suprapuse pe litere. Textul original și copierea rămân neschimbate."
+    "hide_zalgo_info": "Ascunde semnele excesive suprapuse pe litere. Textul original și copierea rămân neschimbate.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "uz": {
     "login_phone_prompt": "Mamlakatingizni tanlang va telefon raqamingizni kiriting",
@@ -4437,7 +4487,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Bo‘limlar orasida ravon o‘tishlar",
     "hide_zalgo": "Buzilgan matnni filtrlash",
-    "hide_zalgo_info": "Harflar ustida to‘plangan ortiqcha belgilarni yashiradi. Asl matn va nusxalash o‘zgarmaydi."
+    "hide_zalgo_info": "Harflar ustida to‘plangan ortiqcha belgilarni yashiradi. Asl matn va nusxalash o‘zgarmaydi.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "kk": {
     "login_phone_prompt": "Еліңізді таңдап, телефон нөміріңізді енгізіңіз",
@@ -4574,7 +4626,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с",
     "smooth_section_transitions": "Бөлімдер арасындағы бірқалыпты ауысулар",
     "hide_zalgo": "Бұрмаланған мәтін сүзгісі",
-    "hide_zalgo_info": "Әріптерге қабаттасқан артық белгілерді жасырады. Бастапқы мәтін мен көшіру өзгермейді."
+    "hide_zalgo_info": "Әріптерге қабаттасқан артық белгілерді жасырады. Бастапқы мәтін мен көшіру өзгермейді.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "be": {
     "login_phone_prompt": "Выберыце краіну і ўвядзіце нумар тэлефона",
@@ -4711,7 +4765,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с",
     "smooth_section_transitions": "Плаўныя пераходы паміж раздзеламі",
     "hide_zalgo": "Фільтр скажонага тэксту",
-    "hide_zalgo_info": "Хавае празмернае нагрувашчванне знакаў на літарах. Зыходны тэкст і капіраванне не змяняюцца."
+    "hide_zalgo_info": "Хавае празмернае нагрувашчванне знакаў на літарах. Зыходны тэкст і капіраванне не змяняюцца.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "ca": {
     "login_phone_prompt": "Tria el país i introdueix el número de telèfon",
@@ -4847,7 +4903,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Transicions suaus entre seccions",
     "hide_zalgo": "Filtra el text distorsionat",
-    "hide_zalgo_info": "Amaga els signes excessius apilats sobre les lletres. El text original i la còpia no canvien."
+    "hide_zalgo_info": "Amaga els signes excessius apilats sobre les lletres. El text original i la còpia no canvien.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "hr": {
     "login_phone_prompt": "Odaberite državu i unesite broj telefona",
@@ -4983,7 +5041,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Glatki prijelazi između odjeljaka",
     "hide_zalgo": "Filtriraj iskrivljeni tekst",
-    "hide_zalgo_info": "Skriva višak znakova naslaganih na slova. Izvorni tekst i kopiranje ostaju nepromijenjeni."
+    "hide_zalgo_info": "Skriva višak znakova naslaganih na slova. Izvorni tekst i kopiranje ostaju nepromijenjeni.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "fil": {
     "login_phone_prompt": "Piliin ang iyong bansa at ilagay ang numero ng telepono",
@@ -5119,7 +5179,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Makinis na paglipat sa mga seksyon",
     "hide_zalgo": "Salain ang baluktot na teksto",
-    "hide_zalgo_info": "Itinatago ang sobrang mga tandang nakapatong sa mga titik. Hindi nagbabago ang orihinal na teksto at pagkopya."
+    "hide_zalgo_info": "Itinatago ang sobrang mga tandang nakapatong sa mga titik. Hindi nagbabago ang orihinal na teksto at pagkopya.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "hu": {
     "login_phone_prompt": "Válaszd ki az országodat, és add meg a telefonszámodat",
@@ -5251,7 +5313,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/mp",
     "smooth_section_transitions": "Sima átmenetek a szakaszok között",
     "hide_zalgo": "Torzított szöveg szűrése",
-    "hide_zalgo_info": "Elrejti a betűkre halmozott felesleges jeleket. Az eredeti szöveg és a másolás nem változik."
+    "hide_zalgo_info": "Elrejti a betűkre halmozott felesleges jeleket. Az eredeti szöveg és a másolás nem változik.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "ga": {
     "login_phone_prompt": "Roghnaigh do thír agus cuir isteach d’uimhir theileafóin",
@@ -5383,7 +5447,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Aistrithe réidhe idir rannóga",
     "hide_zalgo": "Scag téacs saobhtha",
-    "hide_zalgo_info": "Folaíonn sé marcanna iomarcacha ar litreacha. Ní athraítear an buntéacs ná an chóipeáil."
+    "hide_zalgo_info": "Folaíonn sé marcanna iomarcacha ar litreacha. Ní athraítear an buntéacs ná an chóipeáil.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "nb": {
     "login_phone_prompt": "Velg land og skriv inn telefonnummeret ditt",
@@ -5515,7 +5581,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Jevne overganger mellom seksjoner",
     "hide_zalgo": "Filtrer forvrengt tekst",
-    "hide_zalgo_info": "Skjuler overflødige tegn stablet på bokstaver. Originalteksten og kopiering forblir uendret."
+    "hide_zalgo_info": "Skjuler overflødige tegn stablet på bokstaver. Originalteksten og kopiering forblir uendret.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "sr": {
     "login_phone_prompt": "Изаберите земљу и унесите број телефона",
@@ -5647,7 +5715,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с",
     "smooth_section_transitions": "Glatki prelazi između odeljaka",
     "hide_zalgo": "Филтрирај изобличени текст",
-    "hide_zalgo_info": "Сакрива сувишне знакове наслагане на слова. Изворни текст и копирање остају непромењени."
+    "hide_zalgo_info": "Сакрива сувишне знакове наслагане на слова. Изворни текст и копирање остају непромењени.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "sk": {
     "login_phone_prompt": "Vyberte krajinu a zadajte telefónne číslo",
@@ -5779,7 +5849,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Plynulé prechody medzi sekciami",
     "hide_zalgo": "Filtrovať skreslený text",
-    "hide_zalgo_info": "Skryje nadbytočné znaky nahromadené na písmenách. Pôvodný text a kopírovanie sa nemenia."
+    "hide_zalgo_info": "Skryje nadbytočné znaky nahromadené na písmenách. Pôvodný text a kopírovanie sa nemenia.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   },
   "ta": {
     "login_phone_prompt": "உங்கள் நாட்டைத் தேர்ந்தெடுத்து தொலைபேசி எண்ணை உள்ளிடவும்",
@@ -5912,6 +5984,8 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/வி",
     "smooth_section_transitions": "பிரிவுகளுக்கு இடையே மென்மையான மாற்றங்கள்",
     "hide_zalgo": "சிதைந்த உரையை வடிகட்டு",
-    "hide_zalgo_info": "எழுத்துகளின் மீது அடுக்கப்பட்ட அதிகப்படியான குறிகளை மறைக்கும். அசல் உரையும் நகலெடுப்பும் மாறாது."
+    "hide_zalgo_info": "எழுத்துகளின் மீது அடுக்கப்பட்ட அதிகப்படியான குறிகளை மறைக்கும். அசல் உரையும் நகலெடுப்பும் மாறாது.",
+    "auto_delete_apply_existing": "Apply to existing chats",
+    "auto_delete_global_hint": "Applies to new chats you start."
   }
 }
