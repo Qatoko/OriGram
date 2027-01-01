@@ -655,6 +655,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
             floatHeadersAboveBody(scroll, scroll, dp(OriGramPreviewLayout.HEADER_DP
                     + OriGramPreviewEditor.TAB_HEIGHT + OriGramPreviewLayout.TAB_BOTTOM_DP), header, strip);
+            installHeaderGlass(getResourceProvider());
             setResetHold((x, y) -> {
                 View control = findResetTarget(scroll, x, y);
                 if (control == null || !OriGramPreviewEditor.resetHit(control, x, y)
@@ -735,7 +736,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 host.surface.setColor(OriGramPreviewLayout.previewBackdropColor(getResourceProvider()));
                 host.surface.setAlpha(alpha);
             }
-            stripSurface.setColor(tabSurfaceColor());
+            OriGramPreviewEditor.styleHeaderCapsule(tabStrip, getResourceProvider());
             if (scroll != null) org.telegram.ui.Components.OriGramSettingsCapsules.refreshGroups(scroll);
             headerTitle.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
             headerTitle.setCapsuleStyle(getResourceProvider());
