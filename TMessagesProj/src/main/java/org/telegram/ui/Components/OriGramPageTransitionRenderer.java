@@ -187,6 +187,7 @@ public final class OriGramPageTransitionRenderer {
         final boolean top = child == front;
         if (top && p >= .9999f) return false;
         final float direction = predictiveBackLeft ? 1f : -1f;
+        final boolean depthFade = style == SharedConfig.BACK_DEPTH && top && p > .0001f;
         if (style == SharedConfig.BACK_CUBE || style == SharedConfig.BACK_SPACE) {
             return drawSpatialPageChild(canvas, child, drawingTime, width, top, p, direction, style == SharedConfig.BACK_CUBE, drawer);
         }
@@ -197,7 +198,7 @@ public final class OriGramPageTransitionRenderer {
         } else if (style == SharedConfig.BACK_VERTICAL) {
             canvas.translate(0f, top ? height * p : 0f);
         } else if (style == SharedConfig.BACK_DEPTH) {
-            if (top) {
+            if (depthFade) {
                 canvas.saveLayerAlpha(0, 0, layoutWidth, height, Math.round(255f * (1f - p)));
             }
             final float scale = top ? 1f + .10f * p : .90f + .10f * p;
@@ -215,7 +216,7 @@ public final class OriGramPageTransitionRenderer {
         // Cancel the physical swipe translation in child space, after scaling.
         canvas.translate(-child.getTranslationX(), 0f);
         final boolean drawn = drawer.draw(canvas, child, drawingTime);
-        if (style == SharedConfig.BACK_DEPTH && top) canvas.restore();
+        if (depthFade) canvas.restore();
         return drawn;
     }
 
