@@ -239,7 +239,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
 
         updateRows();
         loadPasswordSettings();
-        if (passkeysRow >= 0) loadPasskeys();
+        if (Build.VERSION.SDK_INT >= 28 && BuildVars.SUPPORTS_PASSKEYS) loadPasskeys();
 
         getNotificationCenter().addWeakObserver(this, NotificationCenter.privacyRulesUpdated);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.didSetOrRemoveTwoStepPassword);
@@ -254,12 +254,9 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
 
         webSessionsActivityPreload = new SessionsActivity(SessionsActivity.TYPE_WEB_SESSIONS);
         webSessionsActivityPreload.setDelegate(() -> {
-            if (listAdapter != null) {
-                int webSessionsCount = webSessionsActivityPreload.getSessionsCount();
-                if (webSessionsRow < 0 && webSessionsCount > 0) {
-                    updateRows();
-                }
-            }
+            if (isFinished || listAdapter == null) return;
+            boolean hasSessions = webSessionsActivityPreload.getSessionsCount() > 0;
+            if ((webSessionsRow >= 0) != hasSessions) updateRows();
         });
         webSessionsActivityPreload.loadSessions(false);
 
@@ -615,10 +612,11 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
             confirm[0] = true;
             sheet.dismiss();
         });
-        OriGramSettingsCapsules.compactRow(content, shipping, payment);
+        boolean paired = OriGramSettingsCapsules.compactRow(content, shipping, payment);
         View choices = content.getChildAt(0);
         content.addView(clearButton, new LinearLayout.LayoutParams(-1, -2));
-        OriGramSettingsCapsules.wrap(content, provider, null, choices, clearButton);
+        OriGramSettingsCapsules.wrap(content, provider, null,
+                paired ? new View[]{choices, clearButton} : new View[]{shipping, payment, clearButton});
         TextView info = new TextView(context);
         info.setText(getString(R.string.PrivacyPaymentsClearAlertText));
         info.setTextSize(13);
@@ -842,6 +840,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
             if (response != null) {
                 TLGen_account_Password password = (TLGen_account_Password) response;
                 AndroidUtilities.runOnUIThread(() -> {
+                    if (isFinished) return;
                     currentPassword = password;
                     initPassword();
                 });
