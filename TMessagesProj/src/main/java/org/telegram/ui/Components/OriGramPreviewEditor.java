@@ -707,15 +707,45 @@ public final class OriGramPreviewEditor {
 
         /** Keep the header fixed while the scrollable body can pass behind its capsules. */
         public void floatHeaderAboveScroll(View header, ViewGroup scroll, int overlap) {
-            if (header.getParent() != this || scroll.getParent() != this || overlap <= 0) return;
-            android.widget.LinearLayout.LayoutParams lp = (android.widget.LinearLayout.LayoutParams) scroll.getLayoutParams();
+            floatHeaderAboveBody(header, scroll, scroll, overlap);
+        }
+
+        /** For a multi-page editor, reserve the inset only in its scrolling page. */
+        public void floatHeaderAboveBody(View header, ViewGroup body, ViewGroup scroll, int overlap) {
+            if (header.getParent() != this || body.getParent() != this || overlap <= 0) return;
+            android.widget.LinearLayout.LayoutParams lp = (android.widget.LinearLayout.LayoutParams) body.getLayoutParams();
             lp.topMargin -= overlap;
-            scroll.setLayoutParams(lp);
+            body.setLayoutParams(lp);
             scroll.setPadding(scroll.getPaddingLeft(), scroll.getPaddingTop() + overlap,
                     scroll.getPaddingRight(), scroll.getPaddingBottom());
             scroll.setClipToPadding(false);
             scroll.setVerticalFadingEdgeEnabled(false);
             header.setTranslationZ(dp(2));
+            floatingBody = body;
+        }
+
+        private ViewGroup floatingBody;
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            super.onMeasure(widthSpec, heightSpec);
+            if (floatingBody == null || floatingBody.getVisibility() == GONE
+                    || MeasureSpec.getMode(heightSpec) != MeasureSpec.EXACTLY) return;
+            // LinearLayout can ignore a negative margin in its zero-height
+            // weighted first pass. Measure the overlap explicitly so the
+            // scrolling viewport still reaches the bottom of the sheet.
+            int available = getMeasuredHeight() - getPaddingTop() - getPaddingBottom();
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child.getVisibility() == GONE) continue;
+                android.widget.LinearLayout.LayoutParams lp = (android.widget.LinearLayout.LayoutParams) child.getLayoutParams();
+                available -= lp.topMargin + lp.bottomMargin;
+                if (child != floatingBody) available -= child.getMeasuredHeight();
+            }
+            available = Math.max(0, available);
+            if (floatingBody.getMeasuredHeight() != available) {
+                floatingBody.measure(MeasureSpec.makeMeasureSpec(floatingBody.getMeasuredWidth(), MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(available, MeasureSpec.EXACTLY));
+            }
         }
 
         @Override public void setTranslationY(float translationY) {
@@ -1054,10 +1084,29 @@ public final class OriGramPreviewEditor {
     /** Native text views keep their own layout and render nodes throughout a
      * transition. Only their translation and opacity change, never their text. */
     /** Separate neutral surfaces for titles and their side actions. */
+    private static final class HeaderCapsule extends GradientDrawable {
+        private int surface;
+        HeaderCapsule(int color) {
+            surface = color;
+            setCornerRadius(dp(20));
+            setColor(color);
+        }
+        void refresh(int color) {
+            if (surface != color) {
+                surface = color;
+                setColor(color);
+            }
+        }
+    }
+
     public static void styleHeaderCapsule(View view, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
-        view.setBackground(org.telegram.ui.ActionBar.Theme.createRoundRectDrawable(dp(20),
-                OriGramSettingsCapsules.sectionSurfaceColor(provider) | 0xff000000));
-        view.setClipToOutline(true);
+        int surface = OriGramSettingsCapsules.sectionSurfaceColor(provider) | 0xff000000;
+        if (view.getBackground() instanceof HeaderCapsule) {
+            ((HeaderCapsule) view.getBackground()).refresh(surface);
+        } else {
+            view.setBackground(new HeaderCapsule(surface));
+            view.setClipToOutline(true);
+        }
     }
 
     public static final class TitleView extends android.widget.FrameLayout {
@@ -1087,9 +1136,12 @@ public final class OriGramPreviewEditor {
         }
 
         public void setCapsuleStyle(org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
-            capsuleStyled = true;
+            if (!capsuleStyled) {
+                capsuleStyled = true;
+                for (int i = 0; i < getChildCount(); i++) getChildAt(i).setPadding(dp(12), 0, dp(12), 0);
+                setClipChildren(true);
+            }
             styleHeaderCapsule(this, provider);
-            setClipChildren(true);
         }
 
         private android.widget.FrameLayout.LayoutParams labelParams() {
@@ -1100,7 +1152,7 @@ public final class OriGramPreviewEditor {
             TextView label = new TextView(getContext());
             label.setIncludeFontPadding(false);
             // Reserve space for the feather, even for an ellipsized title.
-            int inset = dp(TITLE_FEATHER_DP + TITLE_MASK_MARGIN_DP);
+            int inset = dp(capsuleStyled ? 12 : TITLE_FEATHER_DP + TITLE_MASK_MARGIN_DP);
             label.setPadding(inset, 0, inset, 0);
             label.setGravity(gravity);
             label.setSingleLine(singleLine);
@@ -1178,7 +1230,7 @@ public final class OriGramPreviewEditor {
             float widest = titleHalfWidth(incoming, width);
             for (TextView label : outgoing) widest = Math.max(widest, titleHalfWidth(label, width));
             float oldAperture = apertureHalf;
-            apertureHalf = Math.min(width / 2f, Math.max(dp(28),
+            apertureHalf = capsuleStyled ? width / 2f : Math.min(width / 2f, Math.max(dp(28),
                     widest + dp(TITLE_FEATHER_DP + TITLE_MASK_MARGIN_DP)));
             if (progress < 1f) apertureHalf = Math.min(width / 2f, Math.max(oldAperture, apertureHalf));
             float gap = dp(8);
