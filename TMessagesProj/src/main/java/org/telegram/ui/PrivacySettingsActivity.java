@@ -201,7 +201,6 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
     private boolean noncontactsValue;
     private boolean feeValue;
 
-    private boolean[] clear = new boolean[2];
     private SessionsActivity webSessionsActivityPreload;
 
     @Override
@@ -537,90 +536,11 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                     ((PrivacyToggleRow) view).setChecked(newSync);
                 }
             } else if (position == paymentsClearRow) {
-                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-                builder.setTitle(getString("PrivacyPaymentsClearAlertTitle", R.string.PrivacyPaymentsClearAlertTitle));
-                builder.setMessage(getString("PrivacyPaymentsClearAlertText", R.string.PrivacyPaymentsClearAlertText));
-
-                LinearLayout linearLayout = new LinearLayout(getParentActivity());
-                linearLayout.setOrientation(LinearLayout.VERTICAL);
-                builder.setView(linearLayout);
-
-                for (int a = 0; a < 2; a++) {
-                    String name;
-                    if (a == 0) {
-                        name = getString("PrivacyClearShipping", R.string.PrivacyClearShipping);
-                    } else {
-                        name = getString("PrivacyClearPayment", R.string.PrivacyClearPayment);
-                    }
-                    clear[a] = true;
-                    CheckBoxCell checkBoxCell = new CheckBoxCell(getParentActivity(), 1, 21, null);
-                    checkBoxCell.setTag(a);
-                    checkBoxCell.setBackgroundDrawable(Theme.getSelectorDrawable(false));
-                    checkBoxCell.setPadding(dp(4), 0, dp(4), 0);
-                    linearLayout.addView(checkBoxCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50));
-                    checkBoxCell.setText(name, null, true, false);
-                    checkBoxCell.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-                    checkBoxCell.setOnClickListener(v -> {
-                        CheckBoxCell cell = (CheckBoxCell) v;
-                        int num = (Integer) cell.getTag();
-                        clear[num] = !clear[num];
-                        cell.setChecked(clear[num], true);
-                    });
-                }
-                builder.setPositiveButton(getString("ClearButton", R.string.ClearButton), (dialogInterface, i) -> {
-                    try {
-                        if (visibleDialog != null) {
-                            visibleDialog.dismiss();
-                        }
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
-                    AlertDialog.Builder builder1 = new AlertDialog.Builder(getParentActivity());
-                    builder1.setTitle(getString("PrivacyPaymentsClearAlertTitle", R.string.PrivacyPaymentsClearAlertTitle));
-                    builder1.setMessage(getString("PrivacyPaymentsClearAlert", R.string.PrivacyPaymentsClearAlert));
-                    builder1.setPositiveButton(getString("ClearButton", R.string.ClearButton), (dialogInterface2, i2) -> {
-                        TLMethod_payments_clearSavedInfo req = new TLMethod_payments_clearSavedInfo();
-                        req.credentials = clear[1];
-                        req.info = clear[0];
-                        getUserConfig().tmpPassword = null;
-                        getUserConfig().saveConfig(false);
-                        getConnectionsManager().sendRequest(req, (response, error) -> {
-
-                        });
-                        String text;
-                        if (clear[0] && clear[1]) {
-                            text = getString("PrivacyPaymentsPaymentShippingCleared", R.string.PrivacyPaymentsPaymentShippingCleared);
-                        } else if (clear[0]) {
-                            text = getString("PrivacyPaymentsShippingInfoCleared", R.string.PrivacyPaymentsShippingInfoCleared);
-                        } else if (clear[1]) {
-                            text = getString("PrivacyPaymentsPaymentInfoCleared", R.string.PrivacyPaymentsPaymentInfoCleared);
-                        } else {
-                            return;
-                        }
-                        BulletinFactory.of(PrivacySettingsActivity.this).createSimpleBulletin(R.raw.chats_infotip, text).show();
-                    });
-                    builder1.setNegativeButton(getString("Cancel", R.string.Cancel), null);
-                    showDialog(builder1.create());
-                    AlertDialog alertDialog = builder1.create();
-                    showDialog(alertDialog);
-                    TextView button = (TextView) alertDialog.getButton(DialogInterface.BUTTON_POSITIVE);
-                    if (button != null) {
-                        ThemeBind.textColor(button, Theme.key_text_RedBold);
-                    }
-                });
-                builder.setNegativeButton(getString("Cancel", R.string.Cancel), null);
-
-                showDialog(builder.create());
-                AlertDialog alertDialog = builder.create();
-                showDialog(alertDialog);
-                TextView button = (TextView) alertDialog.getButton(DialogInterface.BUTTON_POSITIVE);
-                if (button != null) {
-                    ThemeBind.textColor(button, Theme.key_text_RedBold);
-                }
+                showClearPaymentPanel();
             } else if (position == passportRow) {
                 presentFragment(new PassportActivity(PassportActivity.TYPE_PASSWORD, 0, "", "", null, null, null, null, null));
             } else if (position == botsBiometryRow) {
-                presentFragment(new BotBiometrySettings());
+                BotBiometrySettings.showPanel(this);
             }
         });
 
@@ -631,6 +551,84 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         });
 
         return fragmentView;
+    }
+
+    private void showClearPaymentPanel() {
+        if (getParentActivity() == null) return;
+        final Context context = getParentActivity();
+        final Theme.ResourcesProvider provider = getResourceProvider();
+        final org.telegram.ui.ActionBar.BottomSheet sheet = new org.telegram.ui.ActionBar.BottomSheet(context, false, provider);
+        final org.telegram.ui.Components.OriGramSheetMotion.AnimatedScrollView scroll =
+                new org.telegram.ui.Components.OriGramSheetMotion.AnimatedScrollView(context);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setFillViewport(false);
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(12), dp(4), dp(12), dp(8));
+        scroll.addView(content, new android.widget.ScrollView.LayoutParams(-1, -2));
+        org.telegram.ui.Components.OriGramSettingsCapsules.addControlSheetTitle(content, provider,
+                getString(R.string.PrivacyPaymentsClearAlertTitle));
+        final boolean[] selected = {true, true};
+        final boolean[] confirm = {false};
+        OriGramActionButton clearButton = new OriGramActionButton(context, provider, OriGramActionButton.Kind.DESTRUCTIVE,
+                getString(R.string.ClearButton));
+        OriGramToggleButton shipping = new OriGramToggleButton(context, provider, getString(R.string.PrivacyClearShipping));
+        OriGramToggleButton payment = new OriGramToggleButton(context, provider, getString(R.string.PrivacyClearPayment));
+        OriGramToggleButton[] toggles = {shipping, payment};
+        for (int i = 0; i < toggles.length; i++) {
+            final int index = i;
+            OriGramToggleButton toggle = toggles[i];
+            toggle.setChecked(true);
+            toggle.setOnClickListener(v -> {
+                selected[index] = !selected[index];
+                toggle.setChecked(selected[index]);
+                clearButton.setEnabled(selected[0] || selected[1]);
+            });
+            content.addView(toggle, new LinearLayout.LayoutParams(-1, -2));
+        }
+        clearButton.setOnClickListener(v -> {
+            if (!selected[0] && !selected[1]) return;
+            confirm[0] = true;
+            sheet.dismiss();
+        });
+        content.addView(clearButton, new LinearLayout.LayoutParams(-1, -2));
+        org.telegram.ui.Components.OriGramSettingsCapsules.wrap(content, provider, null, shipping, payment, clearButton);
+        TextView info = new TextView(context);
+        info.setText(getString(R.string.PrivacyPaymentsClearAlertText));
+        info.setTextSize(13);
+        info.setGravity(android.view.Gravity.CENTER);
+        info.setTextColor(org.telegram.ui.Components.OriGramSettingsCapsules.secondaryTextColor(provider));
+        info.setPadding(dp(8), dp(4), dp(8), dp(8));
+        content.addView(info, new LinearLayout.LayoutParams(-1, -2));
+        sheet.setCustomView(scroll);
+        org.telegram.ui.Components.OriGramSettingsCapsules.configureCompactControlSheet(sheet, provider);
+        sheet.setAllowNestedScroll(true);
+        showDialog(sheet, dialog -> {
+            if (!confirm[0] || isFinished) return;
+            final boolean clearShipping = selected[0], clearPayment = selected[1];
+            AndroidUtilities.runOnUIThread(() -> {
+                if (isFinished || getParentActivity() == null) return;
+                AlertDialog alert = new AlertDialog.Builder(getParentActivity(), provider)
+                        .setTitle(getString(R.string.PrivacyPaymentsClearAlertTitle))
+                        .setMessage(getString(R.string.PrivacyPaymentsClearAlert))
+                        .setNegativeButton(getString(R.string.Cancel), null)
+                        .setPositiveButton(getString(R.string.ClearButton), (d, which) -> {
+                            TLMethod_payments_clearSavedInfo req = new TLMethod_payments_clearSavedInfo();
+                            req.credentials = clearPayment;
+                            req.info = clearShipping;
+                            getUserConfig().tmpPassword = null;
+                            getUserConfig().saveConfig(false);
+                            getConnectionsManager().sendRequest(req, (response, error) -> {});
+                            String text = getString(clearShipping && clearPayment ? R.string.PrivacyPaymentsPaymentShippingCleared
+                                    : clearShipping ? R.string.PrivacyPaymentsShippingInfoCleared
+                                    : R.string.PrivacyPaymentsPaymentInfoCleared);
+                            BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_infotip, text).show();
+                        }).create();
+                showDialog(alert);
+                TextView button = (TextView) alert.getButton(DialogInterface.BUTTON_POSITIVE);
+                if (button != null) ThemeBind.textColor(button, Theme.key_text_RedBold);
+            });
+        });
     }
 
     @Override
@@ -1104,8 +1102,8 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         void begin(int position, boolean last) {
             icon = privacyIcon(position);
             title = value = null;
-            boolean destructive = position == contactsDeleteRow || position == paymentsClearRow;
-            boolean panel = position == botsBiometryRow || position == autoDeleteMesages;
+            boolean destructive = position == contactsDeleteRow;
+            boolean panel = position == botsBiometryRow || position == autoDeleteMesages || position == paymentsClearRow;
             OriGramActionButton.Kind nextKind = destructive ? OriGramActionButton.Kind.DESTRUCTIVE
                     : panel ? OriGramActionButton.Kind.PANEL : OriGramActionButton.Kind.PAGE;
             if (button == null || kind != nextKind) {
