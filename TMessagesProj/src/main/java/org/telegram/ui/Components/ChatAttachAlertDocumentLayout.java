@@ -41,6 +41,7 @@ import android.webkit.MimeTypeMap;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 
+import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.LinearSmoothScroller;
 import androidx.recyclerview.widget.RecyclerView;
@@ -127,6 +128,11 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
     private RecyclerListView listView;
     private RecyclerListView backgroundListView;
+    private ItemTouchHelper fileOrderTouchHelper;
+    private boolean draggingFileOrder;
+    private boolean fileOrderChanged;
+    private static final String FILE_ROOT_ORDER = "files_root";
+    private static final String FILE_RECENT_ORDER = "files_recent";
     private ListAdapter listAdapter;
     private ListAdapter backgroundListAdapter;
     private LinearLayoutManager backgroundLayoutManager;
@@ -369,6 +375,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                     returningFromFullscreen = !searching && !hasManualHeight() && m.sheetTop <= m.insetTop + dp(1)
                             && (first == null || first.itemView.getTop() < fullscreenFirstRowTop() - 1);
                 }
+                if (draggingFileOrder) return super.dispatchTouchEvent(event);
                 if (sharedSheet && parentAlert.onOriGramSharedListGesture(ChatAttachAlertDocumentLayout.this,
                         this, event, cancel -> super.dispatchTouchEvent(cancel), returningFromFullscreen, 0)) return true;
                 return super.dispatchTouchEvent(event);
@@ -427,6 +434,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         });
         listView.setClipToPadding(false);
         listView.setAdapter(listAdapter);
+        if (sharedSheet && parentAlert.isOriGramChatAttachment()) setupFileOrderDrag();
         addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         searchAdapter = new SearchAdapter(context);
 
@@ -589,6 +597,13 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
             Object object;
             if (listView.getAdapter() == listAdapter) {
                 object = listAdapter.getItem(position);
+                if (fileOrderTouchHelper != null && fileOrderGroup(position) != null) {
+                    RecyclerView.ViewHolder holder = listView.findContainingViewHolder(view);
+                    if (holder != null && holder.getAdapterPosition() != RecyclerView.NO_POSITION) {
+                        fileOrderTouchHelper.startDrag(holder);
+                        return true;
+                    }
+                }
             } else {
                 object = searchAdapter.getItem(position);
             }
@@ -755,6 +770,11 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         if (id == sort_button) {
             SharedConfig.toggleSortFilesByName();
             sortByName = SharedConfig.sortFilesByName;
+            if (sharedSheet && parentAlert.isOriGramChatAttachment()) {
+                // An explicit choice of automatic sorting replaces the manual order here.
+                if (currentDir == null) OriGramPickerOrder.reset(FILE_RECENT_ORDER);
+                else OriGramPickerOrder.reset(fileFolderScope());
+            }
             sortRecentItems();
             sortFileItems();
             listAdapter.notifyDataSetChanged();
@@ -1487,6 +1507,118 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         }
     }
 
+    private String fileFolderScope() {
+        return currentDir == null ? FILE_ROOT_ORDER : "files_folder:" + currentDir.getAbsolutePath();
+    }
+
+    private static String fileOrderKey(ListItem item) {
+        return item.file == null ? null : item.file.getAbsolutePath();
+    }
+
+    private ArrayList<ListItem> fileOrderEntries(ArrayList<ListItem> source) {
+        ArrayList<ListItem> entries = new ArrayList<>();
+        for (ListItem item : source) if (item.file != null) entries.add(item);
+        return entries;
+    }
+
+    private void applyFileOrder(String scope, ArrayList<ListItem> source) {
+        if (!sharedSheet || !parentAlert.isOriGramChatAttachment()) return;
+        ArrayList<ListItem> entries = fileOrderEntries(source);
+        OriGramPickerOrder.apply(scope, entries, ChatAttachAlertDocumentLayout::fileOrderKey);
+        int next = 0;
+        for (int i = 0; i < source.size(); i++) {
+            if (source.get(i).file != null) source.set(i, entries.get(next++));
+        }
+    }
+
+    private ArrayList<ListItem> fileOrderGroup(int position) {
+        if (position < 0 || searching || listView.getAdapter() != listAdapter) return null;
+        ListItem item = listAdapter.getItem(position);
+        if (item == null || item.file == null) return null;
+        if (position < listAdapter.items.size()) return listAdapter.items;
+        return listAdapter.history.isEmpty() ? listAdapter.recentItems : null;
+    }
+
+    private void setupFileOrderDrag() {
+        fileOrderTouchHelper = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(
+                ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0) {
+            private final OriGramReorderFollow follow = new OriGramReorderFollow();
+            private ArrayList<ListItem> activeGroup;
+            private String activeScope;
+
+            @Override public boolean isLongPressDragEnabled() { return false; }
+            @Override public boolean isItemViewSwipeEnabled() { return false; }
+
+            @Override
+            public int getMovementFlags(RecyclerView recycler, RecyclerView.ViewHolder holder) {
+                return fileOrderGroup(holder.getAdapterPosition()) != null
+                        ? super.getMovementFlags(recycler, holder) : makeMovementFlags(0, 0);
+            }
+
+            @Override
+            public boolean canDropOver(RecyclerView recycler, RecyclerView.ViewHolder from, RecyclerView.ViewHolder to) {
+                ArrayList<ListItem> group = fileOrderGroup(from.getAdapterPosition());
+                return group != null && group == activeGroup && group == fileOrderGroup(to.getAdapterPosition());
+            }
+
+            @Override
+            public boolean onMove(RecyclerView recycler, RecyclerView.ViewHolder from, RecyclerView.ViewHolder to) {
+                if (!canDropOver(recycler, from, to)) return false;
+                int a = from.getAdapterPosition(), b = to.getAdapterPosition();
+                ListItem source = listAdapter.getItem(a), target = listAdapter.getItem(b);
+                int start = activeGroup.indexOf(source), end = activeGroup.indexOf(target);
+                if (start < 0 || end < 0 || start == end) return false;
+                // Do not move across the fixed navigation/shortcut rows.
+                for (int i = Math.min(start, end); i <= Math.max(start, end); i++) {
+                    if (activeGroup.get(i).file == null) return false;
+                }
+                activeGroup.add(end, activeGroup.remove(start));
+                listAdapter.notifyItemMoved(a, b);
+                fileOrderChanged = true;
+                return true;
+            }
+
+            @Override public void onSwiped(RecyclerView.ViewHolder holder, int direction) {}
+
+            @Override
+            public void onSelectedChanged(RecyclerView.ViewHolder holder, int state) {
+                if (state == ItemTouchHelper.ACTION_STATE_DRAG && holder != null) {
+                    activeGroup = fileOrderGroup(holder.getAdapterPosition());
+                    activeScope = activeGroup == listAdapter.recentItems ? FILE_RECENT_ORDER : fileFolderScope();
+                    draggingFileOrder = true;
+                    fileOrderChanged = false;
+                    listView.cancelClickRunnables(true);
+                    listView.requestDisallowInterceptTouchEvent(true);
+                } else if (state == ItemTouchHelper.ACTION_STATE_IDLE && draggingFileOrder) {
+                    if (fileOrderChanged && activeGroup != null && activeScope != null
+                            && (activeGroup == listAdapter.recentItems || activeScope.equals(fileFolderScope()))) {
+                        OriGramPickerOrder.save(activeScope, fileOrderEntries(activeGroup),
+                                ChatAttachAlertDocumentLayout::fileOrderKey);
+                    }
+                    activeGroup = null;
+                    activeScope = null;
+                    draggingFileOrder = fileOrderChanged = false;
+                    listView.requestDisallowInterceptTouchEvent(false);
+                }
+                super.onSelectedChanged(holder, state);
+            }
+
+            @Override
+            public void onChildDraw(Canvas canvas, RecyclerView recycler, RecyclerView.ViewHolder holder,
+                                    float dx, float dy, int state, boolean active) {
+                super.onChildDraw(canvas, recycler, holder, dx, dy, state, active);
+                follow.draw(recycler, holder, dx, dy, state, active);
+            }
+
+            @Override
+            public void clearView(RecyclerView recycler, RecyclerView.ViewHolder holder) {
+                follow.clear(holder);
+                super.clearView(recycler, holder);
+            }
+        });
+        fileOrderTouchHelper.attachToRecyclerView(listView);
+    }
+
     private void sortRecentItems() {
         Collections.sort(listAdapter.recentItems, (o1, o2) -> {
             if (sortByName) {
@@ -1505,6 +1637,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                 }
             }
         });
+        applyFileOrder(FILE_RECENT_ORDER, listAdapter.recentItems);
     }
 
     private void sortFileItems() {
@@ -1535,6 +1668,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                 }
             }
         });
+        applyFileOrder(fileFolderScope(), listAdapter.items);
     }
 
     @Override
@@ -1920,6 +2054,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         if (!listAdapter.recentItems.isEmpty()) {
             hasFiles = true;
         }
+        applyFileOrder(FILE_ROOT_ORDER, listAdapter.items);
 
         AndroidUtilities.clearDrawableAnimation(listView);
         scrolling = true;

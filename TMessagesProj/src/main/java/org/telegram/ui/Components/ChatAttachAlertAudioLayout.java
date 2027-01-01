@@ -98,6 +98,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     private boolean oriGramRestoredAudio, oriGramCheckingAudio;
     private final java.util.HashMap<String, OriGramDraftDocumentCodec.Source> oriGramRestoredSources = new java.util.HashMap<>();
     private long oriGramSendEpoch;
+    private static final String MUSIC_ORDER_SCOPE = "local_music";
+    private boolean updateAfterMusicDrag;
 
     private MessagesController.SavedMusicList savedMusicList;
     private ArrayList<MediaController.AudioEntry> profileEntries = new ArrayList<>();
@@ -248,9 +250,24 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                             && m.sheetTop <= m.insetTop + dp(1)
                             && (first == null || first.itemView.getTop() < fullscreenFirstRowTop() - 1);
                 }
+                if (isReordering()) return super.dispatchTouchEvent(event);
                 if (sharedSheet && parentAlert.onOriGramSharedListGesture(ChatAttachAlertAudioLayout.this,
                         this, event, cancel -> super.dispatchTouchEvent(cancel), returningFromFullscreen, 0)) return true;
                 return super.dispatchTouchEvent(event);
+            }
+
+            @Override
+            protected void onReorderStart(RecyclerView.ViewHolder holder) {
+                requestDisallowInterceptTouchEvent(true);
+            }
+
+            @Override
+            protected void onReorderEnd(RecyclerView.ViewHolder holder) {
+                requestDisallowInterceptTouchEvent(false);
+                if (updateAfterMusicDrag) {
+                    updateAfterMusicDrag = false;
+                    post(ChatAttachAlertAudioLayout.this::updateWithSavingScroll);
+                }
             }
 
             @Override
@@ -279,6 +296,20 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             // Measure the real row (including any highlighted caption), not an empty cell.
             manager.setBind(true);
             listView.setLayoutManager(listView.layoutManager = manager);
+        }
+        if (sharedSheet && parentAlert.isOriGramChatAttachment()) {
+            listView.listenReorder((section, rows) -> {
+                ArrayList<MediaController.AudioEntry> ordered = new ArrayList<>();
+                for (UItem row : rows) {
+                    if (!(row.object instanceof MediaController.AudioEntry)) return;
+                    ordered.add((MediaController.AudioEntry) row.object);
+                }
+                if (!OriGramAttachmentOrder.isPermutation(audioEntries, ordered)) return;
+                audioEntries = ordered;
+                OriGramPickerOrder.save(MUSIC_ORDER_SCOPE, ordered, entry -> entry.path);
+            });
+            listView.setReorderLongPressEnabled(false);
+            listView.allowReorder(true);
         }
         listView.adapter.setApplyBackground(false);
         listView.setSections();
@@ -406,6 +437,9 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         }
         if (TextUtils.isEmpty(query)) {
             adapter.whiteSectionStart();
+            final boolean reorderLocal = sharedSheet && parentAlert.isOriGramChatAttachment()
+                    && !oriGramRestoredAudio && !loadingAudio && audioEntries.size() >= 2;
+            if (reorderLocal) adapter.reorderSectionStart();
             for (int i = 0; i < audioEntries.size(); ++i) {
                 final MediaController.AudioEntry audioEntry = audioEntries.get(i);
                 if (oriGramRestoredAudio && findSelectedAudio(audioEntry) != null) continue;
@@ -416,6 +450,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                         .setId(-1)
                 );
             }
+            if (reorderLocal) adapter.reorderSectionEnd();
             if (loadingAudio) {
                 items.add(UItem.asFlicker(11, FlickerLoadingView.AUDIO_TYPE));
                 items.add(UItem.asFlicker(12, FlickerLoadingView.AUDIO_TYPE));
@@ -587,6 +622,10 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
 
     private void updateWithSavingScrollInternal() {
         if (listView == null) return;
+        if (listView.isReordering()) {
+            updateAfterMusicDrag = true;
+            return;
+        }
         if (listView.isComputingLayout()) {
             listView.post(updateWithSavingScrollRunnable);
             return;
@@ -674,6 +713,14 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     private boolean onItemLongClick(UItem item, View view, int position, float x, float y) {
+        if (listView.itemTouchHelper != null && listView.isReorderAllowed()
+                && TextUtils.isEmpty(query) && listView.adapter.isReorderItem(position)) {
+            RecyclerView.ViewHolder holder = listView.findContainingViewHolder(view);
+            if (holder != null && holder.getAdapterPosition() != RecyclerView.NO_POSITION) {
+                listView.itemTouchHelper.startDrag(holder);
+                return true;
+            }
+        }
         onItemClick(item, view, position, x, y);
         return true;
     }
@@ -1325,6 +1372,9 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             }
             AndroidUtilities.runOnUIThread(() -> {
                 loadingAudio = false;
+                if (sharedSheet && parentAlert.isOriGramChatAttachment()) {
+                    OriGramPickerOrder.apply(MUSIC_ORDER_SCOPE, newAudioEntries, entry -> entry.path);
+                }
                 audioEntries = newAudioEntries;
                 updateWithSavingScroll();
             });
