@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import org.telegram.ui.ActionBar.Theme;
+
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -1721,7 +1723,7 @@ public final class OriGramSnowEngine {
 
     public static boolean postsEnabled() { return getOption(3); }
     public static boolean messagesEnabled() { return getOption(4); }
-    public static boolean fallOverMessages() { return getOption(5); }
+    public static boolean fallOverMessages() { return overInterface(SNOW); }
     private static boolean hasSnowCaps() {
         return capsEnabled() || postsEnabled() || messagesEnabled();
     }
@@ -2324,7 +2326,7 @@ public final class OriGramSnowEngine {
     // Viewer masks belong only to the viewer, never to the underlying chat.
     private static final java.util.WeakHashMap<View, Path> viewerMediaMasks = new java.util.WeakHashMap<>();
     private static final android.graphics.Region touchMask = new android.graphics.Region(), touchClip = new android.graphics.Region();
-    public static boolean overMessages(int effect) {
+    private static boolean legacyOverMessages(int effect) {
         if (effect == FROST) return true;
         return effect == SNOW ? getOption(5) : prefs().getBoolean("over_messages_" + layerKeys[effect], false);
     }
@@ -2333,7 +2335,7 @@ public final class OriGramSnowEngine {
         if (effect == SNOW) setOption(5, value);
         else { prefs().edit().putBoolean("over_messages_" + layerKeys[effect], value).apply(); invalidateWeatherHosts(); }
     }
-    public static boolean overMedia(int effect) {
+    private static boolean legacyOverMedia(int effect) {
         switch (effect) {
             case SNOW: return getOption(7);
             case RAIN: return OriGramFloodEngine.getOption(5);
@@ -2354,6 +2356,21 @@ public final class OriGramSnowEngine {
             case FOG: OriGramFogEngine.setOption(3, value); break;
             case FIREWORKS: prefs().edit().putBoolean("over_media_fireworks", value).apply(); invalidateWeatherHosts(); break;
         }
+    }
+
+    /** Existing split preferences are retained for compatibility. A mixed legacy
+     * selection starts in the safer behind-interface mode until explicitly changed. */
+    public static boolean overInterface(int effect) {
+        return effect == FROST || (legacyOverMessages(effect) && legacyOverMedia(effect));
+    }
+
+    public static boolean overMessages(int effect) { return overInterface(effect); }
+    public static boolean overMedia(int effect) { return overInterface(effect); }
+
+    public static void setOverInterface(int effect, boolean value) {
+        if (effect == FROST) return;
+        setOverMessages(effect, value);
+        setOverMedia(effect, value);
     }
 
     private static boolean effectEnabled(int effect) {
@@ -2459,8 +2476,11 @@ public final class OriGramSnowEngine {
             }
             return;
         }
-        if (!overMessages(effect)) clipContentMap(canvas, host, messageMasks);
-        if (!overMedia(effect)) clipContentMap(canvas, host, mediaMasks);
+        if (!overInterface(effect)) {
+            clipBehindCapsules(canvas, host);
+            clipContentMap(canvas, host, messageMasks);
+            clipContentMap(canvas, host, mediaMasks);
+        }
     }
     private static void clipPreviewMask(Canvas canvas, Path path) {
         if (path == null || path.isEmpty()) return;
@@ -2532,15 +2552,25 @@ public final class OriGramSnowEngine {
         return true;
     }
 
+    private static boolean clipWeatherLayer(Canvas canvas, View host, View panel,
+                                            int horizontalPadding, int topPadding, int effect) {
+        if (panel != null && !overInterface(effect)) {
+            canvas.clipRect(0, 0, 0, 0);
+            return false;
+        }
+        if (!clipWeatherPanel(canvas, host, panel, horizontalPadding, topPadding)) return false;
+        clipContent(canvas, host, effect);
+        return true;
+    }
+
     private static void drawFogLayer(Canvas canvas, View host, float top, float bottom,
                                      View panel, int horizontalPadding, int topPadding) {
         if (!OriGramFogEngine.visible()) return;
         int save = canvas.save();
-        if (!clipWeatherPanel(canvas, host, panel, horizontalPadding, topPadding)) {
+        if (!clipWeatherLayer(canvas, host, panel, horizontalPadding, topPadding, FOG)) {
             canvas.restoreToCount(save);
             return;
         }
-        clipContent(canvas,host,FOG);
         OriGramFogEngine.draw(canvas,host,top,bottom);
         canvas.restoreToCount(save);
     }
@@ -2549,8 +2579,7 @@ public final class OriGramSnowEngine {
                                       View panel, int horizontalPadding, int topPadding, boolean advance) {
         if (!OriGramLeafEngine.visible()) return;
         final int save = canvas.save();
-        if (clipWeatherPanel(canvas, host, panel, horizontalPadding, topPadding)) {
-            clipContent(canvas, host, LEAVES);
+        if (clipWeatherLayer(canvas, host, panel, horizontalPadding, topPadding, LEAVES)) {
             OriGramLeafEngine.draw(canvas, host, top, bottom,
                     OriGramFloodEngine.enabled(), OriGramFrostEngine.enabled(), advance);
         }
@@ -2576,16 +2605,14 @@ public final class OriGramSnowEngine {
     private static void drawOtherWeather(Canvas canvas, View host, float top, float bottom,
                                          View fogPanel, int horizontalPadding, int topPadding) {
         int save = canvas.save();
-        clipWeatherPanel(canvas,host,fogPanel,horizontalPadding,topPadding);
-        clipContent(canvas,host,RAIN);
+        clipWeatherLayer(canvas,host,fogPanel,horizontalPadding,topPadding,RAIN);
         OriGramFloodEngine.draw(canvas,host,top,bottom);
         canvas.restoreToCount(save);
         // Each effect has independent clipping, including the storm's lighting.
         final boolean storm = OriGramStormEngine.enabled() || OriGramStormEngine.hasScorches();
         if (storm) {
             save = canvas.save();
-            clipWeatherPanel(canvas,host,fogPanel,horizontalPadding,topPadding);
-            clipContent(canvas,host,STORM);
+            clipWeatherLayer(canvas,host,fogPanel,horizontalPadding,topPadding,STORM);
             OriGramStormEngine.drawReflection(canvas,host,top,bottom);
             canvas.restoreToCount(save);
         }
@@ -2593,8 +2620,7 @@ public final class OriGramSnowEngine {
         drawFogLayer(canvas, host, top, bottom, fogPanel, horizontalPadding, topPadding);
         if (OriGramFireworksEngine.enabled()) {
             save = canvas.save();
-            clipWeatherPanel(canvas,host,fogPanel,horizontalPadding,topPadding);
-            clipContent(canvas,host,FIREWORKS);
+            clipWeatherLayer(canvas,host,fogPanel,horizontalPadding,topPadding,FIREWORKS);
             OriGramFireworksEngine.draw(canvas,host,top,bottom);
             canvas.restoreToCount(save);
         }
@@ -2606,8 +2632,7 @@ public final class OriGramSnowEngine {
         }
         if (storm) {
             save = canvas.save();
-            clipWeatherPanel(canvas,host,fogPanel,horizontalPadding,topPadding);
-            clipContent(canvas,host,STORM);
+            clipWeatherLayer(canvas,host,fogPanel,horizontalPadding,topPadding,STORM);
             OriGramStormEngine.draw(canvas,host,top,bottom);
             canvas.restoreToCount(save);
         }
@@ -2616,7 +2641,6 @@ public final class OriGramSnowEngine {
     private static void drawSnowLayer(Canvas canvas, View host, int background, float top, float bottom, boolean maskCapsules) {
         final int save = canvas.save();
         canvas.clipRect(0, top, host.getWidth(), bottom);
-        if (maskCapsules) clipBehindCapsules(canvas, host);
         clipContent(canvas, host, SNOW);
         GLOBAL_FALL.drawFall(canvas, host.getWidth(), host.getHeight(), 0, background, host);
         canvas.restoreToCount(save);
@@ -2647,7 +2671,7 @@ public final class OriGramSnowEngine {
             releaseWeatherOverlay(host);
             return;
         }
-        if (!OriGramFloodEngine.enabled() && !OriGramStormEngine.enabled() && !OriGramStormEngine.hasScorches() && !OriGramFrostEngine.visible() && !OriGramLeafEngine.visible() && !OriGramFogEngine.visible() && !OriGramFireworksEngine.enabled()) {
+        if (!(fallVisible() && overInterface(SNOW)) && !OriGramFloodEngine.enabled() && !OriGramStormEngine.enabled() && !OriGramStormEngine.hasScorches() && !OriGramFrostEngine.visible() && !OriGramLeafEngine.visible() && !OriGramFogEngine.visible() && !OriGramFireworksEngine.enabled()) {
             releaseWeatherOverlay(host);
             return;
         }
@@ -2659,6 +2683,13 @@ public final class OriGramSnowEngine {
         int stormSave=canvas.save();
         if(clipWeatherPanel(canvas,host,panel,horizontalPadding,topPadding))drawStormBackground(canvas,host,0,host.getHeight(),false);
         canvas.restoreToCount(stormSave);
+        if (fallVisible() && overInterface(SNOW)) {
+            int snowSave = canvas.save();
+            if (clipWeatherPanel(canvas, host, panel, horizontalPadding, topPadding)) {
+                drawSnowLayer(canvas, host, Theme.getColor(Theme.key_dialogBackground), 0, host.getHeight(), false);
+            }
+            canvas.restoreToCount(snowSave);
+        }
         drawOtherWeather(canvas, host, 0, host.getHeight(), panel, horizontalPadding, topPadding);
         canvas.restoreToCount(fadeSave);
     }
