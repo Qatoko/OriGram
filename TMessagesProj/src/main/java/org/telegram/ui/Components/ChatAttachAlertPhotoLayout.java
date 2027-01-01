@@ -66,6 +66,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.annotation.Keep;
@@ -2543,23 +2544,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 albums = gallery.photoAlbums;
             }
             dropDownAlbums = new ArrayList<>(albums);
-            Collections.sort(dropDownAlbums, (o1, o2) -> {
-                if (o1.bucketId == 0 && o2.bucketId != 0) {
-                    return -1;
-                } else if (o1.bucketId != 0 && o2.bucketId == 0) {
-                    return 1;
-                }
-                int index1 = albums.indexOf(o1);
-                int index2 = albums.indexOf(o2);
-                if (index1 > index2) {
-                    return 1;
-                } else if (index1 < index2) {
-                    return -1;
-                } else {
-                    return 0;
-                }
-
-            });
+            // Stable sort preserves the gallery's default folder order.
+            Collections.sort(dropDownAlbums, (o1, o2) ->
+                    Integer.compare(o1.bucketId == 0 ? 0 : 1, o2.bucketId == 0 ? 0 : 1));
             if (gallery != null && shouldLoadAllMedia()
                     && parentAlert.usesUnifiedMediaSheet(this)) {
                 // Virtual type albums always precede the user's actual folders.
@@ -2579,13 +2566,17 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         } else {
             dropDown.setCompoundDrawablesWithIntrinsicBounds(null, null, dropDownDrawable, null);
             if (parentAlert.usesUnifiedMediaSheet(this)) {
+                OriGramMediaPickerSettings.applyAlbumOrder(dropDownAlbums);
                 oriGramAlbumGrid = new OriGramAlbumGrid(getContext());
-                for (int a = 0; a < dropDownAlbums.size(); a++) {
-                    final GalleryAlbum album = dropDownAlbums.get(a);
-                    final int i = a + 10;
+                final OriGramAlbumGrid albumGrid = oriGramAlbumGrid;
+                for (GalleryAlbum album : dropDownAlbums) {
                     OriGramAlbumTile tile = new OriGramAlbumTile(getContext(), album);
-                    oriGramAlbumGrid.addView(tile, new ViewGroup.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
-                    tile.setOnClickListener(v -> selectAlbumFromMenu(i));
+                    albumGrid.addView(tile, new ViewGroup.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+                    tile.setOnClickListener(v -> {
+                        int index = dropDownAlbums.indexOf(album);
+                        if (index >= 0) selectAlbumFromMenu(index + 10);
+                    });
+                    tile.setOnLongClickListener(v -> albumGrid.startAlbumDrag(tile));
                 }
                 oriGramAlbumGrid.updateColors();
                 dropDownContainer.getPopupLayout().addView(oriGramAlbumGrid);
@@ -2624,10 +2615,160 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         private final int gap = dp(8);
         private final int inset = dp(4);
         private int cellWidth, cellHeight;
+        private OriGramAlbumTile draggedTile;
+        private int dragFrom, dragTo;
+        private boolean fingerDown, childTouchCancelled;
+        private float rawX, rawY, grabX, grabY;
+        private final int[] screenPosition = new int[2];
+        private ScrollView dragScroll;
+
+        private final Runnable scrollDuringDrag = new Runnable() {
+            @Override
+            public void run() {
+                if (draggedTile == null || dragScroll == null) return;
+                dragScroll.getLocationOnScreen(screenPosition);
+                final float y = rawY - screenPosition[1];
+                final int edge = Math.min(dp(48), dragScroll.getHeight() / 3);
+                final int speed = dp(12);
+                int delta = 0;
+                if (edge > 0 && y < edge) {
+                    delta = -Math.max(1, Math.round(speed * Math.min(1f, (edge - y) / edge)));
+                } else if (edge > 0 && y > dragScroll.getHeight() - edge) {
+                    delta = Math.max(1, Math.round(speed * Math.min(1f, (y - dragScroll.getHeight() + edge) / edge)));
+                }
+                if (delta != 0) {
+                    final int oldY = dragScroll.getScrollY();
+                    dragScroll.scrollBy(0, delta);
+                    if (oldY != dragScroll.getScrollY()) moveDraggedAlbum();
+                }
+                postOnAnimation(this);
+            }
+        };
 
         OriGramAlbumGrid(Context context) {
             super(context);
             setClipChildren(false);
+        }
+
+        boolean startAlbumDrag(OriGramAlbumTile tile) {
+            if (!fingerDown || draggedTile != null || getChildCount() < 2) return false;
+            dragFrom = indexOfChild(tile);
+            if (dragFrom < 0) return false;
+            dragTo = dragFrom;
+            draggedTile = tile;
+            childTouchCancelled = false;
+            getLocationOnScreen(screenPosition);
+            grabX = rawX - screenPosition[0] - tile.getLeft();
+            grabY = rawY - screenPosition[1] - tile.getTop();
+            requestDisallowInterceptTouchEvent(true);
+            tile.setPressed(false);
+            tile.setTranslationZ(dp(8));
+            tile.animate().scaleX(1.05f).scaleY(1.05f).setDuration(120).start();
+            OriGramMediaPickerSettings.tick(tile);
+            android.view.ViewParent ancestor = getParent();
+            while (ancestor != null && !(ancestor instanceof ScrollView)) {
+                ancestor = ancestor.getParent();
+            }
+            dragScroll = ancestor instanceof ScrollView ? (ScrollView) ancestor : null;
+            if (dragScroll != null) postOnAnimation(scrollDuringDrag);
+            return true;
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent event) {
+            final int action = event.getActionMasked();
+            rawX = event.getRawX();
+            rawY = event.getRawY();
+            if (action == MotionEvent.ACTION_DOWN) {
+                if (draggedTile != null) finishAlbumDrag(false);
+                fingerDown = true;
+            }
+            if (draggedTile != null) {
+                // A long press originates in the tile. Cancel its click stream once,
+                // then own the gesture until release, even outside the original tile.
+                if (!childTouchCancelled) {
+                    MotionEvent cancel = MotionEvent.obtain(event);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(cancel);
+                    cancel.recycle();
+                    childTouchCancelled = true;
+                    requestDisallowInterceptTouchEvent(true);
+                }
+                if (action == MotionEvent.ACTION_MOVE) {
+                    moveDraggedAlbum();
+                } else if (action == MotionEvent.ACTION_UP) {
+                    moveDraggedAlbum();
+                    finishAlbumDrag(true);
+                } else if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
+                    finishAlbumDrag(false);
+                }
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                    || action == MotionEvent.ACTION_POINTER_DOWN) fingerDown = false;
+            return super.dispatchTouchEvent(event);
+        }
+
+        private void moveDraggedAlbum() {
+            if (draggedTile == null || cellWidth <= 0 || cellHeight <= 0) return;
+            getLocationOnScreen(screenPosition);
+            final float x = rawX - screenPosition[0] - grabX;
+            final float y = rawY - screenPosition[1] - grabY;
+            draggedTile.setTranslationX(x - draggedTile.getLeft());
+            draggedTile.setTranslationY(y - draggedTile.getTop());
+            final int start = (getWidth() - COLUMNS * cellWidth - (COLUMNS - 1) * gap) / 2;
+            final int column = Math.max(0, Math.min(COLUMNS - 1, Math.round((x - start) / (cellWidth + gap))));
+            final int row = Math.max(0, Math.round((y - inset) / (cellHeight + gap)));
+            final int next = Math.min(getChildCount() - 1, row * COLUMNS + column);
+            if (next == dragTo) return;
+            dragTo = next;
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child == draggedTile) continue;
+                int slot = i;
+                if (dragFrom < dragTo && i > dragFrom && i <= dragTo) slot--;
+                else if (dragFrom > dragTo && i >= dragTo && i < dragFrom) slot++;
+                child.animate().translationX(start + slot % COLUMNS * (cellWidth + gap) - child.getLeft())
+                        .translationY(inset + slot / COLUMNS * (cellHeight + gap) - child.getTop())
+                        .setDuration(120).start();
+            }
+            OriGramMediaPickerSettings.tick(draggedTile);
+        }
+
+        private void finishAlbumDrag(boolean save) {
+            if (draggedTile == null) return;
+            final OriGramAlbumTile tile = draggedTile;
+            draggedTile = null;
+            fingerDown = false;
+            childTouchCancelled = false;
+            removeCallbacks(scrollDuringDrag);
+            dragScroll = null;
+            requestDisallowInterceptTouchEvent(false);
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                child.animate().cancel();
+                child.setTranslationX(0);
+                child.setTranslationY(0);
+                child.setTranslationZ(0);
+                child.setScaleX(1f);
+                child.setScaleY(1f);
+            }
+            if (save && dragFrom != dragTo && dropDownAlbums != null
+                    && dragFrom >= 0 && dragTo < dropDownAlbums.size()
+                    && dropDownAlbums.get(dragFrom) == tile.album) {
+                final ViewGroup.LayoutParams params = tile.getLayoutParams();
+                dropDownAlbums.add(dragTo, dropDownAlbums.remove(dragFrom));
+                removeViewAt(dragFrom);
+                addView(tile, dragTo, params);
+                OriGramMediaPickerSettings.saveAlbumOrder(dropDownAlbums);
+                requestLayout();
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            finishAlbumDrag(false);
+            super.onDetachedFromWindow();
         }
 
         @Override

@@ -1,9 +1,17 @@
 package org.telegram.messenger;
 
 import android.content.SharedPreferences;
+import android.text.TextUtils;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import org.telegram.utils.grid.GridSpacing;
+import org.telegram.utils.gallery.GalleryAlbum;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 
 /** Gallery-only policy shared by the real picker and its demonstration grid. */
 public final class OriGramMediaPickerSettings {
@@ -55,7 +63,61 @@ public final class OriGramMediaPickerSettings {
         // The original SlopGram media-picker tick, honoring Android touch feedback.
         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
     }
+    private static final String ALBUM_ORDER = "origram_media_album_order";
+
+    // A folder has one identity in both photo-only and mixed media pickers.
+    private static String albumKey(GalleryAlbum album) {
+        if (album.kind == GalleryAlbum.KIND_BUCKET_MEDIA || album.kind == GalleryAlbum.KIND_BUCKET_PHOTOS) {
+            return "folder:" + album.bucketId;
+        }
+        return "type:" + album.kind;
+    }
+
+    private static List<String> storedAlbumOrder() {
+        String stored = prefs().getString(ALBUM_ORDER, "");
+        return stored.isEmpty() ? new ArrayList<>() : Arrays.asList(stored.split(","));
+    }
+
+    public static void applyAlbumOrder(List<GalleryAlbum> albums) {
+        List<String> order = storedAlbumOrder();
+        if (order.isEmpty()) return;
+        HashMap<String, Integer> ranks = new HashMap<>();
+        for (int i = 0; i < order.size(); i++) ranks.put(order.get(i), i);
+        // Unknown/new folders keep their natural relative order after known albums.
+        albums.sort((a, b) -> Integer.compare(
+                ranks.getOrDefault(albumKey(a), Integer.MAX_VALUE),
+                ranks.getOrDefault(albumKey(b), Integer.MAX_VALUE)));
+    }
+
+    public static void saveAlbumOrder(List<GalleryAlbum> albums) {
+        List<String> visible = new ArrayList<>();
+        HashSet<String> visibleKeys = new HashSet<>();
+        for (GalleryAlbum album : albums) {
+            String key = albumKey(album);
+            if (visibleKeys.add(key)) visible.add(key);
+        }
+        // Keep unavailable folders/type albums in the stored order (e.g. photo-only mode).
+        List<String> merged = new ArrayList<>();
+        HashSet<String> added = new HashSet<>();
+        int next = 0;
+        for (String key : storedAlbumOrder()) {
+            if (visibleKeys.contains(key)) {
+                if (next < visible.size()) {
+                    String replacement = visible.get(next++);
+                    if (added.add(replacement)) merged.add(replacement);
+                }
+            } else if (added.add(key)) {
+                merged.add(key);
+            }
+        }
+        while (next < visible.size()) {
+            String key = visible.get(next++);
+            if (added.add(key)) merged.add(key);
+        }
+        prefs().edit().putString(ALBUM_ORDER, TextUtils.join(",", merged)).apply();
+    }
+
     public static void reset() {
-        prefs().edit().remove("origram_media_pinch").remove("origram_media_pinch_soft").remove("origram_media_pinch_style").remove("origram_media_pinch_haptic").remove("origram_media_mosaic").remove("origram_media_separators").apply();
+        prefs().edit().remove("origram_media_pinch").remove("origram_media_pinch_soft").remove("origram_media_pinch_style").remove("origram_media_pinch_haptic").remove("origram_media_mosaic").remove("origram_media_separators").remove(ALBUM_ORDER).apply();
     }
 }
