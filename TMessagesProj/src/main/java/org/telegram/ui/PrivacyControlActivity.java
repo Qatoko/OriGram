@@ -74,7 +74,8 @@ import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Cells.HeaderCell;
-import org.telegram.ui.Cells.RadioCell;
+import org.telegram.ui.Components.OriGramToggleButton;
+import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Cells.ShadowSectionCell;
 import org.telegram.ui.Cells.SlideIntChooseView;
 import org.telegram.ui.Cells.TextCell;
@@ -591,7 +592,8 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
         listView = new RecyclerListView(context);
         listView.setSections();
         listView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
-        listView.setSectionsDrawBackground(true);
+        listView.setSectionsDrawBackground(false);
+        OriGramSettingsCapsules.install(listView, getResourceProvider(), type -> type == 0 || type == 3 || type == 8);
         listView.setVerticalScrollBarEnabled(false);
         ((DefaultItemAnimator) listView.getItemAnimator()).setDelayAnimations(false);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -1619,7 +1621,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                 int count = listView.getChildCount();
                 for (int a = 0; a < count; a++) {
                     View child = listView.getChildAt(a);
-                    if (!(child instanceof RadioCell)) {
+                    if (!(child instanceof PrivacyChoiceCell)) {
                         continue;
                     }
                     RecyclerView.ViewHolder holder = listView.findContainingViewHolder(child);
@@ -1627,7 +1629,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                         continue;
                     }
                     int position = holder.getAdapterPosition();
-                    RadioCell radioCell = (RadioCell) child;
+                    PrivacyChoiceCell radioCell = (PrivacyChoiceCell) child;
                     if (position == everybodyRow || position == myContactsRow || position == nobodyRow || position == payRow) {
                         int checkedType;
                         if (position == everybodyRow) {
@@ -1776,6 +1778,57 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
         return checkDiscard(true);
     }
 
+    /** Single-choice semantics with the same centered accent treatment as our settings controls. */
+    private final class PrivacyChoiceCell extends android.widget.LinearLayout {
+        private final OriGramToggleButton button;
+        private boolean locked;
+
+        PrivacyChoiceCell(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            button = new OriGramToggleButton(context, getResourceProvider(), "");
+            button.setClickable(false);
+            button.setFocusable(false);
+            button.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(button, new android.widget.LinearLayout.LayoutParams(-1, -2));
+        }
+
+        void setText(CharSequence text, boolean checked, boolean divider) {
+            OriGramSettingsCapsules.applyRowInsets(this, !divider);
+            button.setText(text);
+            if (locked) button.setLabelIcon(R.drawable.mini_switch_lock);
+            button.setChecked(checked);
+            button.updateColors();
+            setContentDescription(text);
+        }
+
+        void setRadioIcon(Drawable icon) {
+            locked = icon != null;
+        }
+
+        void setChecked(boolean checked, boolean animated) {
+            button.setChecked(checked);
+        }
+
+        void setEnabled(boolean enabled, java.util.ArrayList<android.animation.Animator> animators) {
+            super.setEnabled(enabled);
+            button.setEnabled(enabled);
+        }
+
+        @Override public void setPressed(boolean pressed) {
+            super.setPressed(pressed);
+            if (button != null) button.setPressed(pressed && isEnabled());
+        }
+
+        @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setClassName("android.widget.RadioButton");
+            info.setCheckable(true);
+            info.setChecked(button.isChecked());
+        }
+    }
+
     private class ListAdapter extends RecyclerListView.SelectionAdapter {
         private Context mContext;
 
@@ -1812,7 +1865,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                     view = new HeaderCell(mContext);
                     break;
                 case 3:
-                    view = new RadioCell(mContext);
+                    view = new PrivacyChoiceCell(mContext);
                     break;
                 case 4:
                     view = messageCell;
@@ -2196,7 +2249,8 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                     }
                     break;
                 case 3:
-                    RadioCell radioCell = (RadioCell) holder.itemView;
+                    PrivacyChoiceCell radioCell = (PrivacyChoiceCell) holder.itemView;
+                    radioCell.setEnabled(true, null);
                     radioCell.setRadioIcon(null);
                     if (position == everybodyRow || position == myContactsRow || position == nobodyRow || position == payRow) {
                         if (position == everybodyRow) {
