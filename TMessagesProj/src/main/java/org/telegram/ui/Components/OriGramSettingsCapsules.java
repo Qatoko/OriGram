@@ -283,6 +283,65 @@ public final class OriGramSettingsCapsules {
         return title;
     }
 
+    /**
+     * Arrange two or three consecutive controls without creating a separate style.
+     * The actual row width, rather than a device's full screen width, decides whether
+     * the compact controls can fit.
+     */
+    public static boolean compactRow(LinearLayout parent, View... controls) {
+        if (controls.length < 2 || controls.length > 3) return false;
+        int index = parent.indexOfChild(controls[0]);
+        if (index < 0) return false;
+        for (int i = 0; i < controls.length; i++) {
+            if (parent.indexOfChild(controls[i]) != index + i) return false;
+        }
+        for (View control : controls) parent.removeView(control);
+        AdaptiveControlRow row = new AdaptiveControlRow(parent.getContext(), controls);
+        parent.addView(row, index, new LinearLayout.LayoutParams(-1, -2));
+        return true;
+    }
+
+    private static final class AdaptiveControlRow extends LinearLayout {
+        private final View[] controls;
+        private int columns;
+
+        AdaptiveControlRow(Context context, View[] controls) {
+            super(context);
+            this.controls = controls;
+            setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            setBaselineAligned(false);
+            setOrientation(VERTICAL);
+            for (View control : controls) addView(control, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int width = View.MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+            float fontScale = getResources().getConfiguration().fontScale;
+            int minimum = AndroidUtilities.dp(controls.length == 3 ? 396 : 300);
+            int next = width >= minimum && fontScale <= 1.2f ? controls.length : 1;
+            if (next != columns) {
+                columns = next;
+                boolean compact = next > 1;
+                setOrientation(compact ? HORIZONTAL : VERTICAL);
+                for (int i = 0; i < controls.length; i++) {
+                    View control = controls[i];
+                    if (control instanceof OriGramDropdown) ((OriGramDropdown) control).setCompact(compact);
+                    if (control instanceof OriGramCapsuleSlider) ((OriGramCapsuleSlider) control).setCompact(compact);
+                    if (control instanceof OriGramToggleButton) ((OriGramToggleButton) control).setMaxLines(compact ? 4 : Integer.MAX_VALUE);
+                    LinearLayout.LayoutParams lp = compact
+                            ? new LinearLayout.LayoutParams(0, -1, 1f)
+                            : new LinearLayout.LayoutParams(-1, -2);
+                    if (i > 0) {
+                        if (compact) lp.leftMargin = AndroidUtilities.dp(ROW_SIDE_DP);
+                        else lp.topMargin = AndroidUtilities.dp(ROW_SIDE_DP);
+                    }
+                    control.setLayoutParams(lp);
+                }
+            }
+            super.onMeasure(widthSpec, heightSpec);
+        }
+    }
+
     /** Wrap an already-built, consecutive run of controls without changing their identities. */
     public static Group wrap(LinearLayout parent, Theme.ResourcesProvider provider, View heading, View... children) {
         if (children.length == 0) return null;
