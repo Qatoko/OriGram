@@ -23,6 +23,7 @@ public final class OriGramVoicePresetSheet extends BottomSheet {
     private final Theme.ResourcesProvider provider;
     private final LinearLayout content;
     private final ScrollView scroll;
+    private final OriGramSettingsCapsules.FloatingSheetHeader header;
 
     private static int px(float v) { return AndroidUtilities.dp(v); }
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
@@ -37,8 +38,8 @@ public final class OriGramVoicePresetSheet extends BottomSheet {
         scroll = new ScrollView(context);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
-        setCustomView(scroll);
-        setOriGramNavigationScroll(scroll);
+        header = new OriGramSettingsCapsules.FloatingSheetHeader(scroll, provider, text("voice_effect_manage"));
+        header.install(this);
         showList();
     }
 
@@ -53,7 +54,7 @@ public final class OriGramVoicePresetSheet extends BottomSheet {
 
     private void showList() {
         content.removeAllViews();
-        OriGramSettingsCapsules.addControlSheetTitle(content, provider, text("voice_effect_manage"));
+        header.setTitle(text("voice_effect_manage"));
         for (Preset preset : OriGramVoicePresets.all()) {
             if (preset.id == OriGramVoiceEffects.ORIGINAL) continue; // neutral reference stays untouched
             action(preset.title(), OriGramActionButton.Kind.PAGE, () -> showEditor(preset));
@@ -74,7 +75,7 @@ public final class OriGramVoicePresetSheet extends BottomSheet {
 
     private void showEditor(Preset preset) {
         content.removeAllViews();
-        OriGramSettingsCapsules.addControlSheetTitle(content, provider, preset.id < 0 ? text("voice_effect_create") : preset.title());
+        header.setTitle(preset.id < 0 ? text("voice_effect_create") : preset.title());
         final EditText name = new EditText(getContext());
         if (!preset.builtin()) {
             name.setSingleLine(true);
