@@ -1237,10 +1237,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     String key = (String) view.getTag();
                     if ("flood_shake_action".equals(key) || "flood_flip_action".equals(key)) {
                         dropdown.setAccentForActiveAction(true);
-                    } else if ("fireworks_frequency".equals(key)) {
-                        dropdown.setChoiceAccents(.08f, .50f, 1f);
-                    } else if ("storm_frequency".equals(key)) {
-                        dropdown.setChoiceAccents(.08f, .35f, .68f, 1f);
                     }
                 }
                 return;
@@ -1483,19 +1479,16 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         section(context, panel, "performance");
         final int[] frameModes = OriGramSnowEngine.getAvailableFrameRateModes(context);
         String[] frameLabels = new String[frameModes.length];
-        float[] frameAccents = new float[frameModes.length];
         for (int i = 0; i < frameModes.length; i++) {
             int mode = frameModes[i];
             frameLabels[i] = mode == 2 ? text("snow_display_rate")
                     : (mode == 0 ? 30 : mode == 1 ? 60 : mode) + " FPS";
-            frameAccents[i] = .08f + .92f * i / Math.max(1, frameModes.length - 1);
         }
-        OriGramDropdown frameRate = addSelector(context, panel, "snow_frame_rate", frameLabels, () -> {
+        addSelector(context, panel, "snow_frame_rate", frameLabels, () -> {
             int selected = OriGramSnowEngine.getFrameRateMode();
             for (int i = 0; i < frameModes.length; i++) if (frameModes[i] == selected) return i;
             return frameModes.length - 1;
         }, i -> OriGramSnowEngine.setFrameRateMode(frameModes[i]));
-        frameRate.setChoiceAccents(frameAccents);
         section(context, panel, "sounds");
         addWeatherVolume(context, panel);
         addWeatherAudioToggle(context, panel, "weather_audio_underwater");
@@ -1608,7 +1601,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 i -> set.accept(get.getAsInt() ^ DECOR_TARGET_BITS[i + offset]), true, null);
         dropdown.setStandaloneOverlay(effectsPanel.overlay);
         dropdown.setTag(key);
-        dropdown.setAccentBySelectedFraction(true);
         column.addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
         return dropdown;
     }
