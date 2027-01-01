@@ -176,6 +176,8 @@ public abstract class ViewPagerActivity extends BaseFragment {
         }
     }
 
+    protected boolean usesOriGramSystemTransitions() { return false; }
+
     protected boolean isForwardTabTransition(int from, int to) {
         return from < to;
     }
@@ -533,6 +535,44 @@ public abstract class ViewPagerActivity extends BaseFragment {
         }
 
         private final Path clipPath = new Path();
+        private final org.telegram.ui.Components.OriGramPageTransitionRenderer tabTransitionRenderer =
+                new org.telegram.ui.Components.OriGramPageTransitionRenderer();
+        private final org.telegram.ui.Components.OriGramPageTransitionRenderer.Drawer tabPageDrawer = this::drawRawTabPage;
+
+        private boolean drawRawTabPage(Canvas canvas, View child, long time) {
+            return super.drawChild(canvas, child, time);
+        }
+
+        @Override
+        protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+            if (!ViewPagerActivity.this.usesOriGramSystemTransitions()) return super.drawChild(canvas, child, drawingTime);
+            View[] pages = getViewPages();
+            View oldPage = pages[0], newPage = pages[1];
+            if (oldPage == null || newPage == null || oldPage.getVisibility() != View.VISIBLE
+                    || newPage.getVisibility() != View.VISIBLE || (child != oldPage && child != newPage)
+                    || getWidth() <= 0 || getHeight() <= 0) {
+                return super.drawChild(canvas, child, drawingTime);
+            }
+            int style = org.telegram.messenger.SharedConfig.resolveOriGramSystemTransitionStyle();
+            if (style == org.telegram.messenger.SharedConfig.BACK_TELEGRAM) return super.drawChild(canvas, child, drawingTime);
+            int oldIndex = indexOfChild(oldPage), newIndex = indexOfChild(newPage);
+            if (oldIndex < 0 || newIndex < 0) return super.drawChild(canvas, child, drawingTime);
+            if (child != (oldIndex < newIndex ? oldPage : newPage)) return false;
+            boolean forward = oldPage.getTranslationX() < 0f
+                    || (oldPage.getTranslationX() == 0f && newPage.getTranslationX() > 0f);
+            float progress = org.telegram.messenger.Utilities.clamp01(1f - getCurrentPositionAlpha());
+            View front = forward ? newPage : oldPage, back = forward ? oldPage : newPage;
+            float p = forward ? 1f - progress : progress;
+            int save = canvas.save();
+            boolean drawn = tabTransitionRenderer.draw(canvas, back, drawingTime, getWidth(), getWidth(), getHeight(),
+                    front, style, p, true, .5f, .5f, .5f, getPaddingLeft(), tabPageDrawer);
+            canvas.restoreToCount(save);
+            save = canvas.save();
+            drawn |= tabTransitionRenderer.draw(canvas, front, drawingTime, getWidth(), getWidth(), getHeight(),
+                    front, style, p, true, .5f, .5f, .5f, getPaddingLeft(), tabPageDrawer);
+            canvas.restoreToCount(save);
+            return drawn;
+        }
 
         @Override
         protected void dispatchDraw(@NonNull Canvas canvas) {
@@ -571,6 +611,7 @@ public abstract class ViewPagerActivity extends BaseFragment {
         @Override
         public void onTabAnimationUpdate(boolean manual) {
             super.onTabAnimationUpdate(manual);
+            if (ViewPagerActivity.this.usesOriGramSystemTransitions()) invalidate();
             onViewPagerTabAnimationUpdate(manual);
             checkFragmentsVisibility();
             checkSystemBarColors();
