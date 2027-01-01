@@ -73,15 +73,14 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
 import org.telegram.ui.Cells.ChatMessageCell;
-import org.telegram.ui.Cells.HeaderCell;
+import org.telegram.ui.Components.OriGramIllustratedHeading;
+import org.telegram.ui.Components.OriGramActionButton;
 import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Cells.ShadowSectionCell;
 import org.telegram.ui.Cells.SlideIntChooseView;
 import org.telegram.ui.Cells.TextCell;
-import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
-import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.BackgroundGradientDrawable;
 import org.telegram.ui.Components.BackupImageView;
@@ -773,7 +772,10 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                         }
                     }
                     updateDoneButton();
-                    listAdapter.notifyDataSetChanged();
+                    if (listAdapter != null) {
+                        if (alwaysShareRow >= 0) listAdapter.notifyItemChanged(alwaysShareRow);
+                        if (neverShareRow >= 0) listAdapter.notifyItemChanged(neverShareRow);
+                    }
                 });
                 fragment.setShowDiscardConfirm(true);
                 presentFragment(fragment);
@@ -782,13 +784,13 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
             } else if (position == readRow) {
                 selectedReadValue = !selectedReadValue;
                 updateDoneButton();
-                ((TextCheckCell) view).setChecked(selectedReadValue);
+                ((PrivacySwitchCell) view).setChecked(selectedReadValue);
             } else if (position == readPremiumRow) {
                 presentFragment(new PremiumPreviewFragment("lastseen"));
             } else if (position == showGiftIconRow) {
                 selectedGiftIconValue = !selectedGiftIconValue;
                 updateDoneButton();
-                ((TextCheckCell) view).setChecked(selectedGiftIconValue);
+                ((PrivacySwitchCell) view).setChecked(selectedGiftIconValue);
             } else if (position == giftTypeLimitedRow) {
                 if (selectedGiftLimitedValue && !getUserConfig().isPremium()) {
                     AndroidUtilities.shakeViewSpring(view, shakeDp = -shakeDp);
@@ -798,9 +800,9 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                 final boolean wereDisabled = areAllStarGiftsDisabled();
                 selectedGiftLimitedValue = !selectedGiftLimitedValue;
                 updateDoneButton();
-                ((TextCheckCell) view).setChecked(selectedGiftLimitedValue);
+                ((PrivacySwitchCell) view).setChecked(selectedGiftLimitedValue);
                 if (selectedGiftLimitedValue && !getUserConfig().isPremium()) {
-                    ((TextCheckCell) view).setCheckBoxIcon(R.drawable.permission_locked);
+                    ((PrivacySwitchCell) view).setCheckBoxIcon(R.drawable.permission_locked);
                 }
                 if (wereDisabled != areAllStarGiftsDisabled()) {
                     updateRows(true);
@@ -815,9 +817,9 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                 final boolean wereDisabled = areAllStarGiftsDisabled();
                 selectedGiftUnlimitedValue = !selectedGiftUnlimitedValue;
                 updateDoneButton();
-                ((TextCheckCell) view).setChecked(selectedGiftUnlimitedValue);
+                ((PrivacySwitchCell) view).setChecked(selectedGiftUnlimitedValue);
                 if (selectedGiftUnlimitedValue && !getUserConfig().isPremium()) {
-                    ((TextCheckCell) view).setCheckBoxIcon(R.drawable.permission_locked);
+                    ((PrivacySwitchCell) view).setCheckBoxIcon(R.drawable.permission_locked);
                 }
                 if (wereDisabled != areAllStarGiftsDisabled()) {
                     updateRows(true);
@@ -832,9 +834,9 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                 final boolean wereDisabled = areAllStarGiftsDisabled();
                 selectedGiftUniqueValue = !selectedGiftUniqueValue;
                 updateDoneButton();
-                ((TextCheckCell) view).setChecked(selectedGiftUniqueValue);
+                ((PrivacySwitchCell) view).setChecked(selectedGiftUniqueValue);
                 if (selectedGiftUniqueValue && !getUserConfig().isPremium()) {
-                    ((TextCheckCell) view).setCheckBoxIcon(R.drawable.permission_locked);
+                    ((PrivacySwitchCell) view).setCheckBoxIcon(R.drawable.permission_locked);
                 }
                 if (wereDisabled != areAllStarGiftsDisabled()) {
                     updateRows(true);
@@ -849,9 +851,9 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                 final boolean wereDisabled = areAllStarGiftsDisabled();
                 selectedGiftChannelsValue = !selectedGiftChannelsValue;
                 updateDoneButton();
-                ((TextCheckCell) view).setChecked(selectedGiftChannelsValue);
+                ((PrivacySwitchCell) view).setChecked(selectedGiftChannelsValue);
                 if (selectedGiftChannelsValue && !getUserConfig().isPremium()) {
-                    ((TextCheckCell) view).setCheckBoxIcon(R.drawable.permission_locked);
+                    ((PrivacySwitchCell) view).setCheckBoxIcon(R.drawable.permission_locked);
                 }
                 if (wereDisabled != areAllStarGiftsDisabled()) {
                     updateRows(true);
@@ -866,9 +868,9 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                 final boolean wereDisabled = areAllStarGiftsDisabled();
                 selectedGiftPremiumValue = !selectedGiftPremiumValue;
                 updateDoneButton();
-                ((TextCheckCell) view).setChecked(selectedGiftPremiumValue);
+                ((PrivacySwitchCell) view).setChecked(selectedGiftPremiumValue);
                 if (selectedGiftPremiumValue && !getUserConfig().isPremium()) {
-                    ((TextCheckCell) view).setCheckBoxIcon(R.drawable.permission_locked);
+                    ((PrivacySwitchCell) view).setCheckBoxIcon(R.drawable.permission_locked);
                 }
                 if (wereDisabled != areAllStarGiftsDisabled()) {
                     updateRows(true);
@@ -1797,7 +1799,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
         void setText(CharSequence text, boolean checked, boolean divider) {
             OriGramSettingsCapsules.applyRowInsets(this, !divider);
             button.setText(text);
-            if (locked) button.setLabelIcon(R.drawable.mini_switch_lock);
+            button.setLabelIcon(locked ? R.drawable.mini_switch_lock : 0);
             button.setChecked(checked);
             button.updateColors();
             setContentDescription(text);
@@ -1829,6 +1831,82 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
         }
     }
 
+    private final class PrivacyLinkCell extends android.widget.LinearLayout {
+        private final OriGramActionButton button;
+
+        PrivacyLinkCell(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            button = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.PAGE, "");
+            button.setClickable(false);
+            button.setFocusable(false);
+            button.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(button, new android.widget.LinearLayout.LayoutParams(-1, -2));
+        }
+
+        void setText(CharSequence text, boolean divider) {
+            setTextAndValue(text, null, divider);
+        }
+
+        void setTextAndValue(CharSequence text, CharSequence value, boolean divider) {
+            OriGramSettingsCapsules.applyRowInsets(this, !divider);
+            button.setText(OriGramSettingsCapsules.labelWithHint(text, value, getResourceProvider()));
+            button.updateColors();
+            setContentDescription(TextUtils.isEmpty(value) ? text : TextUtils.concat(text, ", ", value));
+        }
+
+        @Override public void setEnabled(boolean enabled) {
+            super.setEnabled(enabled);
+            if (button != null) button.setEnabled(enabled);
+        }
+
+        @Override public void setPressed(boolean pressed) {
+            super.setPressed(pressed);
+            if (button != null) button.setPressed(pressed && isEnabled());
+        }
+    }
+
+    private final class PrivacySwitchCell extends android.widget.LinearLayout {
+        private final OriGramToggleButton button;
+
+        PrivacySwitchCell(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            button = new OriGramToggleButton(context, getResourceProvider(), "");
+            button.setClickable(false);
+            button.setFocusable(false);
+            button.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(button, new android.widget.LinearLayout.LayoutParams(-1, -2));
+        }
+
+        void setTextAndCheck(CharSequence text, boolean checked, boolean divider) {
+            OriGramSettingsCapsules.applyRowInsets(this, !divider);
+            button.setText(text);
+            setContentDescription(text);
+            setChecked(checked);
+        }
+
+        void setChecked(boolean checked) { button.setChecked(checked); }
+        void setCheckBoxIcon(int icon) { button.setLabelIcon(icon); }
+
+        @Override public void setEnabled(boolean enabled) {
+            super.setEnabled(enabled);
+            if (button != null) button.setEnabled(enabled);
+        }
+
+        @Override public void setPressed(boolean pressed) {
+            super.setPressed(pressed);
+            if (button != null) button.setPressed(pressed && isEnabled());
+        }
+
+        @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setClassName("android.widget.Switch");
+            info.setCheckable(true);
+            info.setChecked(button.isChecked());
+        }
+    }
+
     private class ListAdapter extends RecyclerListView.SelectionAdapter {
         private Context mContext;
 
@@ -1855,14 +1933,13 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
             View view;
             switch (viewType) {
                 case 0:
-                    view = new TextSettingsCell(mContext);
-                    ((TextSettingsCell) view).setCanDisable(true);
+                    view = new PrivacyLinkCell(mContext);
                     break;
                 case 1:
                     view = new TextInfoPrivacyCell(mContext);
                     break;
                 case 2:
-                    view = new HeaderCell(mContext);
+                    view = new OriGramIllustratedHeading(mContext, getResourceProvider());
                     break;
                 case 3:
                     view = new PrivacyChoiceCell(mContext);
@@ -1922,8 +1999,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                     view = oldPhotoCell;
                     break;
                 case 8:
-                    TextCheckCell textCheckCell = new TextCheckCell(mContext, resourceProvider);
-                    view = textCheckCell;
+                    view = new PrivacySwitchCell(mContext);
                     break;
                 case 9:
                     SlideIntChooseView cell = new SlideIntChooseView(mContext, resourceProvider);
@@ -1967,8 +2043,10 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             switch (holder.getItemViewType()) {
                 case 0:
-                    TextSettingsCell textCell = (TextSettingsCell) holder.itemView;
-                    ThemeBind.textColor(textCell.getTextView(), Theme.key_windowBackgroundWhiteBlackText, PrivacyControlActivity.this.getResourceProvider());
+                    PrivacyLinkCell textCell = (PrivacyLinkCell) holder.itemView;
+                    textCell.setEnabled(true);
+                    textCell.button.setAccentLabel(false);
+                    textCell.button.setLabelIcon(0);
                     if (position == alwaysShareRow) {
                         String value;
                         if (currentPlus.size() != 0) {
@@ -2035,7 +2113,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                         textCell.setTextAndValue(LocaleController.getString(R.string.PrivacyP2P2), value, false);
                     } else if (position == readPremiumRow) {
                         textCell.setText(LocaleController.getString(getUserConfig().isPremium() ? R.string.PrivacyLastSeenPremiumForPremium : R.string.PrivacyLastSeenPremium), false);
-                        ThemeBind.textColor(textCell.getTextView(), Theme.key_windowBackgroundWhiteBlueText, PrivacyControlActivity.this.getResourceProvider());
+                        textCell.button.setAccentLabel(true);
                     }
                     break;
                 case 1:
@@ -2203,7 +2281,8 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                     ThemeBind.backgroundColor(privacyCell, Theme.key_windowBackgroundGray);
                     break;
                 case 2:
-                    HeaderCell headerCell = (HeaderCell) holder.itemView;
+                    OriGramIllustratedHeading headerCell = (OriGramIllustratedHeading) holder.itemView;
+                    headerCell.setIcon(0);
                     if (position == sectionRow) {
                         if (rulesType == PRIVACY_RULES_TYPE_PHONE) {
                             headerCell.setText(LocaleController.getString(R.string.PrivacyPhoneTitle));
@@ -2297,7 +2376,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                     }
                     break;
                 case 8:
-                    final TextCheckCell checkCell = (TextCheckCell) holder.itemView;
+                    final PrivacySwitchCell checkCell = (PrivacySwitchCell) holder.itemView;
                     checkCell.setCheckBoxIcon(0);
                     if (position == readRow) {
                         checkCell.setTextAndCheck(LocaleController.getString(R.string.HideReadTime), selectedReadValue, false);
