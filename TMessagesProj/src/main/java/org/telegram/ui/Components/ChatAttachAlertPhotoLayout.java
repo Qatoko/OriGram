@@ -2600,16 +2600,6 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         parentAlert.actionBar.getActionBarMenuOnItemClick().onItemClick(id);
         if (oriGramAlbumGrid != null) oriGramAlbumGrid.updateColors();
         parentAlert.simpleActionBar.closeMenuOverlay(true);
-        parentAlert.closeOriGramPickerAlbumMenu();
-    }
-
-    boolean openOriGramAlbumsFromTab(View anchor) {
-        if (dropDownAlbums == null || dropDownAlbums.isEmpty() || dropDownContainer == null) return false;
-        if (oriGramAlbumGrid != null) oriGramAlbumGrid.updateColors();
-        final org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout popup = dropDownContainer.getPopupLayout();
-        if (popup == null) return false;
-        popup.setRememberOverlayScroll(oriGramAlbumGrid != null);
-        return parentAlert.openOriGramPickerAlbumMenu(anchor, popup);
     }
 
     private final Runnable openAlbums = () -> {
