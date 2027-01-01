@@ -150,6 +150,13 @@ public class ViewPagerFixed extends FrameLayout {
     }
 
     public float getPositionVisibility(int position) {
+        if (useFrameReadyTabMotion() && getMeasuredWidth() > 0) {
+            // Non-adjacent tabs animate directly, without resuming the tabs
+            // whose adapter indices happen to lie between them.
+            if (position == currentPosition) return getCurrentPositionAlpha();
+            if (position == nextPosition && viewPages[1] != null) return getNextPositionAlpha();
+            return 0f;
+        }
         if (getMeasuredWidth() == 0) {
             return MathUtils.clamp(1 - Math.abs(getCurrentPosition() - position), 0, 1);
         } else {
@@ -248,10 +255,23 @@ public class ViewPagerFixed extends FrameLayout {
     }
 
     public boolean isManualScrolling() {
-        return manualScrolling != null && manualScrolling.isRunning();
+        return manualScrolling != null;
     }
 
     private ValueAnimator manualScrolling;
+    private Runnable cancelManualFirstFrame;
+
+    protected boolean useFrameReadyTabMotion() { return false; }
+
+    private void stopManualScroll() {
+        if (cancelManualFirstFrame != null) {
+            cancelManualFirstFrame.run();
+            cancelManualFirstFrame = null;
+            if (manualScrolling != null) manualScrolling.end();
+        } else if (manualScrolling != null) {
+            manualScrolling.cancel();
+        }
+    }
     public boolean scrollToPosition(int page) {
         return scrollToPosition(page, false);
     }
@@ -272,7 +292,7 @@ public class ViewPagerFixed extends FrameLayout {
             return false;
         }
         if (manualScrolling != null) {
-            manualScrolling.cancel();
+            stopManualScroll();
             manualScrolling = null;
         }
 
@@ -295,6 +315,7 @@ public class ViewPagerFixed extends FrameLayout {
             setTranslationX(viewPages[1], -tX);
         }
 
+        currentProgress = 0f;
         manualScrolling = ValueAnimator.ofFloat(0, 1);
         manualScrolling.addUpdateListener(anm -> {
             float progress = (float) anm.getAnimatedValue();
@@ -326,6 +347,10 @@ public class ViewPagerFixed extends FrameLayout {
                     setTranslationX(viewPages[0], 0);
                     viewPages[1] = null;
                 }
+                if (cancelManualFirstFrame != null) {
+                    cancelManualFirstFrame.run();
+                    cancelManualFirstFrame = null;
+                }
                 manualScrolling = null;
                 onTabAnimationUpdateInternal(true);
                 if (tabsView != null) {
@@ -338,8 +363,19 @@ public class ViewPagerFixed extends FrameLayout {
             }
         });
         manualScrolling.setDuration(getManualScrollDuration());
-        manualScrolling.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-        manualScrolling.start();
+        if (useFrameReadyTabMotion()) {
+            // A balanced ease gives the visible crossfade/transform time to
+            // develop, unlike the heavily front-loaded quintic curve.
+            manualScrolling.setInterpolator(CubicBezierInterpolator.DEFAULT);
+            final ValueAnimator motion = manualScrolling;
+            cancelManualFirstFrame = OriGramPreviewTransition.afterFirstFrame(this, () -> {
+                cancelManualFirstFrame = null;
+                if (manualScrolling == motion) motion.start();
+            });
+        } else {
+            manualScrolling.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            manualScrolling.start();
+        }
         return true;
     }
 
@@ -948,6 +984,7 @@ public class ViewPagerFixed extends FrameLayout {
     }
 
     public void setPosition(int position) {
+        if (useFrameReadyTabMotion() && manualScrolling != null) stopManualScroll();
         if (adapter == null) {
             currentPosition = position;
             onTabAnimationUpdateInternal(false);
@@ -977,6 +1014,7 @@ public class ViewPagerFixed extends FrameLayout {
     }
 
     public void updateCurrent() {
+        if (useFrameReadyTabMotion() && manualScrolling != null) stopManualScroll();
         if (viewTypes[0] != adapter.getItemViewType(currentPosition)) {
             updateViewForIndex(0);
             if (viewPages[1] != null) {
