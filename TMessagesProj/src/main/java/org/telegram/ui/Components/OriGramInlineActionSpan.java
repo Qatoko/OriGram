@@ -93,10 +93,14 @@ public final class OriGramInlineActionSpan extends ClickableSpan {
     }
 
     @Override public void updateDrawState(TextPaint paint) {
-        paint.setColor(paint.linkColor);
-        // A second semantic kind remains distinguishable even in monochrome themes.
-        paint.setUnderlineText(kind == Kind.UNIT || kind == Kind.TIME_ZONE);
-        if (kind == Kind.MATH) paint.setFakeBoldText(true);
+        // Inline explanations are annotations, not hyperlinks. Preserve the
+        // message's text color and mark the range with a quiet theme-relative tint.
+        paint.setUnderlineText(false);
+        if (paint.bgColor == 0) {
+            int color = paint.getColor();
+            int alpha = Math.round(android.graphics.Color.alpha(color) * .14f);
+            paint.bgColor = (color & 0x00ffffff) | (alpha << 24);
+        }
     }
 
     @Override public void onClick(View widget) {
