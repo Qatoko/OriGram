@@ -295,15 +295,20 @@ public final class OriGramSettingsCapsules {
         for (int i = 0; i < controls.length; i++) {
             if (parent.indexOfChild(controls[i]) != index + i) return false;
         }
+        LinearLayout.LayoutParams original = (LinearLayout.LayoutParams) controls[0].getLayoutParams();
+        LinearLayout.LayoutParams outer = new LinearLayout.LayoutParams(-1, -2);
+        outer.topMargin = original.topMargin;
+        outer.bottomMargin = ((LinearLayout.LayoutParams) controls[controls.length - 1].getLayoutParams()).bottomMargin;
         for (View control : controls) parent.removeView(control);
         AdaptiveControlRow row = new AdaptiveControlRow(parent.getContext(), controls);
-        parent.addView(row, index, new LinearLayout.LayoutParams(-1, -2));
+        parent.addView(row, index, outer);
         return true;
     }
 
     private static final class AdaptiveControlRow extends LinearLayout {
         private final View[] controls;
         private int columns;
+        private int lastVisibleMask = -1;
 
         AdaptiveControlRow(Context context, View[] controls) {
             super(context);
@@ -317,23 +322,35 @@ public final class OriGramSettingsCapsules {
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             int width = View.MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
             float fontScale = getResources().getConfiguration().fontScale;
-            int minimum = AndroidUtilities.dp(controls.length == 3 ? 396 : 300);
-            int next = width >= minimum && fontScale <= 1.2f ? controls.length : 1;
-            if (next != columns) {
+            int visible = 0, visibleMask = 0;
+            boolean togglesOnly = true;
+            for (int i = 0; i < controls.length; i++) {
+                if (controls[i].getVisibility() == GONE) continue;
+                visible++;
+                visibleMask |= 1 << i;
+                togglesOnly &= controls[i] instanceof OriGramToggleButton;
+            }
+            int minimum = AndroidUtilities.dp(visible == 3 ? (togglesOnly ? 324 : 396) : 300);
+            int next = visible > 1 && width >= minimum && fontScale <= 1.2f ? visible : 1;
+            if (next != columns || visibleMask != lastVisibleMask) {
                 columns = next;
+                lastVisibleMask = visibleMask;
                 boolean compact = next > 1;
                 setOrientation(compact ? HORIZONTAL : VERTICAL);
-                for (int i = 0; i < controls.length; i++) {
-                    View control = controls[i];
+                boolean first = true;
+                for (View control : controls) {
                     if (control instanceof OriGramDropdown) ((OriGramDropdown) control).setCompact(compact);
                     if (control instanceof OriGramCapsuleSlider) ((OriGramCapsuleSlider) control).setCompact(compact);
                     if (control instanceof OriGramToggleButton) ((OriGramToggleButton) control).setMaxLines(compact ? 4 : Integer.MAX_VALUE);
                     LinearLayout.LayoutParams lp = compact
                             ? new LinearLayout.LayoutParams(0, -1, 1f)
                             : new LinearLayout.LayoutParams(-1, -2);
-                    if (i > 0) {
-                        if (compact) lp.leftMargin = AndroidUtilities.dp(ROW_SIDE_DP);
-                        else lp.topMargin = AndroidUtilities.dp(ROW_SIDE_DP);
+                    if (control.getVisibility() != GONE) {
+                        if (!first) {
+                            if (compact) lp.leftMargin = AndroidUtilities.dp(ROW_SIDE_DP);
+                            else lp.topMargin = AndroidUtilities.dp(ROW_SIDE_DP);
+                        }
+                        first = false;
                     }
                     control.setLayoutParams(lp);
                 }
