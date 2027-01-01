@@ -1228,7 +1228,11 @@ public class DataSettingsActivity extends BaseFragment {
                     break;
                 }
                 case 2: {
-                    TextView headerCell = (TextView) holder.itemView;
+                    org.telegram.ui.Components.OriGramIllustratedHeading headerCell = (org.telegram.ui.Components.OriGramIllustratedHeading) holder.itemView;
+                    headerCell.setIcon(position == usageSectionRow ? R.drawable.msg2_data
+                            : position == mediaDownloadSectionRow ? R.drawable.msg_filled_storageusage
+                            : position == saveToGallerySectionRow ? R.drawable.msg_camera
+                            : position == proxySectionRow ? R.drawable.msg_link : 0);
                     if (position == mediaDownloadSectionRow) {
                         headerCell.setText(LocaleController.getString(R.string.AutomaticMediaDownload));
                     } else if (position == usageSectionRow) {
@@ -1391,9 +1395,7 @@ public class DataSettingsActivity extends BaseFragment {
                     view = new DataRow(mContext, viewType);
                     break;
                 case 2:
-                    TextView heading = OriGramSettingsCapsules.heading(mContext, getResourceProvider(), "");
-                    heading.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(12), AndroidUtilities.dp(10), AndroidUtilities.dp(6));
-                    view = heading;
+                    view = new org.telegram.ui.Components.OriGramIllustratedHeading(mContext, getResourceProvider());
                     break;
                 case 3:
                     view = new DataRow(mContext, viewType);
