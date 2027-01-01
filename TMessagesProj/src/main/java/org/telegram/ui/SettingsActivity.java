@@ -175,6 +175,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private SizeNotifierFrameLayout contentView;
     private UniversalRecyclerView listView;
     private boolean origramStatusVisible;
+    private Runnable cancelMosaicIdleRefresh;
     private MessagesController.SavedMusicList mosaicMusicList;
     private final Runnable origramStatusChanged = () -> {
         if (origramStatusVisible && this.oriSettingsMosaic != null) {
@@ -203,6 +204,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     };
 
     private void stopOrigramStatus() {
+        if (cancelMosaicIdleRefresh != null) {
+            cancelMosaicIdleRefresh.run();
+            cancelMosaicIdleRefresh = null;
+        }
         origramStatusVisible = false;
         OriGramSystemIconInstaller.removeUpdateListener(origramStatusChanged);
         AndroidUtilities.cancelRunOnUIThread(origramStatusPoll);
@@ -2328,19 +2333,33 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     @Override
     public void onResume() {
         super.onResume();
-        GramWalletStaking.getInstance(currentAccount).load(false);
         if (settingsButtonsGlass != null) {
             simpleActionBar.setMenuGlassStroke(false);
             simpleActionBar.setMenuGlass(settingsButtonsGlass.menuFactory, settingsButtonsGlass.menuSource);
         }
         setInfo(getUserConfig().getCurrentUser());
         getMessagesController().loadFullUser(getUserConfig().getCurrentUser(), classGuid, true);
-        if (accountCarousel != null) accountCarousel.refreshAccounts();
-        getMessagesController().checkPeerColors(false);
-        updateMosaicProfileBackground();
         origramStatusVisible = true;
         updateMosaicDeviceCount();
         refreshMosaicDevices();
+        // Keep essential account data immediate; defer secondary counters and caches.
+        if (cancelMosaicIdleRefresh != null) cancelMosaicIdleRefresh.run();
+        cancelMosaicIdleRefresh = runAfterNavigationIdle(this::refreshMosaicAfterNavigation);
+        OriGramSystemIconInstaller.addUpdateListener(origramStatusChanged);
+        if (listView != null && listView.adapter != null) {
+            listView.adapter.update(false);
+        }
+        AndroidUtilities.cancelRunOnUIThread(origramStatusPoll);
+        AndroidUtilities.runOnUIThread(origramStatusPoll);
+        AndroidUtilities.cancelRunOnUIThread(mosaicMetricsPoll);
+        AndroidUtilities.runOnUIThread(mosaicMetricsPoll, 30_000L);
+    }
+
+    private void refreshMosaicAfterNavigation() {
+        cancelMosaicIdleRefresh = null;
+        if (!origramStatusVisible || isPaused() || isFinished) return;
+        GramWalletStaking.getInstance(currentAccount).load(false);
+        getMessagesController().checkPeerColors(false);
         refreshMosaicMusic();
         if (getMessagesController().totalBlockedCount < 0) getMessagesController().getBlockedPeers(true);
         if (oriSettingsMosaic != null) {
@@ -2356,14 +2375,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 if (oriSettingsMosaic != null) oriSettingsMosaic.refreshStars(currentAccount);
             });
         }
-        OriGramSystemIconInstaller.addUpdateListener(origramStatusChanged);
-        if (listView != null && listView.adapter != null) {
-            listView.adapter.update(false);
-        }
-        AndroidUtilities.cancelRunOnUIThread(origramStatusPoll);
-        AndroidUtilities.runOnUIThread(origramStatusPoll);
-        AndroidUtilities.cancelRunOnUIThread(mosaicMetricsPoll);
-        AndroidUtilities.runOnUIThread(mosaicMetricsPoll, 30_000L);
     }
 
     @Override
