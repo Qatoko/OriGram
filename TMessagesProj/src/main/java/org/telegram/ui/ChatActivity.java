@@ -5750,6 +5750,7 @@ public class ChatActivity extends BaseFragment implements
         }
         removingFromParent = false;
         fragmentView = contentView = new ChatActivityFragmentView(context, parentLayout);
+        contentView.setOriGramWeatherWallpaper(true);
 
         viewPositionWatcher = new ViewPositionWatcher(contentView);
 
