@@ -764,11 +764,12 @@ public class DataSettingsActivity extends BaseFragment {
         parent.addView(control, lp);
     }
 
-    private void inlineToggle(LinearLayout parent, CharSequence label, boolean checked, Runnable change) {
+    private OriGramToggleButton inlineToggle(LinearLayout parent, CharSequence label, boolean checked, Runnable change) {
         OriGramToggleButton button = new OriGramToggleButton(parent.getContext(), getResourceProvider(), label);
         button.setChecked(checked);
         button.setOnClickListener(v -> change.run());
         addInlineControl(parent, button);
+        return button;
     }
 
     private void inlineAction(LinearLayout parent, CharSequence label, OriGramActionButton.Kind kind, Runnable action) {
@@ -963,24 +964,28 @@ public class DataSettingsActivity extends BaseFragment {
                 });
                 refresh.run();
             });
+            View[] chatControls = new View[chats.length];
             for (int j = 0; j < chats.length; j++) {
                 final int chatIndex = j;
-                inlineToggle(content, tr(chats[j]), (preset.mask[j] & media) != 0,
+                chatControls[j] = inlineToggle(content, tr(chats[j]), (preset.mask[j] & media) != 0,
                         () -> {
                             editNetworkPreset(network, p -> p.mask[chatIndex] ^= media);
                             refresh.run();
                         });
             }
+            OriGramSettingsCapsules.compactRow(content, chatControls[0], chatControls[1]);
+            OriGramSettingsCapsules.compactRow(content, chatControls[2], chatControls[3]);
             if (media != DownloadController.AUTODOWNLOAD_TYPE_PHOTO) {
                 final int index = DownloadController.typeToIndex(media);
                 final boolean video = media == DownloadController.AUTODOWNLOAD_TYPE_VIDEO;
-                addSizeControl(content, tr(video ? R.string.AutoDownloadMaxVideoSize : R.string.AutoDownloadMaxFileSize),
+                if (!allOff) addSizeControl(content, tr(video ? R.string.AutoDownloadMaxVideoSize : R.string.AutoDownloadMaxFileSize),
                         preset.sizes[index], 2L * 1024 * 1024 * 1024 - 1, true,
                         value -> {
                             editNetworkPreset(network, p -> p.sizes[index] = value);
                             content.post(() -> { if (content.isAttachedToWindow()) refresh.run(); });
                         });
-                inlineToggle(content, tr(video ? R.string.AutoDownloadPreloadVideo : R.string.AutoDownloadPreloadMusic),
+                // Music preloading is independent of the file auto-download mask.
+                if (!video || !allOff) inlineToggle(content, tr(video ? R.string.AutoDownloadPreloadVideo : R.string.AutoDownloadPreloadMusic),
                         video ? preset.preloadVideo : preset.preloadMusic, () -> {
                             editNetworkPreset(network, p -> {
                                 if (video) p.preloadVideo = !p.preloadVideo; else p.preloadMusic = !p.preloadMusic;
@@ -1058,27 +1063,34 @@ public class DataSettingsActivity extends BaseFragment {
         addDataPanelTitle(content, flag == SharedConfig.SAVE_TO_GALLERY_FLAG_PEER ? R.string.SaveToGalleryPrivate
                 : flag == SharedConfig.SAVE_TO_GALLERY_FLAG_GROUP ? R.string.SaveToGalleryGroups : R.string.SaveToGalleryChannels);
         SaveToGallerySettingsHelper.Settings settings = SaveToGallerySettingsHelper.getSettings(flag);
-        inlineToggle(content, tr(R.string.SaveToGalleryPhotos), settings.savePhoto, () -> {
+        final OriGramToggleButton[] mediaToggles = new OriGramToggleButton[2];
+        final OriGramSettingsCapsules.Dependency[] videoDetails = new OriGramSettingsCapsules.Dependency[1];
+        mediaToggles[0] = inlineToggle(content, tr(R.string.SaveToGalleryPhotos), settings.savePhoto, () -> {
             settings.savePhoto = !settings.savePhoto;
             SaveToGallerySettingsHelper.saveSettings(flag);
+            mediaToggles[0].setChecked(settings.savePhoto);
             rebindAll();
-            populateGalleryPanel(content, flag, sheet);
         });
-        inlineToggle(content, tr(R.string.SaveToGalleryVideos), settings.saveVideo, () -> {
+        mediaToggles[1] = inlineToggle(content, tr(R.string.SaveToGalleryVideos), settings.saveVideo, () -> {
             settings.saveVideo = !settings.saveVideo;
             SaveToGallerySettingsHelper.saveSettings(flag);
+            mediaToggles[1].setChecked(settings.saveVideo);
+            if (videoDetails[0] != null) videoDetails[0].setExpanded(settings.saveVideo, true);
             rebindAll();
-            populateGalleryPanel(content, flag, sheet);
         });
-        if (settings.saveVideo) addSizeControl(content, tr(R.string.MaxVideoSize), settings.limitVideo,
+        OriGramSettingsCapsules.compactRow(content, mediaToggles[0], mediaToggles[1]);
+        View mediaRow = content.getChildAt(1);
+        addSizeControl(content, tr(R.string.MaxVideoSize), settings.limitVideo,
                 SaveToGallerySettingsHelper.MAX_VIDEO_LIMIT, true, value -> {
                     settings.limitVideo = value;
                     SaveToGallerySettingsHelper.saveSettings(flag);
                     rebindAll();
                 });
-        // One group for media options, another for exceptions. The title
-        // belongs to the panel, not to an independently clickable capsule.
-        groupPanelRows(content, 1);
+        View sizeControl = content.getChildAt(content.getChildCount() - 1);
+        // Keep the original controls alive when changing a media type.
+        OriGramSettingsCapsules.Group mediaGroup = groupPanelRows(content, 1);
+        videoDetails[0] = OriGramSettingsCapsules.dependentRows(mediaGroup, mediaRow, false, sizeControl);
+        videoDetails[0].setExpanded(settings.saveVideo, false);
         int exceptionsStart = content.getChildCount();
         inlineAction(content, tr(R.string.AddException), OriGramActionButton.Kind.PANEL, () -> {
             sheet.dismiss();
