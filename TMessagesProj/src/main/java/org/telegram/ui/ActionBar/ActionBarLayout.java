@@ -1474,12 +1474,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         if (top && p >= .9999f) return false;
         final float direction = predictiveBackLeft ? 1f : -1f;
         if (style == SharedConfig.BACK_TELEGRAM) {
-            if (!top) canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundGray));
-            final float scale = top ? 1f - .16f * p : .88f + .12f * p;
-            final float offset = top ? width * p : -width * .28f * (1f - p);
-            canvas.translate(direction * offset, 0f);
-            canvas.scale(scale, scale, child.getLeft() + child.getWidth() * .5f,
-                    child.getTop() + child.getHeight() * .5f);
+            canvas.translate(direction * width * (top ? p : -(1f - p)), 0f);
         } else if (style == SharedConfig.BACK_PARALLAX) {
             canvas.translate(direction * width * (top ? p : -.28f * (1f - p)), 0f);
         } else if (style == SharedConfig.BACK_VERTICAL) {
@@ -2019,7 +2014,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private float predictiveBackY;
     private boolean predictiveBackLeft;
     // Snapshot the style at gesture start; changing preferences never changes an in-flight transition.
-    private int predictiveBackStyle = SharedConfig.BACK_TELEGRAM;
+    private int predictiveBackStyle = SharedConfig.BACK_PARALLAX;
     public boolean onBackStarted(float touchX, float touchY) {
         if (animationInProgress) {
             if (backAnimator != null) {
