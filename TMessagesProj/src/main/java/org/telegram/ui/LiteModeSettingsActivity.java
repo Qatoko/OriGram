@@ -219,7 +219,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
     public void scrollToFlags(int flags) {
         for (int i = 0; i < items.size(); i++) {
             Item item = items.get(i);
-            if (item.flags == flags || item.viewType == VIEW_TYPE_GROUP && flags != 0 && (item.flags & flags) == flags) {
+            if (item.matchesFlags(flags)) {
                 requestedGroupFlags = 0;
                 highlightRow(i);
                 break;
@@ -256,15 +256,16 @@ public class LiteModeSettingsActivity extends BaseFragment {
         }
 
         items.add(Item.asHeader(LocaleController.getString(R.string.LiteOptionsTitle)));
-        items.add(Item.asGroup(R.drawable.msg2_sticker, LocaleController.getString(R.string.LiteOptionsStickers),
-                LiteMode.FLAGS_ANIMATED_STICKERS,
-                new Choice(R.string.LiteOptionsAutoplayKeyboard, LiteMode.FLAG_ANIMATED_STICKERS_KEYBOARD, R.drawable.input_smile),
-                new Choice(R.string.LiteOptionsAutoplayChat, LiteMode.FLAG_ANIMATED_STICKERS_CHAT, R.drawable.msg_message)));
-        items.add(Item.asGroup(R.drawable.msg2_smile_status, LocaleController.getString(R.string.LiteOptionsEmoji),
-                LiteMode.FLAGS_ANIMATED_EMOJI,
-                new Choice(R.string.LiteOptionsAutoplayKeyboard, LiteMode.FLAG_ANIMATED_EMOJI_KEYBOARD, R.drawable.input_smile),
-                new Choice(R.string.LiteOptionsAutoplayReactions, LiteMode.FLAG_ANIMATED_EMOJI_REACTIONS, R.drawable.msg_reactions),
-                new Choice(R.string.LiteOptionsAutoplayChat, LiteMode.FLAG_ANIMATED_EMOJI_CHAT, R.drawable.msg_message)));
+        items.add(Item.asPair(
+                Item.asGroup(R.drawable.msg2_sticker, LocaleController.getString(R.string.LiteOptionsStickers),
+                        LiteMode.FLAGS_ANIMATED_STICKERS,
+                        new Choice(R.string.LiteOptionsAutoplayKeyboard, LiteMode.FLAG_ANIMATED_STICKERS_KEYBOARD, R.drawable.input_smile),
+                        new Choice(R.string.LiteOptionsAutoplayChat, LiteMode.FLAG_ANIMATED_STICKERS_CHAT, R.drawable.msg_message)),
+                Item.asGroup(R.drawable.msg2_smile_status, LocaleController.getString(R.string.LiteOptionsEmoji),
+                        LiteMode.FLAGS_ANIMATED_EMOJI,
+                        new Choice(R.string.LiteOptionsAutoplayKeyboard, LiteMode.FLAG_ANIMATED_EMOJI_KEYBOARD, R.drawable.input_smile),
+                        new Choice(R.string.LiteOptionsAutoplayReactions, LiteMode.FLAG_ANIMATED_EMOJI_REACTIONS, R.drawable.msg_reactions),
+                        new Choice(R.string.LiteOptionsAutoplayChat, LiteMode.FLAG_ANIMATED_EMOJI_CHAT, R.drawable.msg_message))));
 
         ArrayList<Choice> chatChoices = new ArrayList<>();
         chatChoices.add(new Choice(R.string.LiteOptionsBackground, LiteMode.FLAG_CHAT_BACKGROUND, R.drawable.msg_background));
@@ -284,10 +285,12 @@ public class LiteModeSettingsActivity extends BaseFragment {
         }
         items.add(Item.asGroup(R.drawable.msg2_ask_question, LocaleController.getString(R.string.LiteOptionsChat),
                 FLAGS_CHAT, chatChoices.toArray(new Choice[0])));
-        items.add(Item.asSwitch(R.drawable.msg2_call_earpiece, LocaleController.getString(R.string.LiteOptionsCalls), LiteMode.FLAG_CALLS_ANIMATIONS));
-        items.add(Item.asSwitch(R.drawable.msg2_videocall, LocaleController.getString(R.string.LiteOptionsAutoplayVideo), LiteMode.FLAG_AUTOPLAY_VIDEOS));
-        items.add(Item.asSwitch(R.drawable.msg2_gif, LocaleController.getString(R.string.LiteOptionsAutoplayGifs), LiteMode.FLAG_AUTOPLAY_GIFS));
-        items.add(Item.asSwitch(R.drawable.photo_star, LocaleController.getString(R.string.LiteOptionsParticles), LiteMode.FLAG_PARTICLES));
+        items.add(Item.asPair(
+                Item.asSwitch(R.drawable.msg2_videocall, LocaleController.getString(R.string.LiteOptionsAutoplayVideo), LiteMode.FLAG_AUTOPLAY_VIDEOS),
+                Item.asSwitch(R.drawable.msg2_gif, LocaleController.getString(R.string.LiteOptionsAutoplayGifs), LiteMode.FLAG_AUTOPLAY_GIFS)));
+        items.add(Item.asPair(
+                Item.asSwitch(R.drawable.msg2_call_earpiece, LocaleController.getString(R.string.LiteOptionsCalls), LiteMode.FLAG_CALLS_ANIMATIONS),
+                Item.asSwitch(R.drawable.photo_star, LocaleController.getString(R.string.LiteOptionsParticles), LiteMode.FLAG_PARTICLES)));
         items.add(Item.asGap());
         items.add(Item.asHeader(LocaleController.getString(R.string.NotificationsOther)));
         items.add(Item.asIndependentSwitch(R.drawable.msg2_animations, org.telegram.messenger.OriGramSettingsStrings.ogText("smooth_section_transitions"), SWITCH_TYPE_SMOOTH_TRANSITIONS));
@@ -331,6 +334,8 @@ public class LiteModeSettingsActivity extends BaseFragment {
             Item item = items.get(position);
             if (item.viewType == VIEW_TYPE_SWITCH || item.viewType == VIEW_TYPE_SWITCH2) {
                 ((SwitchCell) child).update(item);
+            } else if (item.viewType == VIEW_TYPE_PAIR) {
+                ((PairCell) child).refresh();
             } else if (item.viewType == VIEW_TYPE_GROUP) {
                 ((GroupCell) child).refresh();
             } else if (item.viewType == VIEW_TYPE_SLIDER) {
@@ -351,6 +356,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
     private static final int VIEW_TYPE_GROUP = 4;
     private static final int VIEW_TYPE_SWITCH2 = 5;
     private static final int VIEW_TYPE_GAP = 6;
+    private static final int VIEW_TYPE_PAIR = 7;
 
     public static final int SWITCH_TYPE_SMOOTH_TRANSITIONS = 1;
     private static final int SWITCH_TYPE_BACKGROUND_DOWNLOADS = 2;
@@ -377,6 +383,8 @@ public class LiteModeSettingsActivity extends BaseFragment {
                 view = text;
             } else if (viewType == VIEW_TYPE_SLIDER) {
                 view = new PowerSaverSlider(context);
+            } else if (viewType == VIEW_TYPE_PAIR) {
+                view = new PairCell(context);
             } else if (viewType == VIEW_TYPE_GROUP) {
                 view = new GroupCell(context);
             } else if (viewType == VIEW_TYPE_SWITCH || viewType == VIEW_TYPE_SWITCH2) {
@@ -397,6 +405,8 @@ public class LiteModeSettingsActivity extends BaseFragment {
                 ((TextView) holder.itemView).setText(item.text);
             } else if (viewType == VIEW_TYPE_SLIDER) {
                 ((PowerSaverSlider) holder.itemView).update();
+            } else if (viewType == VIEW_TYPE_PAIR) {
+                ((PairCell) holder.itemView).set(item);
             } else if (viewType == VIEW_TYPE_GROUP) {
                 ((GroupCell) holder.itemView).set(item);
             } else if (viewType != VIEW_TYPE_GAP) {
@@ -426,6 +436,61 @@ public class LiteModeSettingsActivity extends BaseFragment {
         }
     }
 
+    /** Keep the actual shared controls in the adaptive row, not nested recycler cells. */
+    private class PairCell extends LinearLayout {
+        private Item item;
+        private final View[] controls = new View[2];
+
+        PairCell(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            OriGramSettingsCapsules.applyRowInsets(this, false);
+        }
+
+        void set(Item next) {
+            if (item == null || !item.equals(next)) {
+                item = next;
+                removeAllViews();
+                for (int i = 0; i < controls.length; i++) {
+                    Item child = next.pair[i];
+                    if (child.viewType == VIEW_TYPE_GROUP) {
+                        OriGramDropdown dropdown = new OriGramDropdown(getContext(), getResourceProvider(), child.text.toString(),
+                                child.choiceLabels, index -> LiteMode.isEnabled(child.choiceFlags[index]),
+                                index -> toggleChoice(child.choiceFlags[index]), true, null);
+                        dropdown.setLabelIcon(child.iconResId);
+                        dropdown.setChoiceIcons(child.choiceIcons);
+                        controls[i] = dropdown;
+                    } else {
+                        OriGramToggleButton button = new OriGramToggleButton(getContext(), getResourceProvider(), child.text);
+                        button.setLabelIcon(child.iconResId);
+                        button.setOnClickListener(v -> toggleItem(child));
+                        controls[i] = button;
+                    }
+                    addView(controls[i], new LinearLayout.LayoutParams(-1, -2));
+                }
+                OriGramSettingsCapsules.compactRow(this, controls);
+            }
+            refresh();
+        }
+
+        void refresh() {
+            if (item == null) return;
+            boolean restricted = LiteMode.isPowerSaverApplied();
+            for (int i = 0; i < controls.length; i++) {
+                View control = controls[i];
+                if (control instanceof OriGramDropdown) {
+                    OriGramDropdown dropdown = (OriGramDropdown) control;
+                    dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
+                    dropdown.refresh();
+                } else {
+                    ((OriGramToggleButton) control).setChecked(LiteMode.isEnabled(item.pair[i].flags));
+                }
+                control.setAlpha(restricted ? .55f : 1f);
+            }
+        }
+    }
+
     private class GroupCell extends LinearLayout {
         private OriGramDropdown dropdown;
         private Item item;
@@ -446,7 +511,6 @@ public class LiteModeSettingsActivity extends BaseFragment {
                         i -> toggleChoice(next.choiceFlags[i]), true, null);
                 dropdown.setLabelIcon(next.iconResId);
                 dropdown.setChoiceIcons(next.choiceIcons);
-                dropdown.setAccentBySelectedFraction(true);
                 addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
             }
             refresh();
@@ -555,6 +619,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
         public int type;
         String[] choiceLabels;
         int[] choiceFlags, choiceIcons;
+        Item[] pair;
 
         private Item(int viewType, CharSequence text, int iconResId, int flags, int type) {
             super(viewType, false);
@@ -562,6 +627,17 @@ public class LiteModeSettingsActivity extends BaseFragment {
             this.iconResId = iconResId;
             this.flags = flags;
             this.type = type;
+        }
+
+        public static Item asPair(Item first, Item second) {
+            Item item = new Item(VIEW_TYPE_PAIR, null, 0, 0, 0);
+            item.pair = new Item[]{first, second};
+            return item;
+        }
+
+        boolean matchesFlags(int value) {
+            if (viewType == VIEW_TYPE_PAIR) return pair[0].matchesFlags(value) || pair[1].matchesFlags(value);
+            return flags == value || viewType == VIEW_TYPE_GROUP && value != 0 && (flags & value) == value;
         }
 
         public static Item asGap() {
@@ -611,6 +687,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
             if (item.viewType != viewType) {
                 return false;
             }
+            if (viewType == VIEW_TYPE_PAIR) return java.util.Arrays.equals(pair, item.pair);
             if (viewType == VIEW_TYPE_SWITCH || viewType == VIEW_TYPE_GROUP || viewType == VIEW_TYPE_SWITCH2) {
                 if (item.iconResId != iconResId) {
                     return false;
