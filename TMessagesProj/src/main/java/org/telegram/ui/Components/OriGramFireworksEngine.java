@@ -90,7 +90,8 @@ public final class OriGramFireworksEngine {
         boolean colorsReady;
         final float[] dx=new float[PARTICLES],dy=new float[PARTICLES],radius=new float[PARTICLES],
                 brightness=new float[PARTICLES],delay=new float[PARTICLES],decay=new float[PARTICLES],
-                shimmer=new float[PARTICLES];
+                shimmer=new float[PARTICLES],sparkStart=new float[PARTICLES],
+                sparkDuration=new float[PARTICLES],sparkPeriod=new float[PARTICLES];
         final int[] inks=new int[PARTICLES];
         final float[] hsv=new float[3];
         void init(long at){
@@ -119,6 +120,11 @@ public final class OriGramFireworksEngine {
                 delay[i]=i%5==0?range(0,.045f):0;
                 decay[i]=range(.65f,1f);
                 shimmer[i]=range(0,6.283185f);
+                // A sparse second layer outlives the fading teardrops. Seed it once
+                // per burst so every host draws identical, asynchronous flashes.
+                sparkStart[i]=life*(delay[i]+(1-delay[i])*decay[i]*.58f);
+                sparkDuration[i]=i%3==0?Math.min(range(700,1300),life-sparkStart[i]):0;
+                sparkPeriod[i]=range(150,330);
             }
         }
         long total(){return flight+life;}
@@ -172,6 +178,28 @@ public final class OriGramFireworksEngine {
 
     private static float rise(float t){return t*(2f-t);}
 
+    private static void drawAfterglow(Canvas canvas,Burst b,int i,float elapsed,
+                                      float px,float py,float size){
+        float duration=b.sparkDuration[i];
+        float age=elapsed-b.sparkStart[i];
+        if(duration<=0||age<0||age>=duration)return;
+        float s=age/duration;
+        float envelope=Math.min(1f,s*9f)*(1f-s);
+        float pulse=.5f+.5f*(float)Math.cos(b.shimmer[i]+age*6.283185f/b.sparkPeriod[i]);
+        pulse*=pulse; pulse*=pulse;
+        float intensity=envelope*(.045f+.955f*pulse);
+        int alpha=Math.round(255*b.opacity*b.brightness[i]*intensity);
+        if(alpha<3)return;
+        // A tiny detached ember drifts away from its parent and falls a little faster.
+        float drift=size*.045f*s;
+        float sx=px-b.dy[i]*drift,sy=py+b.dx[i]*drift+size*.055f*s*s;
+        float radius=AndroidUtilities.dpf2(.48f+b.radius[i]*.24f)*(.7f+.3f*pulse);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(b.inks[i]);
+        paint.setAlpha(alpha);
+        canvas.drawCircle(sx,sy,radius,paint);
+    }
+
     static void draw(Canvas canvas, View host, float top,float bottom){
         if(!enabled())return;
         long now=SystemClock.uptimeMillis();advance(now);
@@ -221,19 +249,26 @@ public final class OriGramFireworksEngine {
                 for(int i=0;i<b.count;i++){
                     if(t<b.delay[i])continue;
                     float p=(t-b.delay[i])/(1-b.delay[i]);
-                    if(p>=b.decay[i])continue;
+                    float elapsed=age-b.flight;
+                    boolean main=p<b.decay[i];
+                    boolean afterglow=b.sparkDuration[i]>0&&elapsed>=b.sparkStart[i]
+                            &&elapsed<b.sparkStart[i]+b.sparkDuration[i];
+                    if(!main&&!afterglow)continue;
                     float expand=1f-(float)Math.exp(-3.1f*p);
-                    float rate=3.1f*(1-expand);
-                    float f=p/b.decay[i];
-                    float fade=1f-f*f;
-                    fade*=fade;
-                    float flicker=.88f+.12f*(float)Math.sin(b.shimmer[i]+p*22f);
-                    paint.setColor(b.inks[i]);
-                    paint.setAlpha(Math.round(255*b.opacity*b.brightness[i]*fade*flicker));
                     float px=x+b.dx[i]*size*expand,py=y+b.dy[i]*size*expand+size*b.gravity*p*p;
-                    float vx=b.dx[i]*rate,vy=b.dy[i]*rate+2*b.gravity*p;
-                    float r=AndroidUtilities.dpf2(b.radius[i])*(1f-.45f*p);
-                    drawDrop(canvas,px,py,vx,vy,r,r*(2f+1.6f*(1f-p)));
+                    if(main){
+                        float rate=3.1f*(1-expand);
+                        float f=p/b.decay[i];
+                        float fade=1f-f*f;
+                        fade*=fade;
+                        float flicker=.88f+.12f*(float)Math.sin(b.shimmer[i]+p*22f);
+                        paint.setColor(b.inks[i]);
+                        paint.setAlpha(Math.round(255*b.opacity*b.brightness[i]*fade*flicker));
+                        float vx=b.dx[i]*rate,vy=b.dy[i]*rate+2*b.gravity*p;
+                        float r=AndroidUtilities.dpf2(b.radius[i])*(1f-.45f*p);
+                        drawDrop(canvas,px,py,vx,vy,r,r*(2f+1.6f*(1f-p)));
+                    }
+                    if(afterglow)drawAfterglow(canvas,b,i,elapsed,px,py,size);
                 }
             }
         }
