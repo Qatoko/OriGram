@@ -324,7 +324,10 @@ public class SharedConfig {
     private static volatile boolean oriGramArchiveInFolderMenu;
 
     // Value 3 belonged to the removed no-preview mode; never reuse it.
-    public static final int BACK_TELEGRAM = 0, BACK_CLASSIC = 2, BACK_BOOK = 4, BACK_CUSTOM = 8, BACK_IMPACT = 9;
+    public static final int BACK_TELEGRAM = 0, BACK_CLASSIC = 2, BACK_BOOK = 4, BACK_CUSTOM = 8,
+            BACK_DEPTH = 10, BACK_VERTICAL = 11, BACK_LIQUID = 12;
+    // Value 9 is retired; never reuse it.
+    public static final int BACK_PARALLAX = BACK_CLASSIC;
     private static volatile int oriGramBackStyle = BACK_TELEGRAM;
 
     public static int getOriGramBackStyle() { return oriGramBackStyle; }
@@ -334,12 +337,13 @@ public class SharedConfig {
     }
     private static int normalizeOriGramBackStyle(int style) {
         // Retired styles fall back to Telegram.
-        return style == BACK_CLASSIC || style == BACK_BOOK || style == BACK_IMPACT || style == BACK_CUSTOM
+        return style == BACK_PARALLAX || style == BACK_BOOK || style == BACK_DEPTH
+                || style == BACK_VERTICAL || style == BACK_LIQUID || style == BACK_CUSTOM
                 ? style : BACK_TELEGRAM;
     }
 
     public static int[] oriGramTransitionStyles() {
-        return new int[]{BACK_TELEGRAM, BACK_CLASSIC, BACK_BOOK, BACK_IMPACT};
+        return new int[]{BACK_TELEGRAM, BACK_PARALLAX, BACK_DEPTH, BACK_VERTICAL, BACK_BOOK, BACK_LIQUID};
     }
 
     private static String transitionWeightKey(boolean forward, int style) {
@@ -351,7 +355,7 @@ public class SharedConfig {
         int[] weights = new int[styles.length];
         SharedPreferences prefs = MessagesController.getGlobalMainSettings();
         for (int i = 0; i < styles.length; i++) {
-            weights[i] = OriGramTransitionWeights.clamp(prefs.getInt(transitionWeightKey(forward, styles[i]), styles[i] == BACK_IMPACT ? 0 : 20));
+            weights[i] = OriGramTransitionWeights.clamp(prefs.getInt(transitionWeightKey(forward, styles[i]), (styles[i] == BACK_DEPTH || styles[i] == BACK_VERTICAL || styles[i] == BACK_LIQUID) ? 0 : 20));
         }
         return weights;
     }

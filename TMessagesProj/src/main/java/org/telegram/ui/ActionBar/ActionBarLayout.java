@@ -30,7 +30,6 @@ import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
-import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -1409,67 +1408,60 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private boolean oriGramPageTransition,oriGramPageOpening;
     private int oriGramPageStyle;
     private float oriGramPageProgress;
-    private static final float IMPACT_LANDING = .52f;
-    private final Paint impactFogPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private RadialGradient impactFogGradient;
+    private final Path liquidRevealPath = new Path();
+    private final java.util.WeakHashMap<BaseFragment, float[]> pageOrigins = new java.util.WeakHashMap<>();
+    private float liquidOriginX = .5f, liquidOriginY = .5f;
+    private float pageTouchDownX, pageTouchDownY, pageTapX, pageTapY;
+    private long pageTapTime;
+    private boolean pageTapCandidate;
 
     private static int oriGramPageDuration(int style, boolean opening) {
-        if (style == SharedConfig.BACK_IMPACT) return 300;
         return style == SharedConfig.BACK_BOOK ? 350 : 300;
     }
 
-    private void drawImpactFog(Canvas canvas, View page, int width, float progress) {
-        final float t = Utilities.clamp01((progress - IMPACT_LANDING) / (1f - IMPACT_LANDING));
-        if (t <= 0f || t >= 1f) return;
-        if (impactFogGradient == null) {
-            impactFogGradient = new RadialGradient(0f, 0f, 1f,
-                    new int[]{0xb0e5e3df, 0x70c9c7c4, 0x20c9c7c4, 0x00c9c7c4},
-                    new float[]{0f, .43f, .75f, 1f}, Shader.TileMode.CLAMP);
-            impactFogPaint.setShader(impactFogGradient);
-        }
-        final float fade = Math.min(1f, t / .09f) * (1f - t) * (1f - t);
-        final float height = page.getHeight();
-        impactFogPaint.setAlpha(Math.round(190f * fade));
-        for (int i = 0; i < 7; i++) {
-            final float spread = (i - 3) / 3f;
-            final float x = page.getLeft() + width * (.5f + spread * (.43f + .18f * t));
-            final float y = page.getBottom() - height * (.015f + (.08f + (i % 3) * .026f) * t);
-            final float rx = width * (.20f + .13f * t);
-            final float ry = height * (.065f + (.10f + (i % 2) * .025f) * t);
-            final int save = canvas.save();
-            canvas.translate(x, y);
-            canvas.scale(rx, ry);
-            canvas.drawCircle(0f, 0f, 1f, impactFogPaint);
-            canvas.restoreToCount(save);
+    private void rememberPageTap(MotionEvent ev) {
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                pageTapTime = 0;
+                pageTapCandidate = true;
+                pageTouchDownX = ev.getX();
+                pageTouchDownY = ev.getY();
+                break;
+            case MotionEvent.ACTION_MOVE:
+            case MotionEvent.ACTION_UP:
+                final float slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if (Math.abs(ev.getX() - pageTouchDownX) > slop || Math.abs(ev.getY() - pageTouchDownY) > slop) {
+                    pageTapCandidate = false;
+                }
+                if (ev.getActionMasked() == MotionEvent.ACTION_UP) {
+                    if (pageTapCandidate && getWidth() > 0 && getHeight() > 0) {
+                        pageTapX = Utilities.clamp01(ev.getX() / getWidth());
+                        pageTapY = Utilities.clamp01(ev.getY() / getHeight());
+                        pageTapTime = android.os.SystemClock.uptimeMillis();
+                    }
+                    pageTapCandidate = false;
+                }
+                break;
+            case MotionEvent.ACTION_POINTER_DOWN:
+            case MotionEvent.ACTION_CANCEL:
+                pageTapCandidate = false;
+                pageTapTime = 0;
+                break;
         }
     }
 
-    private boolean drawImpactPageChild(Canvas canvas, View child, long drawingTime, int width,
-                                        boolean top, float p) {
-        final boolean opening = oriGramPageTransition && oriGramPageOpening;
-        final float progress = 1f - p;
-        final int save = canvas.save();
-        if (top) {
-            final float height = Math.max(getHeight(), child.getHeight());
-            float offset;
-            if (opening) {
-                if (progress < IMPACT_LANDING) {
-                    final float fall = progress / IMPACT_LANDING;
-                    offset = -height * (1f - fall * fall);
-                } else {
-                    final float settle = (progress - IMPACT_LANDING) / (1f - IMPACT_LANDING);
-                    offset = -dp(12) * (float) Math.sin(Math.PI * settle) * (1f - settle);
-                }
-            } else {
-                offset = -height * (oriGramPageTransition ? p * p : p);
-            }
-            canvas.translate(0f, offset);
+    private void resolveLiquidOrigin(BaseFragment fragment, boolean opening) {
+        if (opening) {
+            final boolean recent = pageTapTime != 0 && android.os.SystemClock.uptimeMillis() - pageTapTime <= 500;
+            liquidOriginX = recent ? pageTapX : .5f;
+            liquidOriginY = recent ? pageTapY : .5f;
+            pageTapTime = 0;
+            if (fragment != null) pageOrigins.put(fragment, new float[]{liquidOriginX, liquidOriginY});
+        } else {
+            final float[] origin = fragment == null ? null : pageOrigins.get(fragment);
+            liquidOriginX = origin == null ? .5f : origin[0];
+            liquidOriginY = origin == null ? .5f : origin[1];
         }
-        canvas.translate(-child.getTranslationX(), 0f);
-        final boolean drawn = super.drawChild(canvas, child, drawingTime);
-        canvas.restoreToCount(save);
-        if (top && opening) drawImpactFog(canvas, child, width, progress);
-        return drawn;
     }
 
     private boolean drawOriGramPageChild(Canvas canvas, View child, long drawingTime, int width,
@@ -1480,9 +1472,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         }
         final boolean top = child == front;
         if (top && p >= .9999f) return false;
-        if (style == SharedConfig.BACK_IMPACT) {
-            return drawImpactPageChild(canvas, child, drawingTime, width, top, p);
-        }
         final float direction = predictiveBackLeft ? 1f : -1f;
         if (style == SharedConfig.BACK_TELEGRAM) {
             if (!top) canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundGray));
@@ -1491,12 +1480,31 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             canvas.translate(direction * offset, 0f);
             canvas.scale(scale, scale, child.getLeft() + child.getWidth() * .5f,
                     child.getTop() + child.getHeight() * .5f);
-        } else if (top) {
-            canvas.translate(direction * width * p, 0f);
+        } else if (style == SharedConfig.BACK_PARALLAX) {
+            canvas.translate(direction * width * (top ? p : -.28f * (1f - p)), 0f);
+        } else if (style == SharedConfig.BACK_VERTICAL) {
+            canvas.translate(0f, top ? getHeight() * p : 0f);
+        } else if (style == SharedConfig.BACK_DEPTH) {
+            if (top) {
+                canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255f * (1f - p)));
+            }
+            final float scale = top ? 1f + .10f * p : .90f + .10f * p;
+            canvas.scale(scale, scale, child.getLeft() + child.getWidth() * .5f,
+                    child.getTop() + child.getHeight() * .5f);
+        } else if (style == SharedConfig.BACK_LIQUID && top && p > .0001f) {
+            final float x = getWidth() * liquidOriginX;
+            final float y = getHeight() * liquidOriginY;
+            final float radius = (float) Math.hypot(Math.max(x, getWidth() - x),
+                    Math.max(y, getHeight() - y)) * (1f - p);
+            liquidRevealPath.rewind();
+            liquidRevealPath.addCircle(x, y, radius, Path.Direction.CW);
+            canvas.clipPath(liquidRevealPath);
         }
         // Cancel the physical swipe translation in child space, after scaling.
         canvas.translate(-child.getTranslationX(), 0f);
-        return super.drawChild(canvas, child, drawingTime);
+        final boolean drawn = super.drawChild(canvas, child, drawingTime);
+        if (style == SharedConfig.BACK_DEPTH && top) canvas.restore();
+        return drawn;
     }
 
     private void beginOriGramPageTransition(boolean open){
@@ -1504,6 +1512,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         oriGramPageTransition=true;oriGramPageOpening=open;
         oriGramPageStyle=SharedConfig.resolveOriGramTransitionStyle(open);
         oriGramPageProgress=open?1f:0f;
+        resolveLiquidOrigin(open ? newFragment : oldFragment, open);
         predictiveBackLeft=true;predictiveBackY=getLocationYForBook()+getHeight()*.5f;
         containerView.setAlpha(1f);containerViewBack.setAlpha(1f);
         containerView.setTranslationX(0f);containerViewBack.setTranslationX(0f);
@@ -1827,6 +1836,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     private void prepareForMoving() {
         if(!predictiveBackInProgress){predictiveBackStyle=SharedConfig.resolveOriGramTransitionStyle(false);predictiveBackLeft=true;predictiveBackY=getLocationYForBook()+getHeight()*.5f;}
+        resolveLiquidOrigin(getLastFragment(), false);
         clearOriGramHeaderDrag();
         maybeStartTracking = false;
         startedTracking = true;
@@ -2389,8 +2399,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     interpolated = decelerateInterpolator.getInterpolation(animationProgress);
                 }
                 if (oriGramPageTransition) {
-                    float f=oriGramPageStyle == SharedConfig.BACK_IMPACT ? animationProgress :
-                            CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(animationProgress);
+                    float f=CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(animationProgress);
                     oriGramPageProgress=open?1f-f:f;
                     invalidate();
                 } else if (open) {
@@ -4036,6 +4045,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private boolean tabsEvents;
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        rememberPageTap(ev);
         if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) clearOriGramHeaderDrag();
         final boolean tabs = ev.getY() > getHeight() - getBottomTabsHeight(true) - systemAndDisplayInsets.bottom;
 

@@ -22,7 +22,8 @@ public final class OriGramTransitionPanel {
 
     public static String[] styleLabels() {
         return new String[]{"Telegram", ogText("predictive_back_classic"),
-                ogText("predictive_back_book"), ogText("predictive_back_impact")};
+                ogText("predictive_back_depth"), ogText("predictive_back_vertical"),
+                ogText("predictive_back_book"), ogText("predictive_back_liquid")};
     }
 
     public static void show(BaseFragment owner) {
