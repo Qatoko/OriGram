@@ -176,6 +176,10 @@ public abstract class ViewPagerActivity extends BaseFragment {
         }
     }
 
+    protected boolean isForwardTabTransition(int from, int to) {
+        return from < to;
+    }
+
     protected boolean canScrollBackward(MotionEvent ev) {
         return true;
     }
@@ -570,6 +574,11 @@ public abstract class ViewPagerActivity extends BaseFragment {
             onViewPagerTabAnimationUpdate(manual);
             checkFragmentsVisibility();
             checkSystemBarColors();
+        }
+
+        @Override
+        protected boolean isForwardTapTransition(int from, int to) {
+            return ViewPagerActivity.this.isForwardTabTransition(from, to);
         }
 
         @Override
