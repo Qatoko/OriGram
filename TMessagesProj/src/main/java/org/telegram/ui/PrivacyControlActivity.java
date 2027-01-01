@@ -588,7 +588,19 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
         fragmentView = new FrameLayout(context);
         FrameLayout frameLayout = (FrameLayout) fragmentView;
 
-        listView = new RecyclerListView(context);
+        listView = new RecyclerListView(context) {
+            @Override protected boolean canHighlightChildAt(View child, float x, float y) {
+                if (child instanceof PrivacyLinkCell || child instanceof PrivacySwitchCell || child instanceof PrivacyChoiceCell) return false;
+                return super.canHighlightChildAt(child, x, y);
+            }
+            @Override protected void onChildPressed(View child, float x, float y, boolean pressed) {
+                if (child instanceof PrivacyLinkCell || child instanceof PrivacySwitchCell || child instanceof PrivacyChoiceCell) {
+                    child.setPressed(pressed && child.isEnabled());
+                } else {
+                    super.onChildPressed(child, x, y, pressed);
+                }
+            }
+        };
         listView.setSections();
         listView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
         listView.setSectionsDrawBackground(false);
@@ -1852,7 +1864,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
             OriGramSettingsCapsules.applyRowInsets(this, !divider);
             button.setText(OriGramSettingsCapsules.labelWithHint(text, value, getResourceProvider()));
             button.updateColors();
-            setContentDescription(TextUtils.isEmpty(value) ? text : TextUtils.concat(text, ", ", value));
+            setContentDescription(android.text.TextUtils.isEmpty(value) ? text : android.text.TextUtils.concat(text, ", ", value));
         }
 
         @Override public void setEnabled(boolean enabled) {
@@ -2046,7 +2058,6 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                     PrivacyLinkCell textCell = (PrivacyLinkCell) holder.itemView;
                     textCell.setEnabled(true);
                     textCell.button.setAccentLabel(false);
-                    textCell.button.setLabelIcon(0);
                     if (position == alwaysShareRow) {
                         String value;
                         if (currentPlus.size() != 0) {
