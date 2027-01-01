@@ -34,6 +34,9 @@ public final class OriGramPreviewEditor {
     public static final class FloatingHeaderGlass {
         private final ViewGroup root;
         private final View body;
+        private final org.telegram.ui.ActionBar.Theme.ResourcesProvider provider;
+        private final org.telegram.messenger.utils.GradientProtectionDrawable contentProtection =
+                new org.telegram.messenger.utils.GradientProtectionDrawable(androidx.core.view.WindowInsetsCompat.Side.TOP);
         private final org.telegram.utils.glass.GlassEngine engine = new org.telegram.utils.glass.GlassEngine();
         private final org.telegram.utils.glass.BaseFragmentSimpleGlass glass;
         private final java.util.ArrayList<org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable> drawables = new java.util.ArrayList<>();
@@ -41,6 +44,7 @@ public final class OriGramPreviewEditor {
         public FloatingHeaderGlass(ViewGroup root, View body, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
             this.root = root;
             this.body = body;
+            this.provider = provider;
             glass = new org.telegram.utils.glass.BaseFragmentSimpleGlass(engine,
                     () -> OriGramSettingsCapsules.controlSurfaceColor(provider) | 0xff000000);
             glass.setCaptureContainer(root, null, (canvas, position) -> {
@@ -68,6 +72,20 @@ public final class OriGramPreviewEditor {
                 ViewGroup group = (ViewGroup) header;
                 for (int i = 0; i < group.getChildCount(); i++) addHeader(group.getChildAt(i), provider);
             }
+        }
+
+        /** Native Telegram edge protection, below the floating glass and handle. */
+        public void drawContentProtection(Canvas canvas, View scroll, float headerBottom) {
+            if (scroll == null || !scroll.isShown() || !scroll.canScrollVertically(-1)) return;
+            final int bottom = Math.min(root.getHeight(), Math.round(headerBottom) + dp(12));
+            if (bottom <= 0 || root.getWidth() <= 0) return;
+            final float progress = scroll instanceof android.widget.ScrollView
+                    ? Math.min(1f, Math.max(0, scroll.getScrollY()) / (float) Math.max(1, dp(12))) : 1f;
+            contentProtection.setColor(OriGramSettingsCapsules.controlSurfaceColor(provider) | 0xff000000);
+            contentProtection.setAlpha(Math.round(255 * progress));
+            contentProtection.setInsets(0, Math.min(dp(16), bottom), 0, 0);
+            contentProtection.setBounds(0, 0, root.getWidth(), bottom);
+            contentProtection.draw(canvas);
         }
 
         public void attach() { engine.setRoot(root); invalidate(); }
@@ -734,12 +752,25 @@ public final class OriGramPreviewEditor {
         }
 
         @Override protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-            if (child != tabBody || tabOffset == 0f) return super.drawChild(canvas, child, drawingTime);
-            int save = canvas.save();
-            canvas.clipRect(child.getLeft(), child.getTop(), child.getRight(), child.getBottom());
-            canvas.translate(tabOffset, 0f);
-            boolean result = super.drawChild(canvas, child, drawingTime);
-            canvas.restoreToCount(save);
+            boolean result;
+            if (child == tabBody && tabOffset != 0f) {
+                int save = canvas.save();
+                canvas.clipRect(child.getLeft(), child.getTop(), child.getRight(), child.getBottom());
+                canvas.translate(tabOffset, 0f);
+                result = super.drawChild(canvas, child, drawingTime);
+                canvas.restoreToCount(save);
+            } else {
+                result = super.drawChild(canvas, child, drawingTime);
+            }
+            if (child == floatingBody && headerGlass != null && floatingHeaders != null) {
+                float bottom = 0f;
+                for (View header : floatingHeaders) {
+                    if (header.getVisibility() == VISIBLE) {
+                        bottom = Math.max(bottom, header.getY() + header.getHeight());
+                    }
+                }
+                if (bottom > 0) headerGlass.drawContentProtection(canvas, floatingScroll, bottom);
+            }
             return result;
         }
 
@@ -786,9 +817,11 @@ public final class OriGramPreviewEditor {
             for (View header : headers) header.setTranslationZ(dp(2));
             floatingHeaders = headers;
             floatingBody = body;
+            floatingScroll = scroll;
         }
 
         private ViewGroup floatingBody;
+        private ViewGroup floatingScroll;
         private View[] floatingHeaders;
         private FloatingHeaderGlass headerGlass;
         private final android.graphics.Path panelClip = new android.graphics.Path();
