@@ -1164,10 +1164,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         private java.util.function.BooleanSupplier overviewActive;
         private final android.view.ViewTreeObserver.OnGlobalLayoutListener layoutListener = this::invalidate;
         private final RectF rect = new RectF();
-        private final GradientDrawable topFade = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0, 0});
-        private final GradientDrawable bottomFade = new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0, 0});
-        private int fadeColor;
-        private boolean fadeColorSet;
+        private final Path cardClip = new Path();
         private final android.graphics.Rect iconBounds = new android.graphics.Rect();
         private final float[] offsets = new float[PASSIVE_SECTION_COUNT];
         private final int[] directions = new int[PASSIVE_SECTION_COUNT];
@@ -1438,33 +1435,17 @@ public final class OriGramMessageMenuEditor extends Dialog {
             float max = Math.max(0, h - viewHeight);
             float offset = Math.min(max, offsets[section]);
             canvas.save();
-            canvas.clipRect(left, y, left + width, y + viewHeight);
+            cardClip.rewind();
+            float clipHeight = Math.min(viewHeight, h);
+            float clipTop = y + (viewHeight - clipHeight) / 2f;
+            float radius = Math.min(dp(12), Math.min(width, clipHeight) / 2f);
+            cardClip.addRoundRect(left, clipTop, left + width, clipTop + clipHeight, radius, radius, Path.Direction.CW);
+            canvas.clipPath(cardClip);
             float top = y + Math.max(0, (viewHeight - h) / 2f) - offset;
             rect.set(left, top, left + width, top + h);
             paint.setColor(Color.WHITE);
             paint.setAlpha(Math.round(100 + 155 * emphasis));
             canvas.drawBitmap(bitmap, null, rect, paint);
-            // Feather only the edges that actually crop a scrolling menu.
-            // Use the capsule's theme color, including custom/AMOLED themes.
-            int surface = color(Theme.key_windowBackgroundWhite);
-            if (!fadeColorSet || fadeColor != surface) {
-                fadeColor = surface;
-                fadeColorSet = true;
-                topFade.setColors(new int[]{surface, surface & 0x00ffffff});
-                bottomFade.setColors(new int[]{surface, surface & 0x00ffffff});
-            }
-            int feather = Math.min(dp(16), Math.round(viewHeight / 3f));
-            if (feather > 0 && offset > 0f) {
-                topFade.setBounds(Math.round(left), Math.round(y), Math.round(left + width), Math.round(y) + feather);
-                topFade.setAlpha(Math.round(255f * Math.min(1f, offset / feather)));
-                topFade.draw(canvas);
-            }
-            if (feather > 0 && max - offset > 0f) {
-                int bottom = Math.round(y + viewHeight);
-                bottomFade.setBounds(Math.round(left), bottom - feather, Math.round(left + width), bottom);
-                bottomFade.setAlpha(Math.round(255f * Math.min(1f, (max - offset) / feather)));
-                bottomFade.draw(canvas);
-            }
             canvas.restore();
             paint.setAlpha(255);
         }
