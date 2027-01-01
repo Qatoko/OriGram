@@ -2964,6 +2964,21 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
         buttonsRecyclerView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         oriGramTabsCapsule.addView(buttonsRecyclerView, LayoutHelper.createFrameMatchParent());
+        oriGramBottomAlbum = new TextView(context);
+        oriGramBottomAlbum.setGravity(Gravity.CENTER);
+        oriGramBottomAlbum.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        oriGramBottomAlbum.setTypeface(AndroidUtilities.bold());
+        oriGramBottomAlbum.setSingleLine(true);
+        oriGramBottomAlbum.setEllipsize(TextUtils.TruncateAt.END);
+        oriGramBottomAlbum.setPadding(dp(12), 0, dp(12), 0);
+        oriGramBottomAlbum.setVisibility(View.GONE);
+        oriGramBottomAlbum.setOnClickListener(v -> {
+            if (useOriGramBottomGalleryActions() && photoLayout != null) {
+                photoLayout.openOriGramAlbumsFromTab(v);
+            }
+        });
+        oriGramTabsCapsule.addView(oriGramBottomAlbum,
+                LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 56, Gravity.CENTER, 7, 0, 7, 0));
         buttonsRecyclerViewWrapper.addView(oriGramTabsCapsule, LayoutHelper.createFrameMatchParent());
         oriGramBottomCamera = createOriGramPickerAction(context, R.drawable.camera,
                 getString(R.string.AccDescrInstantCamera), Gravity.LEFT);
@@ -4220,6 +4235,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     // Experimental bottom-first navigation for the regular chat attachment sheet.
     private FrameLayout oriGramTabsCapsule;
     private ImageView oriGramBottomCamera, oriGramBottomMore;
+    private TextView oriGramBottomAlbum;
+    private boolean oriGramFullscreenAlbumMode;
 
     private boolean useOriGramBottomPicker() {
         return isOriGramChatAttachment() && !isPollAttach && editingMessageObject == null;
@@ -4246,8 +4263,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void updateOriGramBottomPickerActions() {
-        if (oriGramTabsCapsule == null || oriGramBottomCamera == null || oriGramBottomMore == null) return;
+        if (oriGramTabsCapsule == null || oriGramBottomCamera == null || oriGramBottomMore == null || oriGramBottomAlbum == null) return;
         final boolean gallery = useOriGramBottomGalleryActions();
+        final boolean album = gallery && oriGramFullscreenAlbumMode;
+        updateOriGramBottomAlbum(album);
         final boolean camera = gallery && photoLayout.hasHeaderCamera() && (photosEnabled || videosEnabled);
         final boolean more = useOriGramBottomPicker() && typeButtonsAvailable
                 && (gallery && (photosEnabled || videosEnabled) || buttonsAdapter != null && buttonsAdapter.hasOverflowBots());
@@ -4265,6 +4284,28 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final int color = getThemedColor(Theme.key_dialogTextBlack);
         oriGramBottomCamera.setColorFilter(color);
         oriGramBottomMore.setColorFilter(color);
+    }
+
+    /** In fullscreen the gallery owns the centre pill; keep the two side actions in place. */
+    private void updateOriGramBottomAlbum(boolean album) {
+        if (oriGramBottomAlbum == null || buttonsRecyclerView == null) return;
+        if (album && photoLayout != null) {
+            final CharSequence title = photoLayout.getHeaderSpec().title;
+            final CharSequence label = (TextUtils.isEmpty(title) ? getString(R.string.ChatGallery) : title) + "  \u25BE";
+            if (!TextUtils.equals(oriGramBottomAlbum.getText(), label)) {
+                oriGramBottomAlbum.setText(label);
+                oriGramBottomAlbum.setContentDescription(TextUtils.isEmpty(title) ? getString(R.string.ChatGallery) : title);
+            }
+            oriGramBottomAlbum.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        }
+        final int albumVisibility = album ? View.VISIBLE : View.GONE;
+        if (oriGramBottomAlbum.getVisibility() != albumVisibility) {
+            oriGramBottomAlbum.setVisibility(albumVisibility);
+        }
+        final int tabsVisibility = album ? View.INVISIBLE : View.VISIBLE;
+        if (buttonsRecyclerView.getVisibility() != tabsVisibility) {
+            buttonsRecyclerView.setVisibility(tabsVisibility);
+        }
     }
 
     private void openOriGramPickerMore(View anchor) {
@@ -13348,8 +13389,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     /** Fade the fixed bottom tabs in place: the sheet's upper edge is the only moving boundary. */
     private void updateFullscreenTabs(float progress) {
+        final boolean gallery = useOriGramBottomGalleryActions();
+        // Keep the normal tabs until the gallery reaches fullscreen. A small
+        // hysteresis prevents repeated swaps at the edge while dragging.
+        final boolean albumMode = gallery && progress >= (oriGramFullscreenAlbumMode ? .85f : .98f);
+        if (oriGramFullscreenAlbumMode != albumMode) {
+            oriGramFullscreenAlbumMode = albumMode;
+            updateOriGramBottomPickerActions();
+        }
         if (!canAnimateFullscreenTabs()) return;
-        final float hidden = useOriGramBottomGalleryActions() ? 0f : Math.max(0f, Math.min(1f, progress));
+        final float hidden = gallery ? 0f : Math.max(0f, Math.min(1f, progress));
         buttonsRecyclerViewWrapper.setAlpha(1f - hidden);
         buttonsRecyclerViewWrapper.setTranslationY(0f);
         final int visibility = hidden >= 1f ? View.INVISIBLE : View.VISIBLE;
