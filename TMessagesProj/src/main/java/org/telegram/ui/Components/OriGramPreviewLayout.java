@@ -187,6 +187,7 @@ public final class OriGramPreviewLayout {
         protected final OriGramPreviewEditor.ResetMenu resetMenu = new OriGramPreviewEditor.ResetMenu();
         protected OriGramSheetMotion.AnimatedScrollView scroll;
         private ViewGroup controlsViewport;
+        private final FrameLayout header;
         private final boolean split;
         public boolean closing;
         private Runnable onDispose, onEditorResume, onEditorPause;
@@ -218,13 +219,14 @@ public final class OriGramPreviewLayout {
             handle.setContentDescription(LocaleController.getString(R.string.Close));
             handle.setOnClickListener(v -> close.run());
             panel.addView(handle, LayoutHelper.createLinear(-1, HANDLE_DP));
-            FrameLayout header = new FrameLayout(context);
+            header = new FrameLayout(context);
             OriGramPreviewEditor.TitleView title = new OriGramPreviewEditor.TitleView(context);
             title.setGravity(android.view.Gravity.CENTER);
             title.setTypeface(AndroidUtilities.bold());
             title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, provider));
             title.setText(label);
-            header.addView(title, LayoutHelper.createFrame(-1, 48, android.view.Gravity.CENTER, 52, 0, 52, 0));
+            title.setCapsuleStyle(provider);
+            header.addView(title, LayoutHelper.createFrame(-1, 40, android.view.Gravity.CENTER, 52, 0, 52, 0));
             resetButton = new OriGramPreviewEditor.ResetButton(context, provider);
             resetButton.setVisibility(View.GONE);
             panel.addView(header, new LayoutParams(-1, dp(HEADER_DP)));
@@ -252,6 +254,7 @@ public final class OriGramPreviewLayout {
             viewport.setVerticalScrollBarEnabled(false);
             viewport.setClipToPadding(false);
             panel.addView(viewport, new LayoutParams(-1, 0, 1f));
+            panel.floatHeaderAboveScroll(header, viewport, dp(HEADER_DP));
         }
 
         public void registerReset(View control, Runnable action) {
@@ -412,12 +415,6 @@ public final class OriGramPreviewLayout {
         private int lastRange = -1;
         private View lastContent;
         private final Rect visibleRect = new Rect();
-        // One reusable alpha mask, applied only inside the scrolling viewport.
-        private final android.graphics.Paint edgeMask = new android.graphics.Paint();
-        private final android.graphics.Matrix edgeMatrix = new android.graphics.Matrix();
-        private final android.graphics.LinearGradient edgeGradient = new android.graphics.LinearGradient(
-                0, 0, 0, 1, new int[]{0x00000000, 0x00000000, 0xffffffff},
-                new float[]{0f, .14f, 1f}, android.graphics.Shader.TileMode.CLAMP);
         private final BooleanSupplier active;
         private ViewTreeObserver observer;
         private final ViewTreeObserver.OnScrollChangedListener scrollObserver = this::refreshVisibility;
@@ -431,11 +428,8 @@ public final class OriGramPreviewLayout {
             setVerticalScrollBarEnabled(false);
             setClipChildren(true);
             setClipToPadding(true);
-            // Native fading edges can leave a visible rim of an opaque nested
-            // sample. Mask the complete rendered viewport instead.
             setVerticalFadingEdgeEnabled(false);
-            edgeMask.setShader(edgeGradient);
-            edgeMask.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+            roundOverview(12);
             setOverScrollMode(OVER_SCROLL_NEVER);
             setNestedScrollingEnabled(false);
             setFocusable(false);
@@ -478,47 +472,6 @@ public final class OriGramPreviewLayout {
             } else if (naturalHeight > relaxedCap && relaxedCap > cap) {
                 super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
             }
-        }
-
-        @Override public void draw(Canvas canvas) {
-            final int x = getScrollX(), y = getScrollY(), w = getWidth(), h = getHeight();
-            int save = canvas.save();
-            canvas.clipRect(x, y, x + w, y + h);
-            int range = scrollRange();
-            int feather = Math.min(dp(24), h / 3);
-            boolean top = y > 0, bottom = y < range;
-            if (range <= 0 || feather <= 0 || w <= 0 || !top && !bottom) {
-                super.draw(canvas);
-            } else {
-                // Work in the same scrolled coordinates as the child draw.
-                // Mask images, separators and opaque child backgrounds together.
-                int layer = canvas.saveLayer(x, y, x + w, y + h, null);
-                super.draw(canvas);
-                if (top) maskEdge(canvas, x, y, w, feather, Math.min(1f, y / (float) Math.max(1, dp(4))));
-                if (bottom) maskEdge(canvas, x, y + h, w, -feather,
-                        Math.min(1f, (range - y) / (float) Math.max(1, dp(4))));
-                canvas.restoreToCount(layer);
-            }
-            canvas.restoreToCount(save);
-        }
-
-        private void maskEdge(Canvas canvas, int x, int y, int width, int height, float strength) {
-            // DST_IN must preserve pixels outside this strip. A normalized
-            // shader avoids allocating gradients while the sample auto-scrolls.
-            int save = canvas.save();
-            canvas.translate(x, y);
-            canvas.scale(width, height);
-            canvas.clipRect(0, 0, 1, 1);
-            // At a scroll endpoint the mask disappears continuously.
-            if (strength >= 1f) {
-                canvas.drawRect(0, 0, 1, 1, edgeMask);
-            } else {
-                edgeMatrix.setScale(1f, Math.max(.001f, strength));
-                edgeGradient.setLocalMatrix(edgeMatrix);
-                canvas.drawRect(0, 0, 1, 1, edgeMask);
-                edgeGradient.setLocalMatrix(null);
-            }
-            canvas.restoreToCount(save);
         }
 
         @Override public boolean onInterceptTouchEvent(MotionEvent event) { return false; }
