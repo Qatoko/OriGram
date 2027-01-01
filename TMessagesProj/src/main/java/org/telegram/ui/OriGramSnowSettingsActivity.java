@@ -1018,6 +1018,12 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             applyWeatherControlSpacing(content);
             applyWeatherControlIcons(content);
             org.telegram.ui.Components.OriGramSettingsCapsules.wrapHeadedSections(content, getResourceProvider(), WEATHER_SECTION, WEATHER_SECTION_BREAK);
+            if (kind >= 0 && kind < COMMON) {
+                View primary = content.findViewWithTag(primaryKey(kind));
+                if (primary != null && primary.getParent() == content) {
+                    org.telegram.ui.Components.OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, primary);
+                }
+            }
             if (chatPreview == null) {
                 chatPreview = new OriGramWeatherPreview.ChatPreview(getContext(), parentLayout, getResourceProvider(),
                         selectedEffect, text("effects_preview"), text("effects_preview_hint"), text("effects_preview_lightning"));
@@ -1166,6 +1172,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             case "flood_accumulate": return R.drawable.ori_native_water_level;
             case "leaf_accumulate": return R.drawable.ori_trial_leaf;
             case "snow_posts": case "snow_messages": case "snow_fall_over_messages": return R.drawable.msg_msgbubble;
+            case "weather_over_interface": return R.drawable.ori_native_weather_targets;
             case "weather_over_media": return R.drawable.msg_photos;
             case "snow_regrow_caps": case "fog_restore": return R.drawable.msg_reset;
             case "snow_particle_type": return R.drawable.ori_native_snow_types;
@@ -1274,34 +1281,17 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         placeToggle(panel, button);
     }
 
-    private void addMessageLayerToggle(Context context, LinearLayout panel, int effect) {
-        OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), text("snow_fall_over_messages"));
-        button.setTag("snow_fall_over_messages");
-        button.setChecked(OriGramSnowEngine.overMessages(effect));
-        button.setOnClickListener(v -> {
-            boolean checked = !OriGramSnowEngine.overMessages(effect);
-            OriGramSnowEngine.setOverMessages(effect, checked);
-            button.setChecked(checked);
-        });
-        placeToggle(panel, button);
-    }
-
-    private void addMediaLayerToggle(Context context, LinearLayout panel, int effect) {
-        OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), text("weather_over_media"));
-        button.setTag("weather_over_media");
-        button.setChecked(OriGramSnowEngine.overMedia(effect));
-        button.setOnClickListener(v -> {
-            boolean checked = !OriGramSnowEngine.overMedia(effect);
-            OriGramSnowEngine.setOverMedia(effect, checked);
-            button.setChecked(checked);
-        });
-        placeToggle(panel, button);
-    }
-
     private void addWeatherLayerToggles(Context context, LinearLayout panel, int effect) {
-        LinearLayout layers = pair(context, panel);
-        addMessageLayerToggle(context, layers, effect);
-        addMediaLayerToggle(context, layers, effect);
+        if (effect == OriGramSnowEngine.FROST) return;
+        OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), text("weather_over_interface"));
+        button.setTag("weather_over_interface");
+        button.setChecked(OriGramSnowEngine.overInterface(effect));
+        button.setOnClickListener(v -> {
+            boolean checked = !OriGramSnowEngine.overInterface(effect);
+            OriGramSnowEngine.setOverInterface(effect, checked);
+            button.setChecked(checked);
+        });
+        placeToggle(panel, button);
     }
 
     private void addWeatherAudioToggle(Context context, LinearLayout panel, String key) {
@@ -1456,11 +1446,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         OriGramToggleButton enabled=addFireworksToggle(context,panel,"fireworks_auto",OriGramFireworksEngine::enabled,
                 v -> OriGramFireworksEngine.setOption(0,v));
         enabled.setTag("fireworks_enabled");
-        LinearLayout layers=pair(context,panel);
-        addFireworksToggle(context,layers,"fireworks_over_messages",() -> OriGramSnowEngine.overMessages(OriGramSnowEngine.FIREWORKS),
-                v -> OriGramSnowEngine.setOverMessages(OriGramSnowEngine.FIREWORKS,v));
-        addFireworksToggle(context,layers,"fireworks_over_media",() -> OriGramSnowEngine.overMedia(OriGramSnowEngine.FIREWORKS),
-                v -> OriGramSnowEngine.setOverMedia(OriGramSnowEngine.FIREWORKS,v));
+        addWeatherLayerToggles(context, panel, OriGramSnowEngine.FIREWORKS);
         addSelector(context,panel,"fireworks_frequency",
                 new String[]{text("storm_rare"),text("fireworks_medium"),text("storm_frequent")},
                 OriGramFireworksEngine::getFrequency,OriGramFireworksEngine::setFrequency);
@@ -1492,6 +1478,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         dropdown.setStandaloneOverlay(effectsPanel.overlay);
         dropdown.setTag(key);
         dropdown.setAccentBySelectedFraction(true);
+        dropdown.setMenuMaxWidthDp(240);
         column.addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
         return dropdown;
     }
@@ -1737,9 +1724,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             LinearLayout.LayoutParams growthParams = new LinearLayout.LayoutParams(-1, -2);
             panel.addView(growth, growthParams);
             section(context, panel, "effects_display");
-            LinearLayout layers = pair(context, panel);
-            placeToggle(layers, cells[4]);
-            placeToggle(layers, cells[6]);
+            addWeatherLayerToggles(context, panel, OriGramSnowEngine.SNOW);
             addSelector(context, panel, "snow_particle_type",
                     new String[]{text("snow_type_circles"), text("snow_type_flakes"), text("snow_type_fireflies")},
                     OriGramSnowEngine::getParticleType, OriGramSnowEngine::setParticleType);
@@ -1841,6 +1826,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         if (key == null) return;
         if (kind >= 0 && kind < COMMON) {
             int[] effects={OriGramSnowEngine.SNOW,OriGramSnowEngine.RAIN,OriGramSnowEngine.STORM,OriGramSnowEngine.FROST,OriGramSnowEngine.LEAVES,OriGramSnowEngine.FOG};
+            if ("weather_over_interface".equals(key)) {
+                OriGramSnowEngine.setOverInterface(effects[kind], false); return;
+            }
             if ("snow_fall_over_messages".equals(key)) {
                 OriGramSnowEngine.setOverMessages(effects[kind],false); return;
             }
@@ -1929,6 +1917,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 for(int i=0;i<fireOptions.length;i++)if(fireOptions[i].equals(key)){OriGramFireworksEngine.resetOption(i);return;}
                 if("fireworks_frequency".equals(key)){OriGramFireworksEngine.setFrequency(OriGramFireworksEngine.MEDIUM);return;}
                 if("fireworks_palette".equals(key)){OriGramDecorColors.useDefault(OriGramDecorColors.FIREWORKS);return;}
+                if("weather_over_interface".equals(key)) OriGramSnowEngine.setOverInterface(OriGramSnowEngine.FIREWORKS,false);
                 if("fireworks_over_messages".equals(key))OriGramSnowEngine.setOverMessages(OriGramSnowEngine.FIREWORKS,false);
                 if("fireworks_over_media".equals(key))OriGramSnowEngine.setOverMedia(OriGramSnowEngine.FIREWORKS,false);
                 if("snow_frame_rate".equals(key)) OriGramSnowEngine.setFrameRateMode(1);
@@ -1954,15 +1943,14 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             {"weather_frost","frost_break","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","frost_break_mode","weather_audio_ice","weather_haptic_ice"},
             {"weather_leaves","leaf_accumulate","leaf_interact","weather_over_media","leaf_motion","leaf_types","leaf_palette","leaf_density","leaf_size","leaf_opacity","weather_audio_leaves","weather_haptic_leaves"},
             {"weather_fog","fog_touch","fog_scroll","weather_over_media","fog_banks","fog_density","fog_speed","fog_restore","weather_wipe_area","fog_style","fog_shake_time","weather_audio_fog","weather_haptic_fog"},
-            {"weather_audio_volume","snow_frame_rate","weather_audio_underwater","garland_enabled","garland_palette","garland_density","garland_placement","pine_enabled","pine_placement","pine_palette","pine_density","pine_wrap","garland_wrap","fireworks_enabled","fireworks_over_messages","fireworks_over_media","fireworks_frequency","fireworks_palette","native_holiday_snow","native_holiday_fireworks","native_holiday_hat","native_holiday_drawer_newyear","native_holiday_drawer_valentine","native_holiday_drawer_halloween"}
+            {"weather_audio_volume","snow_frame_rate","weather_audio_underwater","garland_enabled","garland_palette","garland_density","garland_placement","pine_enabled","pine_placement","pine_palette","pine_density","pine_wrap","garland_wrap","fireworks_enabled","weather_over_interface","fireworks_frequency","fireworks_palette","native_holiday_snow","native_holiday_fireworks","native_holiday_hat","native_holiday_drawer_newyear","native_holiday_drawer_valentine","native_holiday_drawer_halloween"}
         };
         if (kind < 0 || kind >= keys.length) return;
         if (kind == 0) for(String key:SNOW_LABELS) resetSetting(kind,key);
         if (kind == 1) for(String key:FLOOD_LABELS) resetSetting(kind,key);
         for(String key:keys[kind]) resetSetting(kind,key);
         if (kind >= 0 && kind < COMMON && kind != 3) {
-            resetSetting(kind,"snow_fall_over_messages");
-            resetSetting(kind,"weather_over_media");
+            resetSetting(kind,"weather_over_interface");
         }
         if (kind == 3) OriGramFrostEngine.reset();
     }
