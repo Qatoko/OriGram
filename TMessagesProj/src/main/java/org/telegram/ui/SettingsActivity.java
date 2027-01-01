@@ -2611,7 +2611,27 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
     }
 
+    private int settingsSectionIcon(BaseFragment fragment) {
+        if (fragment instanceof PrivacySettingsActivity) return R.drawable.msg2_secret;
+        if (fragment instanceof NotificationsSettingsActivity) return R.drawable.msg_notifications;
+        if (fragment instanceof DataSettingsActivity) return R.drawable.msg2_data;
+        if (fragment instanceof SessionsActivity) return R.drawable.msg2_devices;
+        if (fragment instanceof LiteModeSettingsActivity) return R.drawable.ori_settings_battery_outline;
+        if (fragment instanceof LanguageSelectActivity) return R.drawable.msg2_language;
+        return 0;
+    }
+
     private void presentSettingFragment(BaseFragment fragment) {
+        int sectionIcon = settingsSectionIcon(fragment);
+        if (sectionIcon != 0 && getParentActivity() != null && LaunchActivity.instance != null) {
+            fragment.setCurrentAccount(currentAccount);
+            fragment.setResourceProvider(getResourceProvider());
+            BaseFragment.BottomSheetParams params = new BaseFragment.BottomSheetParams();
+            params.oriGramSettingsIcon = sectionIcon;
+            params.allowNestedScroll = false;
+            showAsSheet(fragment, params);
+            return;
+        }
         if (AndroidUtilities.isTablet() && LaunchActivity.instance != null && LaunchActivity.instance.getRightActionBarLayout() != null) {
             final INavigationLayout layout = LaunchActivity.instance.getRightActionBarLayout();
             if (!layout.getFragmentStack().isEmpty()) {
