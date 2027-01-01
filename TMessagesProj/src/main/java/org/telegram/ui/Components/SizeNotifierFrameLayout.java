@@ -64,6 +64,12 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     private float emojiOffset;
     private boolean animationInProgress;
     private boolean skipBackgroundDrawing;
+    private boolean oriGramWeatherWallpaper;
+
+    public void setOriGramWeatherWallpaper(boolean enabled) {
+        oriGramWeatherWallpaper = enabled;
+        invalidateBackground();
+    }
     SnowflakesEffect snowflakesEffect;
     public View backgroundView;
     private GiftContainer giftContainer;
@@ -311,6 +317,12 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
             }
             if (themeAnimationValue != 1f) {
                 backgroundView.invalidate();
+            }
+            if (oriGramWeatherWallpaper) {
+                int save = canvas.save();
+                canvas.clipRect(0, 0, getWidth(), Math.max(0, getHeight() - bottomClip));
+                OriGramSnowEngine.drawBackgroundWeather(canvas, this, Theme.getColor(Theme.key_windowBackgroundGray));
+                canvas.restoreToCount(save);
             }
         }
 
