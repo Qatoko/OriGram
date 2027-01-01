@@ -504,7 +504,8 @@ public final class OriGramFrostEngine {
 
     /** Break at initial contact in both modes; optionally continue through solid ice on a swipe. */
     public static boolean onTouch(View host, MotionEvent event) {
-        if (!OriGramSnowEngine.allowsWeatherHost(host)) return false;
+        if (!OriGramSnowEngine.allowsWeatherHost(host)
+                || !OriGramSnowEngine.effectAllowedOn(OriGramSnowEngine.FROST, host)) return false;
         int action = event.getActionMasked();
         Gesture g = gestures.get(host);
         if (action == MotionEvent.ACTION_DOWN) {
