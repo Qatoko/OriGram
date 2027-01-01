@@ -112,6 +112,8 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         standaloneOverlay = overlay;
     }
     private int menuMinWidthDp = 112;
+    private int menuMaxWidthDp;
+    public void setMenuMaxWidthDp(int value) { menuMaxWidthDp = Math.max(0, value); }
     private int menuMaxHeightDp = 0;
     public void setMenuMaxHeightDp(int value) { menuMaxHeightDp = Math.max(0, value); }
     private boolean accentForActiveAction;
@@ -653,6 +655,8 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             overlay.open(menuHost, popup);
             return;
         }
+        int choiceWidth = Math.max(dp(menuMinWidthDp), getWidth() - dp(10));
+        if (menuMaxWidthDp > 0) choiceWidth = Math.min(choiceWidth, dp(menuMaxWidthDp));
         ChoiceRow[] rows = new ChoiceRow[choices.length];
         boolean columns = choiceColumnSplit > 0 && choiceColumnSplit < choices.length;
         LinearLayout leftColumn = null, rightColumn = null;
@@ -683,7 +687,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, -2, 1f);
             right.leftMargin = dp(3);
             body.addView(rightColumn, right);
-            popup.addView(body, new LinearLayout.LayoutParams(Math.max(dp(menuMinWidthDp), getWidth() - dp(10)), -2));
+            popup.addView(body, new LinearLayout.LayoutParams(choiceWidth, -2));
         }
         for (int i = 0; i < choices.length; i++) {
             final int index = i;
@@ -700,7 +704,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                 row.setMinHeight(dp(48));
                 row.setMinimumWidth(0);
             } else {
-                row.setMinimumWidth(Math.max(dp(menuMinWidthDp), getWidth() - dp(10)));
+                row.setMinimumWidth(choiceWidth);
             }
             int sidePadding = dp(columns ? 4 : multiple && showChoiceChecks ? 36 : OriGramSettingsCapsules.CONTROL_RADIUS_DP);
             row.setPadding(sidePadding, dp(columns ? 5 : 10), sidePadding, dp(columns ? 5 : 10));
@@ -720,7 +724,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             if (columns) {
                 (i < choiceColumnSplit ? leftColumn : rightColumn).addView(row, new LinearLayout.LayoutParams(-1, dp(52)));
             } else {
-                popup.addView(row, new LinearLayout.LayoutParams(-1, -2));
+                popup.addView(row, new LinearLayout.LayoutParams(menuMaxWidthDp > 0 ? choiceWidth : -1, -2));
             }
         }
         updateRows(rows);
