@@ -29,6 +29,52 @@ public final class OriGramPreviewEditor {
         return content;
     }
 
+    /** One native glass capture for all floating capsules of a panel.
+     * Capture only the body, never the capsules themselves. */
+    public static final class FloatingHeaderGlass {
+        private final ViewGroup root;
+        private final View body;
+        private final org.telegram.utils.glass.GlassEngine engine = new org.telegram.utils.glass.GlassEngine();
+        private final org.telegram.utils.glass.BaseFragmentSimpleGlass glass;
+        private final java.util.ArrayList<org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable> drawables = new java.util.ArrayList<>();
+
+        public FloatingHeaderGlass(ViewGroup root, View body, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
+            this.root = root;
+            this.body = body;
+            glass = new org.telegram.utils.glass.BaseFragmentSimpleGlass(engine,
+                    () -> OriGramSettingsCapsules.controlSurfaceColor(provider) | 0xff000000);
+            glass.setCaptureContainer(root, null, (canvas, position) -> {
+                if (body.getParent() != root || body.getVisibility() != View.VISIBLE) return;
+                int save = canvas.save();
+                canvas.translate(body.getLeft() + body.getTranslationX(), body.getTop() + body.getTranslationY());
+                body.draw(canvas);
+                canvas.restoreToCount(save);
+            });
+        }
+
+        public void addCapsule(View view, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
+            org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable drawable = glass.factory.create(view)
+                    .setColorProvider(org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.simpleActionBar(provider))
+                    .setRadius(dp(view instanceof TabStrip ? TAB_RADIUS : 20));
+            drawables.add(drawable);
+            view.setBackground(drawable);
+            view.setClipToOutline(false);
+        }
+
+        void addHeader(View header, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
+            if (header instanceof TabStrip || header.getBackground() instanceof HeaderCapsule) {
+                addCapsule(header, provider);
+            } else if (header instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) header;
+                for (int i = 0; i < group.getChildCount(); i++) addHeader(group.getChildAt(i), provider);
+            }
+        }
+
+        public void attach() { engine.setRoot(root); invalidate(); }
+        public void detach() { engine.setRoot(null); }
+        public void invalidate() { engine.invalidate(); }
+    }
+
     public static GradientDrawable tabSurface(int color) {
         GradientDrawable surface = new GradientDrawable();
         surface.setCornerRadius(dp(TAB_RADIUS));
@@ -723,6 +769,13 @@ public final class OriGramPreviewEditor {
             for (View header : headers) {
                 if (header.getParent() != this) return;
             }
+            // The drag handle is floating too: the viewport starts at the
+            // actual top of the panel, not at the first header row.
+            View handle = getChildAt(0);
+            if (handle != body && handle != headers[0]) {
+                overlap += dp(OriGramPreviewLayout.HANDLE_DP);
+                handle.setTranslationZ(dp(2));
+            }
             android.widget.LinearLayout.LayoutParams lp = (android.widget.LinearLayout.LayoutParams) body.getLayoutParams();
             lp.topMargin -= overlap;
             body.setLayoutParams(lp);
@@ -737,6 +790,41 @@ public final class OriGramPreviewEditor {
 
         private ViewGroup floatingBody;
         private View[] floatingHeaders;
+        private FloatingHeaderGlass headerGlass;
+        private final android.graphics.Path panelClip = new android.graphics.Path();
+        private final float[] panelCorners = new float[8];
+
+        public void installHeaderGlass(org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
+            if (headerGlass != null || floatingBody == null || floatingHeaders == null) return;
+            headerGlass = new FloatingHeaderGlass(this, floatingBody, provider);
+            for (View header : floatingHeaders) headerGlass.addHeader(header, provider);
+            if (isAttachedToWindow()) headerGlass.attach();
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (headerGlass != null) headerGlass.attach();
+        }
+
+        @Override public void onDescendantInvalidated(View child, View target) {
+            super.onDescendantInvalidated(child, target);
+            if (headerGlass != null && child == floatingBody) headerGlass.invalidate();
+        }
+
+        @Override protected void dispatchDraw(Canvas canvas) {
+            if (floatingBody == null) {
+                super.dispatchDraw(canvas);
+                return;
+            }
+            int save = canvas.save();
+            float radius = Math.min(dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP), getWidth() / 2f);
+            panelCorners[0] = panelCorners[1] = panelCorners[2] = panelCorners[3] = radius;
+            panelClip.rewind();
+            panelClip.addRoundRect(0, 0, getWidth(), getHeight(), panelCorners, android.graphics.Path.Direction.CW);
+            canvas.clipPath(panelClip);
+            super.dispatchDraw(canvas);
+            canvas.restoreToCount(save);
+        }
 
         private boolean hitFloatingHeader(float rawX, float rawY) {
             if (floatingHeaders == null) return false;
@@ -986,6 +1074,7 @@ public final class OriGramPreviewEditor {
         }
 
         @Override protected void onDetachedFromWindow() {
+            if (headerGlass != null) headerGlass.detach();
             cancelResetHold();
             resetConsumed = false;
             cancelPositionSettle();
@@ -1121,7 +1210,9 @@ public final class OriGramPreviewEditor {
 
     public static void styleHeaderCapsule(View view, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
         int surface = OriGramSettingsCapsules.sectionSurfaceColor(provider) | 0xff000000;
-        if (view.getBackground() instanceof HeaderCapsule) {
+        if (view.getBackground() instanceof org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable) {
+            ((org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable) view.getBackground()).updateColors();
+        } else if (view.getBackground() instanceof HeaderCapsule) {
             ((HeaderCapsule) view.getBackground()).refresh(surface);
         } else {
             view.setBackground(new HeaderCapsule(surface));
