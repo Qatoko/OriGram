@@ -10756,6 +10756,8 @@ public class ChatActivity extends BaseFragment implements
 
     }
 
+    private boolean oriGramSearchWaitingForResults;
+
     /** Ordinary in-chat searches use the message timeline, not jumps through unrelated history. */
     private boolean oriGramSearchMatchesOnly() {
         return (searching || searchItemVisible) && searchingHashtag == null
@@ -10782,7 +10784,7 @@ public class ChatActivity extends BaseFragment implements
             searchOtherButton.setText(LocaleController.getString(chatAdapter.isFiltered ? R.string.SavedTagShowOtherMessages : R.string.SavedTagHideOtherMessages));
         }
         updateSearchUpDownButtonVisibility(true);
-        showProgressView(!chatAdapter.isFiltered ? loading && messages.isEmpty() && chatAdapter.botInfoRow < 0 : getMediaDataController().isSearchLoading() && chatAdapter.filteredMessages.isEmpty());
+        showProgressView(!chatAdapter.isFiltered ? loading && messages.isEmpty() && chatAdapter.botInfoRow < 0 : !oriGramSearchMatchesOnly() && getMediaDataController().isSearchLoading() && chatAdapter.filteredMessages.isEmpty());
         if (chatListView != null) {
             createEmptyView(false);
             if (!(!chatAdapter.isFiltered ? !loading && messages.isEmpty() && chatAdapter.botInfoRow < 0 : !getMediaDataController().isSearchLoading() && chatAdapter.filteredMessages.isEmpty())) {
@@ -11149,7 +11151,7 @@ public class ChatActivity extends BaseFragment implements
         if (notify) {
             chatAdapter.updateRowsSafe();
             chatAdapter.notifyDataSetChanged(true);
-            showProgressView(!chatAdapter.isFiltered ? loading && messages.isEmpty() && chatAdapter.botInfoRow < 0 : getMediaDataController().isSearchLoading() && chatAdapter.filteredMessages.isEmpty());
+            showProgressView(!chatAdapter.isFiltered ? loading && messages.isEmpty() && chatAdapter.botInfoRow < 0 : !oriGramSearchMatchesOnly() && getMediaDataController().isSearchLoading() && chatAdapter.filteredMessages.isEmpty());
             if (chatListView != null) {
                 createEmptyView(false);
                 if (!(!chatAdapter.isFiltered ? !loading && messages.isEmpty() && chatAdapter.botInfoRow < 0 : !getMediaDataController().isSearchLoading() && chatAdapter.filteredMessages.isEmpty())) {
@@ -16715,7 +16717,13 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         if (chatAdapter.isFiltered) {
-            if (chatAdapter.loadingUpRow >= 0 && firstVisibleItem >= 0 && chatAdapter.loadingUpRow >= firstVisibleItem && chatAdapter.loadingUpRow <= lastVisibleItem) {
+            if (oriGramSearchMatchesOnly()) {
+                // Prefetch without adding a loading cell beyond the oldest date.
+                if (!oriGramSearchWaitingForResults && !chatAdapter.filteredEndReached
+                        && firstVisibleItem >= 0 && lastVisibleItem >= chatAdapter.messagesEndRow - 5) {
+                    getMediaDataController().loadMoreSearchMessages(false);
+                }
+            } else if (chatAdapter.loadingUpRow >= 0 && firstVisibleItem >= 0 && chatAdapter.loadingUpRow >= firstVisibleItem && chatAdapter.loadingUpRow <= lastVisibleItem) {
                 getMediaDataController().loadMoreSearchMessages(false);
             }
             return;
@@ -27643,6 +27651,7 @@ public class ChatActivity extends BaseFragment implements
                 boolean jumpToMessage = (Boolean) args[6];
                 updateSearchButtons((Integer) args[2], (Integer) args[4], (Integer) args[5]);
                 if (oriGramSearchMatchesOnly()) {
+                    oriGramSearchWaitingForResults = false;
                     if (chatAdapter.isFiltered) {
                         updateFilteredMessages(true);
                     } else {
@@ -27694,15 +27703,10 @@ public class ChatActivity extends BaseFragment implements
             }
         } else if (id == NotificationCenter.chatSearchResultsLoading) {
             if (classGuid == (Integer) args[0]) {
-                if (oriGramSearchMatchesOnly() && chatAdapter != null
-                        && getMediaDataController().getFoundMessageObjects().isEmpty()) {
-                    if (chatAdapter.isFiltered) {
-                        updateFilteredMessages(true);
-                    } else {
-                        setFilterMessages(true, true, false);
-                    }
-                    showProgressView(true);
-                    updateSearchCountText();
+                // Keep the existing timeline (including previous matches) until
+                // the new search actually returns. The field owns the spinner.
+                if (oriGramSearchMatchesOnly()) {
+                    oriGramSearchWaitingForResults = true;
                 }
                 if (searchItem != null) {
                     searchItem.setShowSearchProgress(!TextUtils.isEmpty(searchingQuery) || searchingReaction != null);
@@ -41714,7 +41718,8 @@ public class ChatActivity extends BaseFragment implements
             } else {
                 messages = ChatActivity.this.messages;
             }
-            if (chatMode == MODE_SAVED && isInsideContainer) {
+            final boolean matchesOnly = isFiltered && oriGramSearchMatchesOnly();
+            if (!matchesOnly && chatMode == MODE_SAVED && isInsideContainer) {
                 hintRow = rowCount++;
             } else {
                 hintRow = -5;
@@ -41726,7 +41731,7 @@ public class ChatActivity extends BaseFragment implements
             userNameTimeRow = -5;
             botForumStartThreadRow = -5;
 
-            if (needBotForumInfoRow()) {
+            if (!matchesOnly && needBotForumInfoRow()) {
                 botForumStartThreadRow = rowCount++;
             }
 
@@ -41740,7 +41745,7 @@ public class ChatActivity extends BaseFragment implements
                 rowCount += messages.size();
                 messagesEndRow = rowCount;
 
-                if (currentUser != null && !UserObject.isBot(currentUser) && !UserObject.isReplyUser(currentUser) && !UserInfoCell.isEmpty(getMessagesController().getPeerSettings(currentUser.id)) && !MessagesController.isSupportUser(currentUser) && chatMode == MODE_DEFAULT && endReached[0]) {
+                if (!matchesOnly && currentUser != null && !UserObject.isBot(currentUser) && !UserObject.isReplyUser(currentUser) && !UserInfoCell.isEmpty(getMessagesController().getPeerSettings(currentUser.id)) && !MessagesController.isSupportUser(currentUser) && chatMode == MODE_DEFAULT && endReached[0]) {
                     final TLGen_PeerSettings peerSettings = getMessagesController().getPeerSettings(currentUser.id);
                     if (peerSettings.name_change_date != 0 && peerSettings.photo_change_date != 0) {
                         if (peerSettings.name_change_date < peerSettings.photo_change_date) {
@@ -41759,7 +41764,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                     userInfoRow = rowCount++;
-                } else if ((UserObject.isReplyUser(currentUser) || currentUser != null && currentUser.bot && !MessagesController.isSupportUser(currentUser) && chatMode == MODE_DEFAULT) && endReached[0]) {
+                } else if (!matchesOnly && (UserObject.isReplyUser(currentUser) || currentUser != null && currentUser.bot && !MessagesController.isSupportUser(currentUser) && chatMode == MODE_DEFAULT) && endReached[0]) {
                     botInfoRow = rowCount++;
                 }
 
@@ -41771,7 +41776,7 @@ public class ChatActivity extends BaseFragment implements
                     hintRow = rowCount++;
                 }
 
-                if (isFiltered ? !filteredEndReached : (!endReached[0] || mergeDialogId != 0 && !endReached[1]) && !(DISABLE_PROGRESS_VIEW && !AndroidUtilities.isTablet() && !isComments && currentUser == null)) {
+                if (isFiltered ? !matchesOnly && !filteredEndReached : (!endReached[0] || mergeDialogId != 0 && !endReached[1]) && !(DISABLE_PROGRESS_VIEW && !AndroidUtilities.isTablet() && !isComments && currentUser == null)) {
                     loadingUpRow = rowCount++;
                 } else {
                     loadingUpRow = -5;
@@ -41782,9 +41787,9 @@ public class ChatActivity extends BaseFragment implements
                 messagesStartRow = 0;
                 messagesEndRow = 0;
 
-                if (currentUser != null && !UserObject.isBot(currentUser) && !UserObject.isReplyUser(currentUser) && !UserInfoCell.isEmpty(getMessagesController().getPeerSettings(currentUser.id)) && !MessagesController.isSupportUser(currentUser) && chatMode == MODE_DEFAULT) {
+                if (!matchesOnly && currentUser != null && !UserObject.isBot(currentUser) && !UserObject.isReplyUser(currentUser) && !UserInfoCell.isEmpty(getMessagesController().getPeerSettings(currentUser.id)) && !MessagesController.isSupportUser(currentUser) && chatMode == MODE_DEFAULT) {
                     userInfoRow = rowCount++;
-                } else if (UserObject.isReplyUser(currentUser) || currentUser != null && currentUser.bot && !MessagesController.isSupportUser(currentUser) && chatMode == MODE_DEFAULT) {
+                } else if (!matchesOnly && (UserObject.isReplyUser(currentUser) || currentUser != null && currentUser.bot && !MessagesController.isSupportUser(currentUser) && chatMode == MODE_DEFAULT)) {
                     botInfoRow = rowCount++;
                 }
             }
@@ -43347,6 +43352,7 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void onSearchCollapse() {
+            oriGramSearchWaitingForResults = false;
             searching = false;
             updatePagedownButtonVisibility(true);
             updateSearchUpDownButtonVisibility(true);
@@ -43581,6 +43587,7 @@ public class ChatActivity extends BaseFragment implements
                         && searchingUserMessages == null && searchingChatMessages == null
                         && chatAdapter != null && chatAdapter.isFiltered) {
                     searchingQuery = "";
+                    oriGramSearchWaitingForResults = false;
                     setFilterMessages(false, true, true);
                     updateSearchButtons(0, 0, -1);
                 }
