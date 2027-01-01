@@ -1567,6 +1567,11 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 }
             }
         }
+        if (type == TYPE_ORIGRAM_WEATHER) {
+            if (org.telegram.ui.Components.OriGramSnowEngine.settingsPreviewActive())
+                org.telegram.ui.Components.OriGramSnowEngine.drawSettingsPreviewBackground(canvas, this, Theme.getColor(Theme.key_windowBackgroundGray));
+            else org.telegram.ui.Components.OriGramStaticWeatherPreview.drawBackground(canvas, this);
+        }
         // An inset wallpaper card already has its own complete rounded edge.
         if (!(getParent() instanceof org.telegram.ui.Components.OriGramPreviewLayout.WallpaperCard)
                 && !(getParent() instanceof RecyclerListView && ((RecyclerListView) getParent()).hasSections())) {
