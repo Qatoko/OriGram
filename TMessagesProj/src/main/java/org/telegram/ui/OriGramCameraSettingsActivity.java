@@ -62,6 +62,7 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         int[] numericValues;
         Supplier<Boolean> checked;
         Supplier<Boolean> enabled;
+        Supplier<Boolean> visible;
         Runnable action;
         Row(int title, int icon, Runnable reset) {
             this.title = title;
@@ -128,7 +129,24 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
 
     private void header(int title) { sections.add(new Section(title)); }
     private void add(Row row) { sections.get(sections.size() - 1).rows.add(row); }
-    private void info(int title) { add(new Row(title, 0, null)); }
+    private void info(int title, Supplier<Boolean> visible) {
+        Row row = new Row(title, 0, null);
+        row.visible = visible;
+        add(row);
+    }
+
+    private Row lastRow() {
+        ArrayList<Row> rows = sections.get(sections.size() - 1).rows;
+        return rows.get(rows.size() - 1);
+    }
+
+    private static int visibleCameraButtons() {
+        int count = 0;
+        if (SharedSettings.roundVideoControlVisible(SharedSettings.roundVideoShowSwitch, RoundVideoDoubleTap.SWITCH_CAMERA)) count++;
+        if (SharedSettings.roundVideoControlVisible(SharedSettings.roundVideoShowFlash, RoundVideoDoubleTap.FLASH)) count++;
+        if (SharedSettings.roundVideoControlVisible(SharedSettings.roundVideoShowReset, RoundVideoDoubleTap.RESET_ZOOM)) count++;
+        return count;
+    }
 
     private void value(int title, int icon, Runnable reset, Supplier<String> val, String[] choices, IntConsumer change) {
         Row row = new Row(title, icon, reset);
@@ -222,10 +240,14 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         cameraButton(R.string.OriGramCameraFlashButton, R.drawable.ori_settings_outline_flash, SharedSettings.roundVideoShowFlash, RoundVideoDoubleTap.FLASH);
         cameraButton(R.string.OriGramCameraResetButton, R.drawable.msg_zoomout, SharedSettings.roundVideoShowReset, RoundVideoDoubleTap.RESET_ZOOM);
         check(R.string.OriGramCameraReverseButtons, R.drawable.arrows_select, SharedSettings.roundVideoReverseButtons);
+        lastRow().visible = () -> visibleCameraButtons() > 1;
         String[] positions = strings(R.string.OriGramCameraLeft,R.string.OriGramCameraCenter,R.string.OriGramCameraRight);
         value(R.string.OriGramCameraControlPosition, R.drawable.msg_customize, SharedSettings.roundVideoControlPosition::reset, () -> positions[SharedSettings.roundVideoControlPosition.get().ordinal()],
                 positions, i -> SharedSettings.roundVideoControlPosition.set(SharedSettings.RoundVideoControlPosition.values()[i]));
-        info(R.string.OriGramCameraButtonsInfo);
+        lastRow().visible = () -> visibleCameraButtons() > 0;
+        info(R.string.OriGramCameraButtonsInfo, () -> !SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.SWITCH_CAMERA)
+                || !SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.FLASH)
+                || !SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.RESET_ZOOM));
         header(R.string.OriGramCameraZoom);
         check(R.string.OriGramRoundVideoKeepZoom, R.drawable.msg_pinnedlist, SharedSettings.roundVideoKeepZoom);
         check(R.string.OriGramCameraRememberZoom, R.drawable.msg_archive, SharedSettings.roundVideoRememberZoom);
@@ -256,8 +278,8 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         String[] cameras = strings(R.string.OriGramCameraLastCamera,R.string.OriGramCameraFront,R.string.OriGramCameraBack);
         value(R.string.OriGramCameraInitialCamera, R.drawable.msg_photo_rotate, SharedSettings.roundVideoInitialCamera::reset, () -> cameras[SharedSettings.roundVideoInitialCamera.get().ordinal()],
                 cameras, i -> SharedSettings.roundVideoInitialCamera.set(SharedSettings.RoundVideoInitialCamera.values()[i]));
-        info(R.string.OriGramRoundVideoAdaptiveBitrateInfo);
-        info(R.string.RoundVideoGeneralInfo);
+        info(R.string.OriGramRoundVideoAdaptiveBitrateInfo, () -> SharedSettings.roundVideoVideoBitrate.get() == RoundVideoBitratePolicy.ADAPTIVE);
+        info(R.string.RoundVideoGeneralInfo, () -> SharedSettings.roundVideoFrameRate.get() == RoundVideoSession.FrameRate.FPS_60);
         header(R.string.OriGramCameraAppearance);
         percentages(R.string.OriGramCameraBackgroundDim, R.drawable.msg_brightness_high, SharedSettings.roundVideoBackgroundDim,0,25,50,75,100);
     }
@@ -330,12 +352,36 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
                     row.reset.run();
                     refresh();
                 });
+                control.setTag(row.title);
+                if (row.visible != null) bindings.add(() -> control.setVisibility(row.visible.get() ? View.VISIBLE : View.GONE));
                 host.addView(control, new LinearLayout.LayoutParams(-1, -2));
                 controls.add(control);
             }
-            OriGramSettingsCapsules.wrap(host, getResourceProvider(),
+            OriGramSettingsCapsules.Group group = OriGramSettingsCapsules.wrap(host, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(section.title)),
                     controls.toArray(new View[0]));
+            if (group == null) return;
+            if (section.title == R.string.OriGramCameraGestures) {
+                compact(group, R.string.OriGramCameraSingleTap, R.string.OriGramRoundVideoDoubleTap);
+                compact(group, R.string.OriGramCameraSwipeUp, R.string.OriGramCameraSwipeDown);
+                compact(group, R.string.OriGramCameraSwipeLeft, R.string.OriGramCameraSwipeRight);
+            } else if (section.title == R.string.OriGramCameraControls) {
+                compact(group, R.string.OriGramCameraCameraButton, R.string.OriGramCameraFlashButton, R.string.OriGramCameraResetButton);
+            } else if (section.title == R.string.OriGramCameraZoom) {
+                compact(group, R.string.OriGramRoundVideoKeepZoom, R.string.OriGramCameraRememberZoom);
+            } else if (section.title == R.string.OriGramCameraRecording) {
+                compact(group, R.string.RoundVideoOutputResolution, R.string.RoundVideoCameraResolution);
+                compact(group, R.string.RoundVideoFrameRate, R.string.RoundVideoBitrate);
+            }
+        }
+
+        private void compact(LinearLayout group, int... titles) {
+            View[] row = new View[titles.length];
+            for (int i = 0; i < titles.length; i++) {
+                row[i] = group.findViewWithTag(titles[i]);
+                if (row[i] == null) return;
+            }
+            OriGramSettingsCapsules.compactRow(group, row);
         }
 
         void refreshControls() {
