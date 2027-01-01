@@ -83,7 +83,7 @@ public final class OriGramInlineActionPopup {
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
         window.setBackgroundDrawable(Theme.createRoundRectDrawable(AndroidUtilities.dp(16),
                 Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resourcesProvider)));
-        window.setAnimationStyle(R.style.PopupAnimation);
+        window.setAnimationStyle(R.style.PopupContextAnimation2);
         layout.setClipToOutline(true);
         window.setElevation(AndroidUtilities.dp(8));
         window.setOutsideTouchable(true);
@@ -94,11 +94,7 @@ public final class OriGramInlineActionPopup {
             }
         });
         popup = window;
-        layout.setScaleX(.96f);
-        layout.setScaleY(.96f);
         place(window, layout, anchor, frame, width, x, y, true);
-        layout.animate().scaleX(1f).scaleY(1f).setDuration(150)
-                .setInterpolator(CubicBezierInterpolator.DEFAULT).start();
 
         if (span.kind == OriGramInlineActionSpan.Kind.CURRENCY) {
             new Thread(() -> {
