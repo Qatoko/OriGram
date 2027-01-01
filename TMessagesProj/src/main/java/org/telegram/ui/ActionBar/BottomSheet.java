@@ -268,6 +268,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private boolean applyTopPadding = true;
     private boolean oriGramDragHandle;
     private boolean oriGramCompactHandlePadding;
+    private boolean oriGramContentBehindHandle;
     private boolean oriGramContentUnderNavigation;
     private ViewGroup oriGramNavigationContent;
     private int oriGramNavigationContentBasePadding;
@@ -2096,7 +2097,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             };
             containerView.setBackgroundDrawable(shadowDrawable);
             containerView.setPadding(backgroundPaddingLeft,
-                    (applyTopPadding ? dp(8) : 0) + backgroundPaddingTop - 1 + (oriGramDragHandle ? dp(oriGramCompactHandlePadding ? 12 : 16) : 0),
+                    (applyTopPadding ? dp(8) : 0) + backgroundPaddingTop - 1 + (oriGramDragHandle && !oriGramContentBehindHandle ? dp(oriGramCompactHandlePadding ? 12 : 16) : 0),
                     backgroundPaddingLeft, (applyBottomPadding ? dp(8) : 0));
         }
         containerView.setVisibility(View.INVISIBLE);
@@ -2588,6 +2589,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     public int getOriGramContentNavigationInset() {
         return oriGramContentUnderNavigation ? resolveOriGramNavigationInset() : 0;
+    }
+
+    /** The floating header owns the content inset; the handle is drawn above it. */
+    public void setOriGramContentBehindHandle(boolean value) {
+        oriGramContentBehindHandle = value;
     }
 
     public void setOriGramCompactHandlePadding(boolean value) {
