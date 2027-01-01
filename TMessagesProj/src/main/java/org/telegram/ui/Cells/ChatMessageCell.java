@@ -2575,10 +2575,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     final int off = block.charactersOffset + block.textLayout.getOffsetForHorizontal(line, x);
 
                     final float left = block.textLayout.getLineLeft(line);
-                    if (left <= x && left + block.textLayout.getLineWidth(line) >= x) {
+                    org.telegram.ui.Components.OriGramInlineActionSpan annotation =
+                            org.telegram.ui.Components.OriGramInlineActionSpan.hit(block.textLayout,
+                                    x - (block.isRtl() && block.quote ? dp(10) : 0),
+                                    y - block.padTop - transitionYOffsetForDrawables);
+                    if (annotation != null || left <= x && left + block.textLayout.getLineWidth(line) >= x) {
                         Spannable buffer = (Spannable) currentMessageObject.displayText();
-                        org.telegram.ui.Components.OriGramInlineActionSpan annotation =
-                                org.telegram.ui.Components.OriGramInlineActionSpan.hit(block.textLayout, x, y);
                         CharacterStyle[] link = annotation != null ? new CharacterStyle[]{annotation}
                                 : buffer.getSpans(off, off, ClickableSpan.class);
                         if (annotation == null && link.length > 0) {
@@ -2828,10 +2830,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     final int off = block.charactersOffset + block.textLayout.getOffsetForHorizontal(line, x);
 
                     final float left = block.textLayout.getLineLeft(line);
-                    if (left <= x && left + block.textLayout.getLineWidth(line) >= x) {
+                    org.telegram.ui.Components.OriGramInlineActionSpan annotation =
+                            org.telegram.ui.Components.OriGramInlineActionSpan.hit(block.textLayout,
+                                    x - (block.isRtl() && block.quote ? dp(10) : 0),
+                                    y - block.padTop - transitionYOffsetForDrawables);
+                    if (annotation != null || left <= x && left + block.textLayout.getLineWidth(line) >= x) {
                         Spannable buffer = (Spannable) currentCaption;
-                        org.telegram.ui.Components.OriGramInlineActionSpan annotation =
-                                org.telegram.ui.Components.OriGramInlineActionSpan.hit(block.textLayout, x, y);
                         CharacterStyle[] link = annotation != null ? new CharacterStyle[]{annotation}
                                 : buffer.getSpans(off, off, ClickableSpan.class);
                         if (annotation == null && link.length > 0) {
@@ -15105,12 +15109,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 if (stylePreview != null) {
                     stylePreview.noteTextOrigin(canvas);
                 }
-                if (a == linkBlockNum && !explanation || a == linkExplanationBlockNum && explanation) {
-                    if (!drawOnlyText && links.draw(canvas)) {
-                        invalidate();
-                    }
-                    drawProgressLoadingLink(canvas, a);
-                }
+
                 float collapsed = 1f;
                 int blockSpoilersColor = spoilersColor;
                 final int width = (int) (block.maxRight + dp(24) > maxWidth * .7f ? maxWidth : block.maxRight + dp(24));
@@ -15230,6 +15229,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                             block.languageLayout.ellipsize((int) (maxWidth - dp(8 + 4))).draw(canvas, 0, -dp(6) - block.languageHeight / 2f, quoteLine.color3, alpha);
                         }
                     }
+                }
+                if (a == linkBlockNum && !explanation || a == linkExplanationBlockNum && explanation) {
+                    if (!drawOnlyText && links.draw(canvas)) {
+                        invalidate();
+                    }
+                    drawProgressLoadingLink(canvas, a);
                 }
                 if (a == linkSelectionBlockNum && quoteHighlight == null && !urlPathSelection.isEmpty() && !drawOnlyText) {
                     final Paint paint = currentMessageObject != null && currentMessageObject.isOutOwner() ? Theme.chat_outUrlPaint : Theme.chat_urlPaint;
