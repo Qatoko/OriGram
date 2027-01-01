@@ -813,13 +813,7 @@ public class DataSettingsActivity extends BaseFragment {
     }
 
     private void addDataPanelTitle(LinearLayout content, int resId) {
-        TextView title = new TextView(content.getContext());
-        title.setGravity(Gravity.CENTER);
-        title.setTypeface(AndroidUtilities.bold());
-        title.setTextSize(20);
-        title.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-        title.setText(tr(resId));
-        addInlineControl(content, title);
+        OriGramSettingsCapsules.addControlSheetTitle(content, getResourceProvider(), tr(resId));
     }
 
     private void showResetDownloadPanel() {
@@ -895,9 +889,11 @@ public class DataSettingsActivity extends BaseFragment {
         content.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8),
                 AndroidUtilities.dp(12), AndroidUtilities.dp(16));
         scroll.addView(content, new android.widget.ScrollView.LayoutParams(-1, -2));
-        builder.setCustomView(scroll);
+        OriGramSettingsCapsules.FloatingSheetHeader header = new OriGramSettingsCapsules.FloatingSheetHeader(
+                scroll, getResourceProvider(), tr(network == 0 ? R.string.WhenUsingMobileData
+                        : network == 1 ? R.string.WhenConnectedOnWiFi : R.string.WhenRoaming));
         org.telegram.ui.ActionBar.BottomSheet sheet = createDataPanel(builder);
-        sheet.setOriGramNavigationScroll(scroll);
+        header.install(sheet);
         sheet.setOriGramModalHostRequested(true);
         // Keep subcategory navigation local to the panel, not the RecyclerView.
         int[] mediaPage = {-1};
@@ -905,8 +901,6 @@ public class DataSettingsActivity extends BaseFragment {
             @Override public void run() {
                 int oldScroll = scroll.getScrollY();
                 content.removeAllViews();
-                addDataPanelTitle(content, network == 0 ? R.string.WhenUsingMobileData
-                        : network == 1 ? R.string.WhenConnectedOnWiFi : R.string.WhenRoaming);
                 populateDownloadControls(content, network, mediaPage, this);
                 scroll.post(() -> {
                     if (content.isAttachedToWindow()) scroll.scrollTo(0, oldScroll);
@@ -928,7 +922,7 @@ public class DataSettingsActivity extends BaseFragment {
             refresh.run();
         });
         if (!local.enabled) {
-            groupPanelRows(content, 1);
+            groupPanelRows(content, 0);
             return;
         }
         String[] presetLabels = {tr(R.string.AutoDownloadLow), tr(R.string.AutoDownloadMedium),
@@ -946,7 +940,7 @@ public class DataSettingsActivity extends BaseFragment {
                 }, false, true);
         traffic.setState(0, selected == 3 ? 3 : 2, selected);
         addInlineControl(content, traffic);
-        groupPanelRows(content, 1);
+        groupPanelRows(content, 0);
         int mediaStart = content.getChildCount();
         addInlineControl(content, OriGramSettingsCapsules.heading(content.getContext(), getResourceProvider(), tr(R.string.AutoDownloadTypes)));
         int[] types = {DownloadController.AUTODOWNLOAD_TYPE_PHOTO, DownloadController.AUTODOWNLOAD_TYPE_VIDEO,
@@ -1066,9 +1060,11 @@ public class DataSettingsActivity extends BaseFragment {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(16));
         scroll.addView(content, new android.widget.ScrollView.LayoutParams(-1, -2));
-        builder.setCustomView(scroll);
+        OriGramSettingsCapsules.FloatingSheetHeader header = new OriGramSettingsCapsules.FloatingSheetHeader(
+                scroll, getResourceProvider(), tr(flag == SharedConfig.SAVE_TO_GALLERY_FLAG_PEER ? R.string.SaveToGalleryPrivate
+                        : flag == SharedConfig.SAVE_TO_GALLERY_FLAG_GROUP ? R.string.SaveToGalleryGroups : R.string.SaveToGalleryChannels));
         org.telegram.ui.ActionBar.BottomSheet sheet = createDataPanel(builder);
-        sheet.setOriGramNavigationScroll(scroll);
+        header.install(sheet);
         sheet.setOriGramModalHostRequested(true);
         populateGalleryPanel(content, flag, sheet);
         showDialog(sheet);
@@ -1076,8 +1072,6 @@ public class DataSettingsActivity extends BaseFragment {
 
     private void populateGalleryPanel(LinearLayout content, int flag, org.telegram.ui.ActionBar.BottomSheet sheet) {
         content.removeAllViews();
-        addDataPanelTitle(content, flag == SharedConfig.SAVE_TO_GALLERY_FLAG_PEER ? R.string.SaveToGalleryPrivate
-                : flag == SharedConfig.SAVE_TO_GALLERY_FLAG_GROUP ? R.string.SaveToGalleryGroups : R.string.SaveToGalleryChannels);
         SaveToGallerySettingsHelper.Settings settings = SaveToGallerySettingsHelper.getSettings(flag);
         final OriGramToggleButton[] mediaToggles = new OriGramToggleButton[2];
         final OriGramSettingsCapsules.Dependency[] videoDetails = new OriGramSettingsCapsules.Dependency[1];
@@ -1095,7 +1089,7 @@ public class DataSettingsActivity extends BaseFragment {
             rebindAll();
         });
         OriGramSettingsCapsules.compactRow(content, mediaToggles[0], mediaToggles[1]);
-        View mediaRow = content.getChildAt(1);
+        View mediaRow = content.getChildAt(0);
         addSizeControl(content, tr(R.string.MaxVideoSize), settings.limitVideo,
                 SaveToGallerySettingsHelper.MAX_VIDEO_LIMIT, true, value -> {
                     settings.limitVideo = value;
@@ -1104,7 +1098,7 @@ public class DataSettingsActivity extends BaseFragment {
                 });
         View sizeControl = content.getChildAt(content.getChildCount() - 1);
         // Keep the original controls alive when changing a media type.
-        OriGramSettingsCapsules.Group mediaGroup = groupPanelRows(content, 1);
+        OriGramSettingsCapsules.Group mediaGroup = groupPanelRows(content, 0);
         videoDetails[0] = OriGramSettingsCapsules.dependentRows(mediaGroup, mediaRow, false, sizeControl);
         videoDetails[0].setExpanded(settings.saveVideo, false);
         int exceptionsStart = content.getChildCount();
