@@ -380,7 +380,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                 }
             } else if (position == autoDeleteMesages) {
                 if (getUserConfig().getGlobalTTl() >= 0) {
-                    presentFragment(new AutoDeleteMessagesActivity());
+                    AutoDeleteMessagesActivity.showPanel(this);
                 }
             } else if (position == webSessionsRow) {
                 webSessionsActivityPreload.resetFragment();
@@ -1105,7 +1105,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
             icon = privacyIcon(position);
             title = value = null;
             boolean destructive = position == contactsDeleteRow || position == paymentsClearRow;
-            boolean panel = position == botsBiometryRow;
+            boolean panel = position == botsBiometryRow || position == autoDeleteMesages;
             OriGramActionButton.Kind nextKind = destructive ? OriGramActionButton.Kind.DESTRUCTIVE
                     : panel ? OriGramActionButton.Kind.PANEL : OriGramActionButton.Kind.PAGE;
             if (button == null || kind != nextKind) {
