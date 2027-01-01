@@ -8072,11 +8072,18 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     dropdown = new OriGramDropdown(getContext(), getResourceProvider(), ogText("video_seek_interval"), labels,
                             i -> values[i] == SharedConfig.videoSeekSeconds(), i -> SharedConfig.setVideoSeekSeconds(values[i]), false, null);
                 } else if (kind == 3) {
-                    final int[] styles = SharedConfig.oriGramTransitionStyles();
-                    final String[] labels = org.telegram.ui.Components.OriGramTransitionPanel.styleLabels();
+                    final int[] styles = SharedConfig.oriGramTransitionModes();
+                    final String[] labels = org.telegram.ui.Components.OriGramTransitionPanel.modeLabels();
                     dropdown = new OriGramDropdown(getContext(), getResourceProvider(), ogText("predictive_back_style"),
-                            labels, i -> SharedConfig.getOriGramBackStyle() == styles[i],
-                            i -> SharedConfig.setOriGramBackStyle(styles[i]), false, null);
+                            labels, i -> SharedConfig.getOriGramBackStyle() == styles[i], i -> {
+                                SharedConfig.setOriGramBackStyle(styles[i]);
+                                if (styles[i] == SharedConfig.BACK_CUSTOM) {
+                                    post(() -> {
+                                        if (isAttachedToWindow() && getParentActivity() != null)
+                                            org.telegram.ui.Components.OriGramTransitionPanel.show(ThemeActivity.this);
+                                    });
+                                }
+                            }, false, null);
                 } else {
                     dropdown = new OriGramDropdown(getContext(), getResourceProvider(), getString(R.string.MicrophoneForVoiceMessages),
                             new String[]{getString(R.string.MicrophoneForVoiceMessagesBuiltIn), getString(R.string.MicrophoneForVoiceMessagesScoIfConnected)},
