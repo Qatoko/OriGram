@@ -4,6 +4,7 @@ import android.content.Context;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -18,6 +19,13 @@ public final class OriGramTransitionPanel {
                 ogText("predictive_back_depth"), ogText("predictive_back_vertical"),
                 ogText("predictive_back_book"), ogText("predictive_back_liquid"),
                 ogText("predictive_back_cube"), ogText("predictive_back_space")};
+    }
+
+    public static int[] styleIcons() {
+        return new int[]{R.drawable.ori_transition_horizontal, R.drawable.ori_transition_parallax,
+                R.drawable.ori_transition_depth, R.drawable.ori_transition_vertical,
+                R.drawable.ori_transition_book, R.drawable.ori_transition_circle,
+                R.drawable.ori_transition_cube, R.drawable.ori_transition_space};
     }
 
     public static void show(BaseFragment owner) {
@@ -38,6 +46,7 @@ public final class OriGramTransitionPanel {
         BottomSheet sheet = builder.create();
         final int[] styles = SharedConfig.oriGramTransitionStyles();
         final String[] labels = styleLabels();
+        final int[] icons = styleIcons();
         final String[] titles = {"predictive_back_enter", "predictive_back_exit", "predictive_back_system"};
         final OriGramDropdown[] rows = new OriGramDropdown[titles.length];
         for (int i = 0; i < titles.length; i++) {
@@ -45,6 +54,7 @@ public final class OriGramTransitionPanel {
             rows[i] = new OriGramDropdown(context, provider, ogText(titles[i]), labels,
                     index -> SharedConfig.getOriGramCustomTransition(scope) == styles[index],
                     index -> SharedConfig.setOriGramCustomTransition(scope, styles[index]), false, sheet);
+            rows[i].setChoiceIcons(icons);
             content.addView(rows[i], new LinearLayout.LayoutParams(-1, -2));
         }
         OriGramSettingsCapsules.wrap(content, provider, null, rows);
