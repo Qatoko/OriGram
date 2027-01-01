@@ -161,16 +161,31 @@ public final class OriGramFireworksEngine {
     // A single filled silhouette: rounded leading head, tapered trailing tip.
     // Reuse the path and orient it with the particle's instantaneous velocity.
     private static void drawDrop(Canvas canvas,float x,float y,float vx,float vy,float radius,float tail){
+        drawDrop(canvas,x,y,vx,vy,radius,tail,0f);
+    }
+
+    private static void drawDrop(Canvas canvas,float x,float y,float vx,float vy,float radius,float tail,float round){
+        paint.setStyle(Paint.Style.FILL);
+        if(round>=1f){
+            canvas.drawCircle(x,y,radius,paint);
+            return;
+        }
         float speed=(float)Math.sqrt(vx*vx+vy*vy);
         if(speed<.001f){vx=0;vy=-1;}else{vx/=speed;vy/=speed;}
         float nx=-vy,ny=vx;
+        // Morph the taper and both control handles toward the circular head.
+        float rear=tail+(radius-tail)*round;
+        float backHandle=tail*.38f+(radius-tail*.38f)*round;
+        float frontHandle=radius*round;
+        float backSide=radius*(.85f+(4f/3f-.85f)*round);
+        float frontSide=radius*(1f+round/3f);
         drop.rewind();
-        drop.moveTo(x-vx*tail,y-vy*tail);
-        drop.cubicTo(x-vx*tail*.38f+nx*radius*.85f,y-vy*tail*.38f+ny*radius*.85f,
-                x+nx*radius,y+ny*radius,x+vx*radius,y+vy*radius);
-        drop.cubicTo(x-nx*radius,y-ny*radius,
-                x-vx*tail*.38f-nx*radius*.85f,y-vy*tail*.38f-ny*radius*.85f,
-                x-vx*tail,y-vy*tail);
+        drop.moveTo(x-vx*rear,y-vy*rear);
+        drop.cubicTo(x-vx*backHandle+nx*backSide,y-vy*backHandle+ny*backSide,
+                x+vx*frontHandle+nx*frontSide,y+vy*frontHandle+ny*frontSide,x+vx*radius,y+vy*radius);
+        drop.cubicTo(x+vx*frontHandle-nx*frontSide,y+vy*frontHandle-ny*frontSide,
+                x-vx*backHandle-nx*backSide,y-vy*backHandle-ny*backSide,
+                x-vx*rear,y-vy*rear);
         drop.close();
         paint.setStyle(Paint.Style.FILL);
         canvas.drawPath(drop,paint);
@@ -221,11 +236,14 @@ public final class OriGramFireworksEngine {
                 float origin=b.origin*screen.x, height=y-screen.y;
                 float px=origin+(x-origin)*rise(t),py=screen.y+height*rise(t);
                 float vx=x-origin,vy=height;
+                // During the final ascent, the rocket contracts into a round hot core.
+                float round=clamp((t-.82f)/.14f,0f,1f);
+                round=round*round*(3f-2f*round);
                 // The fading exhaust follows the actual ascent, not a rigid line.
                 for(int j=3;j>=1;j--){
                     float earlier=t-j*.027f;
                     if(earlier<0)continue;
-                    paint.setColor(b.ink);paint.setAlpha(Math.round(100*b.opacity*(1-j*.21f)*(1-t*.6f)));
+                    paint.setColor(b.ink);paint.setAlpha(Math.round(100*b.opacity*(1-j*.21f)*(1-t*.6f)*(1-round)));
                     float r=AndroidUtilities.dpf2((1.05f-j*.15f)*1.15f);
                     drawDrop(canvas,origin+(x-origin)*rise(earlier),screen.y+height*rise(earlier),
                             vx,vy,r,AndroidUtilities.dpf2(3.5f*1.15f));
@@ -233,7 +251,7 @@ public final class OriGramFireworksEngine {
                 paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(b.ink,0xffffffff,.28f));
                 paint.setAlpha(Math.round(255*b.opacity*(1f-t*.12f)));
                 drawDrop(canvas,px,py,vx,vy,AndroidUtilities.dpf2(1.8f*1.15f),
-                        AndroidUtilities.dpf2((5f+8f*(1f-t))*1.15f));
+                        AndroidUtilities.dpf2((5f+8f*(1f-t))*1.15f),round);
             }else{
                 float t=(age-b.flight)/(float)b.life;
                 // A short, soft hot core bridges the rocket and the expanding spark cloud.
