@@ -210,9 +210,9 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
 
         inappSectionRow = rowCount++;
         inappSoundRow = rowCount++;
-        inappVibrateRow = rowCount++;
+        inappVibrateRow = inappSoundRow;
         inappPreviewRow = rowCount++;
-        inchatSoundRow = rowCount++;
+        inchatSoundRow = inappPreviewRow;
         if (Build.VERSION.SDK_INT >= 21) {
             inappPriorityRow = rowCount++;
         } else {
@@ -222,7 +222,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
 
         eventsSectionRow = rowCount++;
         contactJoinedRow = rowCount++;
-        pinnedMessageRow = rowCount++;
+        pinnedMessageRow = contactJoinedRow;
         otherSection2Row = rowCount++;
 
         otherSectionRow = rowCount++;
@@ -658,61 +658,11 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 if (button != null) {
                     ThemeBind.textColor(button, Theme.key_text_RedBold);
                 }
-            } else if (position == inappSoundRow) {
-                SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
-                SharedPreferences.Editor editor = preferences.edit();
-                enabled = preferences.getBoolean("EnableInAppSounds", true);
-                editor.putBoolean("EnableInAppSounds", !enabled);
-                editor.commit();
-            } else if (position == inappVibrateRow) {
-                SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
-                SharedPreferences.Editor editor = preferences.edit();
-                enabled = preferences.getBoolean("EnableInAppVibrate", true);
-                editor.putBoolean("EnableInAppVibrate", !enabled);
-                editor.commit();
-            } else if (position == inappPreviewRow) {
-                SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
-                SharedPreferences.Editor editor = preferences.edit();
-                enabled = preferences.getBoolean("EnableInAppPreview", true);
-                editor.putBoolean("EnableInAppPreview", !enabled);
-                editor.commit();
-            } else if (position == inchatSoundRow) {
-                SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
-                SharedPreferences.Editor editor = preferences.edit();
-                enabled = preferences.getBoolean("EnableInChatSound", true);
-                editor.putBoolean("EnableInChatSound", !enabled);
-                editor.commit();
-                getNotificationsController().setInChatSoundEnabled(!enabled);
             } else if (position == inappPriorityRow) {
                 SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
                 SharedPreferences.Editor editor = preferences.edit();
                 enabled = preferences.getBoolean("EnableInAppPopup", true);
                 editor.putBoolean("EnableInAppPopup", !enabled);
-                editor.commit();
-            } else if (position == contactJoinedRow) {
-                SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
-                SharedPreferences.Editor editor = preferences.edit();
-                enabled = preferences.getBoolean("EnableContactJoined", true);
-                MessagesController.getInstance(currentAccount).enableJoined = !enabled;
-                editor.putBoolean("EnableContactJoined", !enabled);
-                editor.commit();
-                TLMethod_account_setContactSignUpNotification req = new TLMethod_account_setContactSignUpNotification();
-                req.silent = enabled;
-                ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
-
-                });
-            } /*else if (position == storiesRow) {
-                SharedPreferences preferences = getNotificationsSettings();
-                SharedPreferences.Editor editor = preferences.edit();
-                enabled = preferences.getBoolean("EnableAllStories", true);
-                editor.putBoolean("EnableAllStories", !enabled);
-                editor.commit();
-                getNotificationsController().updateServerNotificationsSettings(NotificationsController.TYPE_PRIVATE);
-            } */else if (position == pinnedMessageRow) {
-                SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
-                SharedPreferences.Editor editor = preferences.edit();
-                enabled = preferences.getBoolean("PinnedMessages", true);
-                editor.putBoolean("PinnedMessages", !enabled);
                 editor.commit();
             } else if (position == androidAutoAlertRow) {
                 SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
@@ -1015,8 +965,62 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
     private static final int TYPE_VIBRATION_DROPDOWN = 8;
     private static final int TYPE_REPEAT_DROPDOWN = 9;
     private static final int TYPE_BADGE_CONTROLS = 10;
+    private static final int TYPE_INAPP_SOUND_PAIR = 11;
+    private static final int TYPE_INAPP_PREVIEW_PAIR = 12;
+    private static final int TYPE_EVENTS_PAIR = 13;
     private static final int[] VIBRATION_VALUES = {2, 0, 1, 3, 4};
     private static final int[] REPEAT_MINUTES = {0, 5, 10, 30, 60, 120, 240};
+
+    /** Independent preferences share a responsive row, while retaining their own callbacks. */
+    private final class NotificationPairRow extends LinearLayout {
+        private final OriGramToggleButton[] controls = new OriGramToggleButton[2];
+        private final String[] keys;
+
+        NotificationPairRow(Context context, int type) {
+            super(context);
+            setOrientation(VERTICAL);
+            setLayoutDirection(LAYOUT_DIRECTION_LTR);
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            int[] labels;
+            if (type == TYPE_INAPP_SOUND_PAIR) {
+                keys = new String[]{"EnableInAppSounds", "EnableInAppVibrate"};
+                labels = new int[]{R.string.InAppSounds, R.string.InAppVibrate};
+            } else if (type == TYPE_INAPP_PREVIEW_PAIR) {
+                keys = new String[]{"EnableInAppPreview", "EnableInChatSound"};
+                labels = new int[]{R.string.InAppPreview, R.string.InChatSound};
+            } else {
+                keys = new String[]{"EnableContactJoined", "PinnedMessages"};
+                labels = new int[]{R.string.ContactJoined, R.string.PinnedMessages};
+            }
+            for (int i = 0; i < controls.length; i++) {
+                final int index = i;
+                OriGramToggleButton button = controls[i] = new OriGramToggleButton(context, resourceProvider, getString(labels[i]));
+                button.setOnClickListener(v -> {
+                    SharedPreferences prefs = MessagesController.getNotificationsSettings(currentAccount);
+                    boolean enabled = !prefs.getBoolean(keys[index], true);
+                    if (type == TYPE_EVENTS_PAIR && index == 0) {
+                        getMessagesController().enableJoined = enabled;
+                    }
+                    prefs.edit().putBoolean(keys[index], enabled).commit();
+                    if (type == TYPE_INAPP_PREVIEW_PAIR && index == 1) {
+                        getNotificationsController().setInChatSoundEnabled(enabled);
+                    } else if (type == TYPE_EVENTS_PAIR && index == 0) {
+                        TLMethod_account_setContactSignUpNotification req = new TLMethod_account_setContactSignUpNotification();
+                        req.silent = !enabled;
+                        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {});
+                    }
+                    refresh();
+                });
+                addView(button, new LinearLayout.LayoutParams(-1, -2));
+            }
+            OriGramSettingsCapsules.compactRow(this, controls);
+        }
+
+        void refresh() {
+            SharedPreferences prefs = MessagesController.getNotificationsSettings(currentAccount);
+            for (int i = 0; i < controls.length; i++) controls[i].setChecked(prefs.getBoolean(keys[i], true));
+        }
+    }
 
     private final class BadgeControlsRow extends LinearLayout {
         private final OriGramToggleButton show, muted, messages;
@@ -1143,7 +1147,8 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
-            return holder.itemView instanceof CapsuleRow || holder.itemView instanceof DropdownRow; // Keep interactive row hosts enabled.
+            return holder.itemView instanceof CapsuleRow || holder.itemView instanceof DropdownRow
+                    || holder.itemView instanceof BadgeControlsRow || holder.itemView instanceof NotificationPairRow;
         }
 
         @Override
@@ -1166,6 +1171,11 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     view.setTag(RecyclerListView.TAG_NOT_SECTION);
                     view.setLayoutParams(new RecyclerView.LayoutParams(-1, dp(8)));
                     break;
+                case TYPE_INAPP_SOUND_PAIR:
+                case TYPE_INAPP_PREVIEW_PAIR:
+                case TYPE_EVENTS_PAIR:
+                    view = new NotificationPairRow(mContext, viewType);
+                    break;
                 case TYPE_BADGE_CONTROLS:
                     view = new BadgeControlsRow(mContext);
                     break;
@@ -1183,6 +1193,12 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
 
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
+            if (holder.itemView instanceof NotificationPairRow) {
+                NotificationPairRow row = (NotificationPairRow) holder.itemView;
+                OriGramSettingsCapsules.applyRowInsets(row, position + 1 >= rowCount || getItemViewType(position + 1) == 4);
+                row.refresh();
+                return;
+            }
             if (holder.itemView instanceof BadgeControlsRow) {
                 ((BadgeControlsRow) holder.itemView).refresh(false);
                 return;
@@ -1226,26 +1242,14 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 case 1: {
                     CapsuleRow checkCell = (CapsuleRow) holder.itemView;
                     SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
-                    if (position == inappSoundRow) {
-                        checkCell.setTextAndCheck(getString(R.string.InAppSounds), preferences.getBoolean("EnableInAppSounds", true), true);
-                    } else if (position == inappVibrateRow) {
-                        checkCell.setTextAndCheck(getString(R.string.InAppVibrate), preferences.getBoolean("EnableInAppVibrate", true), true);
-                    } else if (position == inappPreviewRow) {
-                        checkCell.setTextAndCheck(getString(R.string.InAppPreview), preferences.getBoolean("EnableInAppPreview", true), true);
-                    } else if (position == inappPriorityRow) {
+                    if (position == inappPriorityRow) {
                         checkCell.setTextAndValueAndCheck(getString(R.string.InAppPopup), getString(R.string.InAppPopupInfo), preferences.getBoolean("EnableInAppPopup", true), true, false);
-                    } else if (position == contactJoinedRow) {
-                        checkCell.setTextAndCheck(getString("ContactJoined", R.string.ContactJoined), preferences.getBoolean("EnableContactJoined", true), true);
-                    } else if (position == pinnedMessageRow) {
-                        checkCell.setTextAndCheck(getString("PinnedMessages", R.string.PinnedMessages), preferences.getBoolean("PinnedMessages", true), false);
                     } else if (position == androidAutoAlertRow) {
                         checkCell.setTextAndCheck("Android Auto", preferences.getBoolean("EnableAutoNotifications", false), true);
                     } else if (position == notificationsServiceRow) {
                         checkCell.setTextAndValueAndCheck(getString("NotificationsService", R.string.NotificationsService), getString("NotificationsServiceInfo", R.string.NotificationsServiceInfo), preferences.getBoolean("pushService", getMessagesController().config.keepAliveService.get()), true, true);
                     } else if (position == notificationsServiceConnectionRow) {
                         checkCell.setTextAndValueAndCheck(getString("NotificationsServiceConnection", R.string.NotificationsServiceConnection), getString("NotificationsServiceConnectionInfo", R.string.NotificationsServiceConnectionInfo), preferences.getBoolean("pushConnection", getMessagesController().config.backgroundConnection.get()), true, true);
-                    } else if (position == inchatSoundRow) {
-                        checkCell.setTextAndCheck(getString("InChatSound", R.string.InChatSound), preferences.getBoolean("EnableInChatSound", true), true);
                     } else if (position == callsVibrateRow) {
                         checkCell.setTextAndCheck(getString("Vibrate", R.string.Vibrate), preferences.getBoolean("EnableCallVibrate", true), true);
                     } else if (position == accountsAllRow) {
@@ -1385,6 +1389,9 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
 
         @Override
         public int getItemViewType(int position) {
+            if (position == inappSoundRow) return TYPE_INAPP_SOUND_PAIR;
+            if (position == inappPreviewRow) return TYPE_INAPP_PREVIEW_PAIR;
+            if (position == contactJoinedRow) return TYPE_EVENTS_PAIR;
             if (position == badgeNumberShowRow) return TYPE_BADGE_CONTROLS;
             if (position == pushProviderRow) return TYPE_PUSH_DROPDOWN;
             if (position == callsVibrateRow) return TYPE_VIBRATION_DROPDOWN;
@@ -1393,9 +1400,8 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     position == callsSectionRow || position == badgeNumberSection || position == inappSectionRow ||
                     position == notificationsSectionRow || position == accountsSectionRow) {
                 return 0;
-            } else if (position == inappSoundRow || position == inappVibrateRow || position == notificationsServiceConnectionRow ||
-                    position == inappPreviewRow || position == contactJoinedRow || position == pinnedMessageRow ||
-                    position == notificationsServiceRow || position == inappPriorityRow || position == inchatSoundRow ||
+            } else if (position == notificationsServiceConnectionRow ||
+                    position == notificationsServiceRow || position == inappPriorityRow ||
                     position == androidAutoAlertRow || position == accountsAllRow) {
                 return 1;
             } else if (position == resetNotificationsRow) {
