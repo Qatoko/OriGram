@@ -989,7 +989,8 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
         updateColors();
         updateRows();
 
-        if (!oriGramTabbed) backgroundView.imageView.startEnterAnimation(-180, 200);
+        if (oriGramTabbed) updateOriGramTabArtwork();
+        else backgroundView.imageView.startEnterAnimation(-180, 200);
         if (forcePremium) {
             AndroidUtilities.runOnUIThread(() -> getMediaDataController().loadPremiumPromo(false), 400);
         }
