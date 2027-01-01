@@ -1464,6 +1464,65 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         }
     }
 
+    private final Matrix pagePerspectiveMatrix = new Matrix();
+    private final Path pageRoundedPath = new Path();
+    private final float[] pageSourceCorners = new float[8], pageTargetCorners = new float[8];
+
+    /** Project two neighboring cube faces, or independent floating screens, without snapshots. */
+    private boolean drawSpatialPageChild(Canvas canvas, View child, long drawingTime, int width,
+                                         boolean top, float p, float direction, boolean cube) {
+        final float left = child.getLeft(), right = child.getRight();
+        final float upper = child.getTop(), lower = child.getBottom();
+        final float cx = (left + right) * .5f, cy = (upper + lower) * .5f;
+        final float halfWidth = (right - left) * .5f, halfHeight = (lower - upper) * .5f;
+        if (halfWidth <= 0f || halfHeight <= 0f) return false;
+        if (!top) canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundGray));
+        final float movement = top ? p : 1f - p;
+        if (movement >= .9999f) return false;
+        if (movement <= .0001f) {
+            canvas.translate(-child.getTranslationX(), 0f);
+            return super.drawChild(canvas, child, drawingTime);
+        }
+
+        final float angle = cube ? (float) (Math.PI * .5 * p)
+                : (float) Math.toRadians(18f * Math.min(1f, 2f * movement) * (top ? 1f : -1f));
+        final float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
+        final float distance = width * 2.4f;
+        final float scale = cube ? 1f : 1f - .20f * Math.min(1f, movement * 2f);
+        final float shift = cube ? 0f : direction * width * (top ? p : -(1f - p));
+        // A face facing away from the camera must not paint over its neighbor.
+        if (cube && (top ? cos : sin) * (distance + halfWidth) <= halfWidth) return false;
+        for (int i = 0; i < 4; i++) {
+            final float x = i == 0 || i == 3 ? -halfWidth : halfWidth;
+            final float y = i < 2 ? -halfHeight : halfHeight;
+            pageSourceCorners[2 * i] = cx + x;
+            pageSourceCorners[2 * i + 1] = cy + y;
+            final float u = x * direction;
+            final float px, z;
+            if (cube) {
+                px = top ? u * cos + halfWidth * sin : -halfWidth * cos + u * sin;
+                z = top ? -u * sin + halfWidth * cos : halfWidth * sin + u * cos;
+            } else {
+                px = u * scale * cos;
+                z = -u * scale * sin;
+            }
+            final float perspective = distance / (distance + (cube ? halfWidth : 0f) - z);
+            pageTargetCorners[2 * i] = cx + shift + direction * px * perspective;
+            pageTargetCorners[2 * i + 1] = cy + y * scale * perspective;
+        }
+        pagePerspectiveMatrix.reset();
+        if (!pagePerspectiveMatrix.setPolyToPoly(pageSourceCorners, 0, pageTargetCorners, 0, 4)) return false;
+        canvas.concat(pagePerspectiveMatrix);
+        if (!cube) {
+            final float radius = Math.min(dp(28) * Math.min(1f, movement * 4f), Math.min(halfWidth, halfHeight));
+            pageRoundedPath.rewind();
+            pageRoundedPath.addRoundRect(left, upper, right, lower, radius, radius, Path.Direction.CW);
+            canvas.clipPath(pageRoundedPath);
+        }
+        canvas.translate(-child.getTranslationX(), 0f);
+        return super.drawChild(canvas, child, drawingTime);
+    }
+
     private boolean drawOriGramPageChild(Canvas canvas, View child, long drawingTime, int width,
                                         View front, int style, float progress) {
         final float p = Utilities.clamp01(progress);
@@ -1473,6 +1532,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         final boolean top = child == front;
         if (top && p >= .9999f) return false;
         final float direction = predictiveBackLeft ? 1f : -1f;
+        if (style == SharedConfig.BACK_CUBE || style == SharedConfig.BACK_SPACE) {
+            return drawSpatialPageChild(canvas, child, drawingTime, width, top, p, direction, style == SharedConfig.BACK_CUBE);
+        }
         if (style == SharedConfig.BACK_TELEGRAM) {
             canvas.translate(direction * width * (top ? p : -(1f - p)), 0f);
         } else if (style == SharedConfig.BACK_PARALLAX) {
