@@ -1,24 +1,28 @@
 package org.telegram.ui;
 
 import android.content.Context;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
-import org.telegram.ui.ActionBar.BottomSheet;
-import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.ui.ActionBar.BaseFragment;
-import org.telegram.ui.Cells.HeaderCell;
-import org.telegram.ui.Cells.TextInfoPrivacyCell;
-import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.OriGramActionButton;
+import org.telegram.ui.Components.OriGramDropdown;
+import org.telegram.ui.Components.OriGramSettingsCapsules;
+import org.telegram.ui.Components.OriGramVoicePresetSheet;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.utils.recorder.audio.AudioRecordingSession;
 import org.telegram.utils.settings.SharedSettings;
@@ -26,17 +30,11 @@ import org.telegram.utils.settings.SharedSettings;
 /** OriGram sound settings. */
 public class AudioRecorderSettingsActivity extends BaseFragment {
     private static final int TYPE_HEADER = 0;
-    private static final int TYPE_VALUE = 1;
-    private static final int TYPE_INFO = 2;
-
-    private static final int ROW_GENERAL_HEADER = 0;
-    private static final int ROW_NOISE_SUPPRESSION = 1;
-    private static final int ROW_VOICE_EFFECTS = 2;
-    private static final int ROW_GENERAL_INFO = 3;
-    private static final int ROW_COUNT = 4;
+    private static final int TYPE_NOISE = 1;
+    private static final int TYPE_EFFECTS = 2;
+    private static final int TYPE_INFO = 3;
 
     private RecyclerListView listView;
-    private ListAdapter adapter;
 
     @Override
     protected boolean useSimpleActionBar() {
@@ -51,9 +49,7 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
-                if (id == -1) {
-                    finishFragment();
-                }
+                if (id == -1) finishFragment();
             }
         });
 
@@ -61,123 +57,99 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
         fragmentView = frameLayout;
 
         listView = new RecyclerListView(context);
-        listView.setSectionsDrawBackground(true);
-        listView.setSections();
         listView.setLayoutManager(new LinearLayoutManager(context));
         listView.setVerticalScrollBarEnabled(false);
-        listView.setAdapter(adapter = new ListAdapter(context));
-        listView.setOnItemClickListener((view, position) -> onRowClicked(position));
+        listView.setAdapter(new ListAdapter());
+        OriGramSettingsCapsules.install(listView, getResourceProvider(), type -> type != TYPE_INFO);
         frameLayout.addView(listView, LayoutHelper.createFrame(
-                LayoutHelper.MATCH_PARENT,
-                LayoutHelper.MATCH_PARENT
-        ));
+                LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         return fragmentView;
     }
 
-    private void onRowClicked(int position) {
-        if (position == ROW_NOISE_SUPPRESSION) {
-            showNoiseSuppressionChoice();
-        } else if (position == ROW_VOICE_EFFECTS && getParentActivity() != null) {
-            showDialog(new org.telegram.ui.Components.OriGramVoicePresetSheet(getParentActivity(), getResourceProvider()));
-        }
-    }
-
-    private void showNoiseSuppressionChoice() {
-        if (getParentActivity() == null) return;
-        BottomSheet.Builder builder = new BottomSheet.Builder(getParentActivity(), false, getResourceProvider());
-        builder.setTitle(LocaleController.getString(R.string.AudioRecorderNoiseSuppression));
-        builder.setItems(new CharSequence[]{
-                LocaleController.getString(R.string.AudioRecorderNoiseSuppressionOff),
-                LocaleController.getString(R.string.AudioRecorderNoiseSuppressionRNNoise)
-        }, (dialog, index) -> {
-            SharedSettings.audioRecorderNoiseSuppression.set(index == 0
-                    ? AudioRecordingSession.NoiseSuppression.DISABLED
-                    : AudioRecordingSession.NoiseSuppression.RNNOISE);
-            adapter.notifyItemChanged(ROW_NOISE_SUPPRESSION);
-        });
-        BottomSheet sheet = builder.create();
-        sheet.setOriGramDragHandle(true);
-        sheet.setOriGramModalHostRequested(true);
-        showDialog(sheet);
-    }
-
-    private static String noiseSuppressionLabel(
-            AudioRecordingSession.NoiseSuppression noiseSuppression
-    ) {
-        return LocaleController.getString(noiseSuppression
-                == AudioRecordingSession.NoiseSuppression.RNNOISE
-                ? R.string.AudioRecorderNoiseSuppressionRNNoise
-                : R.string.AudioRecorderNoiseSuppressionOff);
+    private boolean noiseSuppressionEnabled() {
+        return SharedSettings.audioRecorderNoiseSuppression.get()
+                == AudioRecordingSession.NoiseSuppression.RNNOISE;
     }
 
     private class ListAdapter extends RecyclerListView.SelectionAdapter {
-        private final Context context;
-
-        private ListAdapter(Context context) {
-            this.context = context;
-        }
-
         @Override
         public int getItemCount() {
-            return ROW_COUNT;
+            return 4;
         }
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
-            return holder.getAdapterPosition() == ROW_NOISE_SUPPRESSION || holder.getAdapterPosition() == ROW_VOICE_EFFECTS;
+            return false; // Shared controls handle their own touch and accessibility.
+        }
+
+        @Override
+        public int getItemViewType(int position) {
+            return position;
         }
 
         @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            View view;
-            if (viewType == TYPE_HEADER) {
-                view = new HeaderCell(context);
-            } else if (viewType == TYPE_VALUE) {
-                view = new TextSettingsCell(context);
+            Context context = parent.getContext();
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            if (viewType == TYPE_INFO) {
+                row.setPadding(AndroidUtilities.dp(18), AndroidUtilities.dp(4),
+                        AndroidUtilities.dp(18), AndroidUtilities.dp(8));
             } else {
-                view = new TextInfoPrivacyCell(context);
+                OriGramSettingsCapsules.applyRowInsets(row, false);
             }
-            view.setLayoutParams(new RecyclerView.LayoutParams(
-                    RecyclerView.LayoutParams.MATCH_PARENT,
-                    RecyclerView.LayoutParams.WRAP_CONTENT
-            ));
-            return new RecyclerListView.Holder(view);
+
+            View control;
+            switch (viewType) {
+                case TYPE_HEADER:
+                    control = OriGramSettingsCapsules.heading(context, getResourceProvider(),
+                            LocaleController.getString(R.string.AudioRecorderSettings));
+                    break;
+                case TYPE_NOISE:
+                    control = new OriGramDropdown(context, getResourceProvider(),
+                            LocaleController.getString(R.string.AudioRecorderNoiseSuppression),
+                            new String[]{
+                                    LocaleController.getString(R.string.AudioRecorderNoiseSuppressionOff),
+                                    LocaleController.getString(R.string.AudioRecorderNoiseSuppressionRNNoise)
+                            }, index -> index == (noiseSuppressionEnabled() ? 1 : 0),
+                            index -> SharedSettings.audioRecorderNoiseSuppression.set(index == 0
+                                    ? AudioRecordingSession.NoiseSuppression.DISABLED
+                                    : AudioRecordingSession.NoiseSuppression.RNNOISE),
+                            false, null);
+                    break;
+                case TYPE_EFFECTS:
+                    OriGramActionButton effects = new OriGramActionButton(context, getResourceProvider(),
+                            OriGramActionButton.Kind.PANEL, OriGramSettingsStrings.ogText("voice_effect_manage"));
+                    effects.setOnClickListener(v -> {
+                        if (getParentActivity() != null) {
+                            showDialog(new OriGramVoicePresetSheet(getParentActivity(), getResourceProvider()));
+                        }
+                    });
+                    control = effects;
+                    break;
+                default:
+                    TextView info = new TextView(context);
+                    info.setText(LocaleController.getString(R.string.AudioRecorderGeneralInfo));
+                    info.setTextSize(OriGramSettingsCapsules.CONTROL_VALUE_SP);
+                    info.setTextColor(OriGramSettingsCapsules.secondaryTextColor(getResourceProvider()));
+                    info.setGravity(Gravity.CENTER);
+                    control = info;
+                    break;
+            }
+            row.addView(control, new LinearLayout.LayoutParams(-1, -2));
+            row.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            return new RecyclerListView.Holder(row);
         }
 
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-            if (holder.getItemViewType() == TYPE_HEADER) {
-                ((HeaderCell) holder.itemView).setText(LocaleController.getString(R.string.AudioRecorderSettings));
-            } else if (holder.getItemViewType() == TYPE_VALUE) {
-                TextSettingsCell cell = (TextSettingsCell) holder.itemView;
-                if (position == ROW_VOICE_EFFECTS) {
-                    cell.setText(OriGramSettingsStrings.ogText("voice_effect_manage"), false);
-                    return;
-                }
-                cell.setTextAndValue(
-                        LocaleController.getString(R.string.AudioRecorderNoiseSuppression),
-                        noiseSuppressionLabel(
-                                SharedSettings.audioRecorderNoiseSuppression.get()
-                        ),
-                        true
-                );
-            } else {
-                ((TextInfoPrivacyCell) holder.itemView).setText(
-                        LocaleController.getString(R.string.AudioRecorderGeneralInfo)
-                );
+            if (holder.getItemViewType() == TYPE_NOISE) {
+                OriGramDropdown dropdown = (OriGramDropdown) ((LinearLayout) holder.itemView).getChildAt(0);
+                dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
+                dropdown.refresh();
             }
-        }
-
-        @Override
-        public int getItemViewType(int position) {
-            if (position == ROW_GENERAL_HEADER) {
-                return TYPE_HEADER;
-            }
-            if (position == ROW_NOISE_SUPPRESSION || position == ROW_VOICE_EFFECTS) {
-                return TYPE_VALUE;
-            }
-            return TYPE_INFO;
         }
     }
 
