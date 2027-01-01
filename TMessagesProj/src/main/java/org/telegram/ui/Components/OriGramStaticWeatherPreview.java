@@ -81,8 +81,18 @@ public final class OriGramStaticWeatherPreview {
             }
             appendCellMasks(chat, cell, messages, media);
         }
-        if(OriGramSnowEngine.fallEnabled()){
-            int save=c.save();clip(c,OriGramSnowEngine.SNOW);
+        drawWeather(c, host, true);
+    }
+
+    public static void drawBackground(Canvas c, View wallpaper) {
+        drawWeather(c, wallpaper, false);
+    }
+
+    private static void drawWeather(Canvas c, View host, boolean foreground) {
+        float w=host.getWidth(), h=host.getHeight();
+        if(w<=0||h<=0)return;
+        if (OriGramSnowEngine.overInterface(OriGramSnowEngine.SNOW) == foreground && (OriGramSnowEngine.fallEnabled())) {
+            int save=c.save();
             int type=OriGramSnowEngine.getParticleType(), count=Math.min(100,Math.max(8,OriGramSnowEngine.getIntensity()/3));
             for(int i=0;i<count;i++){
                 float x=rand(i,1)*w,y=rand(i,2)*h,r=dp(1f+rand(i,3)*1.3f);
@@ -91,8 +101,8 @@ public final class OriGramStaticWeatherPreview {
                 else{color(OriGramSnowEngine.snowTint(0xcceaf6ff,i));c.drawCircle(x,y,r,p);}
             }c.restoreToCount(save);
         }
-        if(OriGramFloodEngine.getOption(0)||OriGramFloodEngine.getWaterPercent()>0){
-            int save=c.save();clip(c,OriGramSnowEngine.RAIN);
+        if (OriGramSnowEngine.overInterface(OriGramSnowEngine.RAIN) == foreground && (OriGramFloodEngine.getOption(0)||OriGramFloodEngine.getWaterPercent()>0)) {
+            int save=c.save();
             if(OriGramFloodEngine.getOption(0)) for(int i=0;i<Math.min(70,Math.max(8,OriGramFloodEngine.getRainIntensity()/2));i++){
                 float x=rand(i,4)*w,y=rand(i,5)*h;line(c,x,y,x-dp(2),y+dp(8+rand(i,6)*12),.8f,0xaa9bd9ff);
             }
@@ -102,35 +112,37 @@ public final class OriGramStaticWeatherPreview {
                 if(OriGramFloodEngine.getOption(7)){float x=w*.73f; color(0xffffd247);c.drawOval(x-dp(12),y-dp(5),x+dp(12),y+dp(8),p);c.drawCircle(x+dp(8),y-dp(7),dp(6),p);color(0xffff9134);c.drawOval(x+dp(11),y-dp(8),x+dp(18),y-dp(4),p);color(0xff332715);c.drawCircle(x+dp(10),y-dp(8),dp(1),p);}
             }c.restoreToCount(save);
         }
-        if(OriGramLeafEngine.enabled()){
-            int save=c.save();clip(c,OriGramSnowEngine.LEAVES);
+        if (OriGramSnowEngine.overInterface(OriGramSnowEngine.LEAVES) == foreground && (OriGramLeafEngine.enabled())) {
+            int save=c.save();
             int[] colors={0xffd69035,0xffc05838,0xffe8b84c,0xff83a953,0xffeda4bb};
             for(int i=0;i<18;i++){float x=rand(i,8)*w,y=rand(i,9)*h; if(OriGramLeafEngine.getOption(1)&&i<5)y=h-dp(5+rand(i,10)*7);
                 int s=c.save();c.translate(x,y);c.rotate(rand(i,11)*360);float r=dp(3+rand(i,12)*4);color(OriGramLeafEngine.getPalette()==4?OriGramDecorColors.color(OriGramDecorColors.LEAVES,i):colors[i%colors.length]);c.drawOval(-r,-r*1.7f,r,r*1.7f,p);line(c,0,-r*1.4f,0,r*1.8f,.55f,0x88614125);c.restoreToCount(s);}
             c.restoreToCount(save);
         }
-        if(OriGramFogEngine.enabled()){
-            int save=c.save();clip(c,OriGramSnowEngine.FOG);
+        if (OriGramSnowEngine.overInterface(OriGramSnowEngine.FOG) == foreground && (OriGramFogEngine.enabled())) {
+            int save=c.save();
             int tint=OriGramFogEngine.getStyle()==3?(OriGramDecorColors.color(OriGramDecorColors.FOG)&0xffffff):OriGramFogEngine.getStyle()==1?0xb9d7ed:OriGramFogEngine.getStyle()==2?0xead8c2:0xd8dce1;
             int alpha=Math.min(180,Math.max(0,OriGramFogEngine.getValue(0)*2));
             color(0xffffffff);p.setShader(new LinearGradient(0,0,0,h,new int[]{(OriGramDecorColors.usesSaved(OriGramDecorColors.FOG)?OriGramDecorColors.color(OriGramDecorColors.FOG,19)&0xffffff:tint)|(alpha<<24),(OriGramDecorColors.usesSaved(OriGramDecorColors.FOG)?OriGramDecorColors.color(OriGramDecorColors.FOG,23)&0xffffff:tint)|(alpha/3<<24),(OriGramDecorColors.usesSaved(OriGramDecorColors.FOG)?OriGramDecorColors.color(OriGramDecorColors.FOG,41)&0xffffff:tint)|(alpha<<24)},null,Shader.TileMode.CLAMP));c.drawRect(0,0,w,h,p);p.setShader(null);
             c.restoreToCount(save);
         }
-        if(OriGramFrostEngine.enabled()){
-            int save=c.save();clip(c,OriGramSnowEngine.FROST);
+        if (OriGramSnowEngine.overInterface(OriGramSnowEngine.FROST) == foreground && (OriGramFrostEngine.enabled())) {
+            int save=c.save();
             int alpha=Math.min(210,OriGramFrostEngine.getMaximum()*2);if(alpha>0){
             color(0xffffffff);p.setShader(new LinearGradient(0,0,w,0,new int[]{0xbedcf0|(alpha<<24),0x0fbaddef,0xbedcf0|(alpha<<24)},null,Shader.TileMode.CLAMP));c.drawRect(0,0,w,h,p);p.setShader(null);
             for(int i=0;i<24;i++){float y=rand(i,13)*h,x=i%2==0?0:w,dx=(i%2==0?1:-1)*dp(6+rand(i,14)*22);line(c,x,y,x+dx,y+dp(4),.7f,0xbbe8f8ff);line(c,x+dx*.5f,y+dp(2),x+dx*.8f,y-dp(6),.5f,0x99e8f8ff);}
             }
             c.restoreToCount(save);
         }
-        if (OriGramFireworksEngine.enabled()) {
-            int save=c.save();clip(c,OriGramSnowEngine.FIREWORKS);
+        if (OriGramSnowEngine.overInterface(OriGramSnowEngine.FIREWORKS) == foreground && (OriGramFireworksEngine.enabled())) {
+            int save=c.save();
             OriGramFireworksEngine.drawFrozen(c,w,h);c.restoreToCount(save);
         }
-        int stormSave=c.save();clip(c,OriGramSnowEngine.STORM);
-        OriGramStormEngine.drawFrozenBolt(c, host.getWidth(), host.getHeight());
-        c.restoreToCount(stormSave);
+        if (OriGramSnowEngine.overInterface(OriGramSnowEngine.STORM) == foreground) {
+            int stormSave=c.save();
+            OriGramStormEngine.drawFrozenBolt(c, host.getWidth(), host.getHeight());
+            c.restoreToCount(stormSave);
+        }
     }
     private OriGramStaticWeatherPreview(){}
 }
