@@ -114,6 +114,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     protected boolean useSmoothKeyboard;
 
     protected Runnable startAnimationRunnable;
+    private Runnable cancelSheetFirstFrame;
     private int layoutCount;
 
     private boolean dismissed;
@@ -2293,7 +2294,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         }
         // No artificial Back delay: if the opening is already on screen,
         // finish its lifecycle and let the finger take over its visible frame.
-        final boolean opening = currentSheetAnimationType == 1;
+        final boolean opening = currentSheetAnimationType == 1 || startAnimationRunnable != null || cancelSheetFirstFrame != null;
         final float visibleY = containerView == null ? 0f : containerView.getTranslationY();
         final int visibleDim = backDrawable.getAlpha();
         if (startAnimationRunnable != null) {
@@ -2301,6 +2302,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             Runnable pending = startAnimationRunnable;
             AndroidUtilities.cancelRunOnUIThread(pending);
             pending.run();
+        }
+        if (cancelSheetFirstFrame != null) {
+            cancelSheetFirstFrame.run();
+            cancelSheetFirstFrame = null;
+            startOpenAnimation();
         }
         if (currentSheetAnimationType == 1 && currentSheetAnimation != null) {
             currentSheetAnimation.end();
@@ -2471,7 +2477,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     return;
                 }
                 startAnimationRunnable = null;
-                startOpenAnimation();
+                cancelSheetFirstFrame = org.telegram.ui.Components.OriGramPreviewTransition.afterFirstFrame(container, () -> {
+                    cancelSheetFirstFrame = null;
+                    if (!dismissed) startOpenAnimation();
+                });
             }
         }, delay);
     }
@@ -2738,6 +2747,14 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     protected void cancelSheetAnimation() {
+        if (cancelSheetFirstFrame != null) {
+            cancelSheetFirstFrame.run();
+            cancelSheetFirstFrame = null;
+        }
+        if (startAnimationRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(startAnimationRunnable);
+            startAnimationRunnable = null;
+        }
         if (currentSheetAnimation != null) {
             currentSheetAnimation.cancel();
             currentSheetAnimation = null;
