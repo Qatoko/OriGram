@@ -256,6 +256,11 @@ public class ViewPagerFixed extends FrameLayout {
         return scrollToPosition(page, false);
     }
 
+    /** Visual direction can differ from adapter order in reorderable navigation. */
+    protected boolean isForwardTapTransition(int from, int to) {
+        return from < to;
+    }
+
     /** Standard tap animation with optional notification deferral. */
     public boolean scrollToPosition(int page, boolean deferNotifications) {
         if (deferNotifications && (startedTracking || tabsAnimationInProgress || manualScrolling != null
@@ -271,7 +276,7 @@ public class ViewPagerFixed extends FrameLayout {
             manualScrolling = null;
         }
 
-        boolean forward = currentPosition < page;
+        boolean forward = isForwardTapTransition(currentPosition, page);
         animatingForward = forward;
         nextPosition = page;
         if (deferNotifications) notificationsLocker.lock();
