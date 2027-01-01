@@ -11,6 +11,51 @@ import java.util.function.BooleanSupplier;
 public final class OriGramPreviewTransition {
     private OriGramPreviewTransition() {}
 
+    /**
+     * Let measure/layout and the first traversal complete before starting a clock.
+     * The deadline is a fallback for windows which do not dispatch a pre-draw,
+     * not an extra delay on the normal path. Callers own transition validity.
+     */
+    public static Runnable afterFirstFrame(View host, Runnable start) {
+        final class Gate implements Runnable {
+            androidx.core.view.OneShotPreDrawListener listener;
+            boolean finished;
+
+            void arm() {
+                if (host.isAttachedToWindow()) {
+                    listener = androidx.core.view.OneShotPreDrawListener.add(host, () -> {
+                        listener = null;
+                        if (!finished) host.postOnAnimation(this);
+                    });
+                    host.invalidate();
+                } else {
+                    host.postOnAnimation(this);
+                }
+                org.telegram.messenger.AndroidUtilities.runOnUIThread(this, 120);
+            }
+
+            void cancel() {
+                if (finished) return;
+                finished = true;
+                if (listener != null) {
+                    listener.removeListener();
+                    listener = null;
+                }
+                host.removeCallbacks(this);
+                org.telegram.messenger.AndroidUtilities.cancelRunOnUIThread(this);
+            }
+
+            @Override public void run() {
+                if (finished) return;
+                cancel();
+                start.run();
+            }
+        }
+        Gate gate = new Gate();
+        gate.arm();
+        return gate::cancel;
+    }
+
     public static final int OPEN_DURATION = 300;
     /** Local artwork and labels use the same short transition as preview changes. */
     public static final long CONTENT_DURATION = 180L;
