@@ -525,7 +525,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             title.setGravity(Gravity.CENTER);
             title.setTypeface(AndroidUtilities.bold());
             title.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-            FrameLayout.LayoutParams titleParams = new FrameLayout.LayoutParams(-1, -1);
+            title.setCapsuleStyle(getResourceProvider());
+            FrameLayout.LayoutParams titleParams = new FrameLayout.LayoutParams(-1, dp(40), Gravity.CENTER);
             titleParams.leftMargin = titleParams.rightMargin = dp(52);
             title.setSingleLine(true);
             title.setEllipsize(TextUtils.TruncateAt.END);
@@ -564,7 +565,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             commonButton.setClickable(true);
             commonButton.setFocusable(true);
             commonButton.setOnClickListener(v -> switchEffect((pendingEffect >= 0 ? pendingEffect : current) == COMMON ? selectedEffect : COMMON));
-            FrameLayout.LayoutParams commonParams = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+            OriGramPreviewEditor.styleHeaderCapsule(commonButton, getResourceProvider());
+            FrameLayout.LayoutParams commonParams = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.RIGHT | Gravity.CENTER_VERTICAL);
             header.addView(commonButton, commonParams);
             resetButton = new OriGramPreviewEditor.ResetButton(context, getResourceProvider());
             resetButton.setOnClickListener(v -> { if (bodyMorph != null) return; if (resetMode) setResetMode(false); else showResetMenu(); });
@@ -651,6 +653,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             scroll.setClipToPadding(false);
             scroll.setVerticalScrollBarEnabled(false);
             addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+            floatHeaderAboveScroll(strip, scroll, dp(OriGramPreviewEditor.TAB_HEIGHT + OriGramPreviewLayout.TAB_BOTTOM_DP));
             setResetHold((x, y) -> {
                 View control = findResetTarget(scroll, x, y);
                 if (control == null || !OriGramPreviewEditor.resetHit(control, x, y)
@@ -734,6 +737,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             stripSurface.setColor(tabSurfaceColor());
             if (scroll != null) org.telegram.ui.Components.OriGramSettingsCapsules.refreshGroups(scroll);
             headerTitle.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+            headerTitle.setCapsuleStyle(getResourceProvider());
+            OriGramPreviewEditor.styleHeaderCapsule(commonButton, getResourceProvider());
             resetButton.updateColors();
             applyTabColorFrame();
         }
