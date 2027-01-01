@@ -809,6 +809,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private View backgroundView;
     private boolean removeActionBarExtraHeight;
     private Runnable animationRunnable;
+    private Runnable cancelFirstTransitionFrame;
 
     private float animationProgress;
     private long lastFrameTime;
@@ -2108,10 +2109,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             }
             currentAnimation = null;
         }
-        if (animationRunnable != null) {
-            AndroidUtilities.cancelRunOnUIThread(animationRunnable);
-            animationRunnable = null;
-        }
+        cancelLayoutFrame();
         setAlpha(1.0f);
         containerView.setAlpha(1.0f);
         containerView.setScaleX(1.0f);
@@ -2201,28 +2199,36 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         containerViewBack.setVisibility(View.INVISIBLE);
     }
 
+    private void cancelLayoutFrame() {
+        if (cancelFirstTransitionFrame != null) {
+            cancelFirstTransitionFrame.run();
+            cancelFirstTransitionFrame = null;
+        }
+        if (animationRunnable != null) {
+            removeCallbacks(animationRunnable);
+            AndroidUtilities.cancelRunOnUIThread(animationRunnable);
+            animationRunnable = null;
+        }
+    }
+
     private void startLayoutAnimation(final boolean open, final boolean first, final boolean preview) {
         if (first) {
+            cancelLayoutFrame();
             animationProgress = 0.0f;
-            lastFrameTime = System.nanoTime() / 1000000;
         }
-        AndroidUtilities.runOnUIThread(animationRunnable = new Runnable() {
+        animationRunnable = new Runnable() {
             @Override
             public void run() {
-                if (animationRunnable != this) {
+                if (animationRunnable != this || !transitionAnimationInProgress) {
                     return;
                 }
                 animationRunnable = null;
+                cancelFirstTransitionFrame = null;
                 if (first) {
                     transitionAnimationStartTime = System.currentTimeMillis();
                 }
                 long newTime = System.nanoTime() / 1000000;
-                long dt = newTime - lastFrameTime;
-                if (dt > 40 && first) {
-                    dt = 0;
-                } else if (dt > 18) {
-                    dt = 18;
-                }
+                long dt = first ? 0 : Math.max(0, Math.min(18, newTime - lastFrameTime));
                 lastFrameTime = newTime;
                 float duration = oriGramPageTransition?oriGramPageDuration(oriGramPageStyle, open):preview && open ? 190.0f : 150.0f;
                 animationProgress += dt / duration;
@@ -2318,7 +2324,12 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     onAnimationEndCheck(false);
                 }
             }
-        });
+        };
+        if (first) {
+            cancelFirstTransitionFrame = org.telegram.ui.Components.OriGramPreviewTransition.afterFirstFrame(this, animationRunnable);
+        } else {
+            postOnAnimation(animationRunnable);
+        }
     }
 
     @Override
@@ -3703,6 +3714,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     private void onOpenAnimationEnd() {
         if (transitionAnimationInProgress && onOpenAnimationEndRunnable != null) {
+            cancelLayoutFrame();
             transitionAnimationInProgress = false;
             layoutToIgnore = null;
             transitionAnimationPreviewMode = false;
