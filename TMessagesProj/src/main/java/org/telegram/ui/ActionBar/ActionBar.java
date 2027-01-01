@@ -66,6 +66,7 @@ import org.telegram.ui.Components.ChatAvatarContainer;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.EllipsizeSpanAnimator;
 import org.telegram.ui.Components.FireworksEffect;
+import org.telegram.ui.Components.OriGramNativeHolidayEffects;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.SectionsScrollView;
 import org.telegram.ui.Components.SnowflakesEffect;
@@ -130,7 +131,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     private SnowflakesEffect snowflakesEffect;
     private FireworksEffect fireworksEffect;
     private Paint.FontMetricsInt fontMetricsInt;
-    private boolean manualStart;
+    private int holidayParticleSelection, holidayModeRevision = -1;
+    private long lastHolidayParticleFrame = Long.MIN_VALUE;
     private Rect rect;
 
     private int titleRightMargin;
@@ -473,6 +475,12 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         if (supportsHolidayImage) {
             fontMetricsInt = new Paint.FontMetricsInt();
             rect = new Rect();
+            if (isAttachedToWindow()) OriGramNativeHolidayEffects.register(this);
+        } else {
+            OriGramNativeHolidayEffects.unregister(this);
+            snowflakesEffect = null;
+            fireworksEffect = null;
+            holidayParticleSelection = 0;
         }
         invalidate();
     }
@@ -498,19 +506,14 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     public boolean onInterceptTouchEvent(MotionEvent ev) {
         if (supportsHolidayImage && !titleOverlayShown && !LocaleController.isRTL && ev.getAction() == MotionEvent.ACTION_DOWN) {
             Drawable drawable = Theme.getCurrentHolidayDrawable();
-            if (drawable != null && drawable.getBounds().contains((int) ev.getX(), (int) ev.getY())) {
-                manualStart = true;
-                if (snowflakesEffect == null) {
-                    fireworksEffect = null;
-                    snowflakesEffect = new SnowflakesEffect(0);
-                    titleTextView[0].invalidate();
-                    invalidate();
-                } else {
-                    snowflakesEffect = null;
-                    fireworksEffect = new FireworksEffect();
-                    titleTextView[0].invalidate();
-                    invalidate();
-                }
+            if (drawable != null && drawable.getBounds().contains((int) ev.getX(), (int) ev.getY())
+                    && OriGramNativeHolidayEffects.getMode(OriGramNativeHolidayEffects.SNOW) == OriGramNativeHolidayEffects.SEASONAL
+                    && OriGramNativeHolidayEffects.getMode(OriGramNativeHolidayEffects.FIREWORKS) == OriGramNativeHolidayEffects.SEASONAL
+                    && OriGramNativeHolidayEffects.isActive(OriGramNativeHolidayEffects.FIREWORKS)) {
+                // Preserve the original hat shortcut, only for calendar-controlled particles.
+                holidayParticleSelection = holidayParticleSelection == 2 ? 1 : 2;
+                holidayModeRevision = OriGramNativeHolidayEffects.revision();
+                invalidate();
             }
         }
         return interceptTouchEventListener != null && interceptTouchEventListener.onTouch(this, ev) || super.onInterceptTouchEvent(ev);
@@ -557,26 +560,43 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                     }
                 }
 
-                if (Theme.canStartHolidayAnimation()) {
-                    if (snowflakesEffect == null) {
-                        snowflakesEffect = new SnowflakesEffect(0);
-                    }
-                } else if (!manualStart) {
-                    if (snowflakesEffect != null) {
-                        snowflakesEffect = null;
-                    }
-                }
-                if (snowflakesEffect != null) {
-                    snowflakesEffect.onDraw(this, canvas);
-                } else if (fireworksEffect != null) {
-                    fireworksEffect.onDraw(this, canvas);
-                }
+            }
+            if (lastHolidayParticleFrame != drawingTime) {
+                lastHolidayParticleFrame = drawingTime;
+                drawNativeHolidayParticles(canvas);
             }
         }
         if (clip) {
             canvas.restore();
         }
         return result;
+    }
+
+    private void drawNativeHolidayParticles(Canvas canvas) {
+        int revision = OriGramNativeHolidayEffects.revision();
+        if (holidayModeRevision != revision) {
+            holidayModeRevision = revision;
+            holidayParticleSelection = 0;
+        }
+        boolean snow = OriGramNativeHolidayEffects.isActive(OriGramNativeHolidayEffects.SNOW);
+        boolean fireworks = OriGramNativeHolidayEffects.isActive(OriGramNativeHolidayEffects.FIREWORKS);
+        if (!fireworks) holidayParticleSelection = 0;
+        if (holidayParticleSelection != 0 && fireworks) {
+            snow = holidayParticleSelection == 1;
+            fireworks = holidayParticleSelection == 2;
+        }
+        if (snow) {
+            if (snowflakesEffect == null) snowflakesEffect = new SnowflakesEffect(0);
+            snowflakesEffect.onDraw(this, canvas);
+        } else {
+            snowflakesEffect = null;
+        }
+        if (fireworks) {
+            if (fireworksEffect == null) fireworksEffect = new FireworksEffect();
+            fireworksEffect.onDraw(this, canvas);
+        } else {
+            fireworksEffect = null;
+        }
     }
 
     @Override
@@ -2247,6 +2267,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        if (supportsHolidayImage) OriGramNativeHolidayEffects.register(this);
         attached = true;
         updateAttachState();
         if (actionModeVisible) {
@@ -2267,6 +2288,11 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        OriGramNativeHolidayEffects.unregister(this);
+        snowflakesEffect = null;
+        fireworksEffect = null;
+        holidayParticleSelection = 0;
+        lastHolidayParticleFrame = Long.MIN_VALUE;
         attached = false;
         updateAttachState();
         if (actionModeVisible) {

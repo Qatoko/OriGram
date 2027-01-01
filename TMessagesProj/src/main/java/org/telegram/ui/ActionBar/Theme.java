@@ -8,6 +8,8 @@
 
 package org.telegram.ui.ActionBar;
 
+import org.telegram.ui.Components.OriGramNativeHolidayEffects;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.LocaleController.getString;
@@ -2128,8 +2130,6 @@ public class Theme {
     public static boolean dialogs_archiveAvatarDrawableRecolored;
     private static int dialogs_holidayDrawableOffsetX;
     private static int dialogs_holidayDrawableOffsetY;
-    private static long lastHolidayCheckTime;
-    private static boolean canStartHolidayAnimation;
 
     public static RLottieDrawable dialogs_swipeMuteDrawable;
     public static RLottieDrawable dialogs_swipeUnmuteDrawable;
@@ -4408,7 +4408,7 @@ public class Theme {
     }
 
     public static boolean canStartHolidayAnimation() {
-        return canStartHolidayAnimation;
+        return OriGramNativeHolidayEffects.isActive(OriGramNativeHolidayEffects.SNOW);
     }
 
     public static int getEventType() {
@@ -4431,26 +4431,12 @@ public class Theme {
     }
 
     public static Drawable getCurrentHolidayDrawable() {
-        if ((System.currentTimeMillis() - lastHolidayCheckTime) >= 60 * 1000) {
-            lastHolidayCheckTime = System.currentTimeMillis();
-            Calendar calendar = Calendar.getInstance();
-            calendar.setTimeInMillis(System.currentTimeMillis());
-            int monthOfYear = calendar.get(Calendar.MONTH);
-            int dayOfMonth = calendar.get(Calendar.DAY_OF_MONTH);
-            int minutes = calendar.get(Calendar.MINUTE);
-            int hour = calendar.get(Calendar.HOUR_OF_DAY);
-            if (monthOfYear == 0 && dayOfMonth == 1 && hour <= 23) {
-                canStartHolidayAnimation = true;
-            } else {
-                canStartHolidayAnimation = false;
-            }
-            if (dialogs_holidayDrawable == null) {
-                if (monthOfYear == 11 && dayOfMonth >= (BuildVars.DEBUG_PRIVATE_VERSION ? 29 : 31) && dayOfMonth <= 31 || monthOfYear == 0 && dayOfMonth == 1) {
-                    dialogs_holidayDrawable = ApplicationLoader.applicationContext.getResources().getDrawable(R.drawable.newyear);
-                    dialogs_holidayDrawableOffsetX = -dp(3);
-                    dialogs_holidayDrawableOffsetY = -dp(-7);
-                }
-            }
+        if (!OriGramNativeHolidayEffects.isActive(OriGramNativeHolidayEffects.HAT)) return null;
+        if (dialogs_holidayDrawable == null) {
+            dialogs_holidayDrawable = ApplicationLoader.applicationContext.getResources().getDrawable(R.drawable.newyear);
+            dialogs_holidayDrawableOffsetX = -dp(3);
+            dialogs_holidayDrawableOffsetY = dp(7);
+            setDrawableColorByKey(dialogs_holidayDrawable, key_actionBarDefaultTitle);
         }
         return dialogs_holidayDrawable;
     }

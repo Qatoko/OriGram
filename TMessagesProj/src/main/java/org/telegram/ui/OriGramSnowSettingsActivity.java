@@ -51,6 +51,7 @@ import org.telegram.ui.Components.OriGramFrostEngine;
 import org.telegram.ui.Components.OriGramLeafEngine;
 import org.telegram.ui.Components.OriGramFogEngine;
 import org.telegram.ui.Components.OriGramFireworksEngine;
+import org.telegram.ui.Components.OriGramNativeHolidayEffects;
 import org.telegram.ui.Components.OriGramDecorColors;
 import org.telegram.ui.Components.OriGramDecorColorSheet;
 import org.telegram.ui.Components.OriGramSheetMotion;
@@ -1149,7 +1150,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         if (key.startsWith("weather_haptic_")) return R.drawable.ori_native_weather_haptics;
         if (key.startsWith("weather_audio_")) return R.drawable.settings_sounds;
         switch (key) {
+            case "native_holiday_snow":
             case "snow_fall": return R.drawable.ori_trial_snow;
+            case "native_holiday_fireworks": return R.drawable.ori_native_fireworks;
+            case "native_holiday_hat": return R.drawable.newyear;
             case "flood_rain_enabled": case "flood_glass_drops": return R.drawable.ori_native_rain;
             case "weather_storm": return R.drawable.ori_native_storm;
             case "weather_frost": return R.drawable.ori_native_frost;
@@ -1429,6 +1433,19 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             density.setCompact(true);
         }
         buildFireworksPanel(context,panel);
+        buildNativeHolidayPanel(context,panel);
+    }
+
+    private void buildNativeHolidayPanel(Context context, LinearLayout panel) {
+        section(context, panel, "native_holiday_effects");
+        String[] choices = {text("native_holiday_seasonal"), text("native_holiday_always"), text("native_holiday_off")};
+        String[] labels = {"native_holiday_snow", "native_holiday_fireworks", "native_holiday_hat"};
+        for (int i = 0; i < labels.length; i++) {
+            final int effect = i;
+            addSelector(context, panel, labels[i], choices,
+                    () -> OriGramNativeHolidayEffects.getMode(effect),
+                    mode -> OriGramNativeHolidayEffects.setMode(effect, mode));
+        }
     }
 
     private void buildFireworksPanel(Context context, LinearLayout panel) {

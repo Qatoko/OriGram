@@ -1,5 +1,12 @@
 {
   "en": {
+    "native_holiday_effects": "Telegram effects",
+    "native_holiday_snow": "Snow",
+    "native_holiday_fireworks": "Fireworks",
+    "native_holiday_hat": "New Year hat",
+    "native_holiday_seasonal": "By date",
+    "native_holiday_always": "Always",
+    "native_holiday_off": "Off",
     "loading_devices": "Loading devices…",
     "loading_web_sessions": "Loading web sessions…",
     "sessions_load_failed": "Couldn't load sessions. Tap to retry.",
@@ -539,6 +546,13 @@
     "smooth_section_transitions": "Smooth transitions between sections"
   },
   "ru": {
+    "native_holiday_effects": "Эффекты Telegram",
+    "native_holiday_snow": "Снег",
+    "native_holiday_fireworks": "Салют",
+    "native_holiday_hat": "Новогодняя шапочка",
+    "native_holiday_seasonal": "По времени",
+    "native_holiday_always": "Всегда",
+    "native_holiday_off": "Выключено",
     "loading_devices": "Загрузка устройств…",
     "loading_web_sessions": "Загрузка веб-сеансов…",
     "sessions_load_failed": "Не удалось загрузить сеансы. Нажмите, чтобы повторить.",
