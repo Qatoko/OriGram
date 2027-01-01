@@ -237,7 +237,12 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
     }
 
     private static long lastTotalSizeCalculatedTime;
-    private static Long lastTotalSizeCalculated;
+    private static volatile Long lastTotalSizeCalculated;
+
+    /** Read the last measurement without starting another directory scan. */
+    public static Long getCachedTotalSize() {
+        return lastTotalSizeCalculated;
+    }
     private static Long lastDeviceTotalSize, lastDeviceTotalFreeSize;
 
     public static void calculateTotalSize(Utilities.Callback<Long> onDone) {
