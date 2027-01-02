@@ -988,6 +988,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public void cleanup() {
+        for (OriGramPendingTextEdit state : oriGramPendingTextEdits.values()) state.cancelled = true;
+        oriGramPendingTextEdits.clear();
         delayedMessages.clear();
         unsentMessages.clear();
         sendingMessages.clear();
@@ -1595,6 +1597,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             if (object.isQuickReply()) {
                 topicId = object.getQuickReplyId();
             }
+            oriGramCancelPendingText(object.messageOwner.random_id);
             TLRPC.Message sendingMessage = removeFromSendingMessages(object.getId(), object.scheduled);
             if (sendingMessage != null) {
                 getConnectionsManager().cancelRequest(sendingMessage.reqId, true);
@@ -7728,12 +7731,89 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
      * A snapshot of one not-yet-dispatched, ordinary upload. The UI holds this
      * only while its caption editor is open. Never cancel and resend here.
      */
+    // Text has no upload phase. Once the send request is dispatched, keep its
+    // identity and defer a requested edit until Telegram assigns a real ID.
+    private static final class OriGramPendingTextEdit {
+        final long randomId;
+        final long dialogId;
+        final String originalText;
+        final boolean noWebpage;
+        int serverId;
+        boolean cancelled;
+        boolean submitted;
+        String editedText;
+        ArrayList<TLRPC.MessageEntity> editedEntities;
+
+        OriGramPendingTextEdit(MessageObject object, TLRPC.TL_messages_sendMessage request) {
+            randomId = request.random_id;
+            dialogId = object.getDialogId();
+            originalText = request.message;
+            noWebpage = request.no_webpage;
+        }
+    }
+
+    private final HashMap<Long, OriGramPendingTextEdit> oriGramPendingTextEdits = new HashMap<>();
+
+    private OriGramPendingTextEdit oriGramTrackPendingText(TLMethod<?> request, MessageObject object, boolean scheduled) {
+        if (!(request instanceof TLRPC.TL_messages_sendMessage) || scheduled
+                || object.getId() >= 0 || object.type != MessageObject.TYPE_TEXT
+                || !object.isOutOwner() || !object.isMediaEmpty() || object.isEphemeral()
+                || object.isQuickReply() || object.messageOwner.rich_message != null
+                || object.messageOwner.fwd_from != null || object.messageOwner.grouped_id != 0
+                || DialogObject.isEncryptedDialog(object.getDialogId())) return null;
+        final TLRPC.TL_messages_sendMessage textRequest = (TLRPC.TL_messages_sendMessage) request;
+        if (textRequest.random_id == 0 || textRequest.random_id != object.messageOwner.random_id
+                || textRequest.message == null || textRequest.ephemeralReceiverBotId != 0
+                || textRequest.allow_paid_stars != 0 || textRequest.suggested_post != null
+                || (textRequest.flags & (1024 | 131072)) != 0) return null;
+        final OriGramPendingTextEdit state = new OriGramPendingTextEdit(object, textRequest);
+        oriGramPendingTextEdits.put(state.randomId, state);
+        return state;
+    }
+
+    private void oriGramCancelPendingText(long randomId) {
+        final OriGramPendingTextEdit state = oriGramPendingTextEdits.remove(randomId);
+        if (state != null) state.cancelled = true;
+    }
+
+    private void oriGramConfirmPendingText(OriGramPendingTextEdit state, int serverId) {
+        if (state == null || state.cancelled || oriGramPendingTextEdits.get(state.randomId) != state) return;
+        oriGramPendingTextEdits.remove(state.randomId);
+        if (serverId <= 0) {
+            state.cancelled = true;
+            return;
+        }
+        state.serverId = serverId;
+        if (state.submitted) oriGramDispatchPendingTextEdit(state);
+    }
+
+    private void oriGramDispatchPendingTextEdit(OriGramPendingTextEdit state) {
+        if (state.cancelled || state.serverId <= 0 || state.editedText == null) return;
+        final TLMethod_messages_editMessage request = new TLMethod_messages_editMessage();
+        request.peer = getMessagesController().getInputPeer(state.dialogId);
+        request.id = state.serverId;
+        request.message = state.editedText;
+        request.no_webpage = state.noWebpage;
+        request.entities = state.editedEntities;
+        request.flags |= 8;
+        state.editedText = null;
+        state.editedEntities = null;
+        getConnectionsManager().sendRequest(request, (response, error) -> {
+            if (error == null && response instanceof TLGen_Updates) {
+                getMessagesController().processUpdates((TLGen_Updates) response, false);
+            } else if (error != null && !"MESSAGE_NOT_MODIFIED".equals(error.text)) {
+                AndroidUtilities.runOnUIThread(() -> AlertsCreator.processError(currentAccount, error, null, request));
+            }
+        });
+    }
+
     public static final class OriGramUploadCaption {
         public final String text;
         private final MessageObject object;
         private final TLObject request;
         private final TLGen_InputSingleMedia albumItem;
         private final ArrayList<Long> albumMembers;
+        private final OriGramPendingTextEdit pendingText;
         public final boolean album;
 
         public MessageObject getMessageObject() { return object; }
@@ -7745,6 +7825,17 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             albumMembers = null;
             album = false;
             this.text = request.message == null ? "" : request.message;
+            pendingText = null;
+        }
+
+        private OriGramUploadCaption(MessageObject object, OriGramPendingTextEdit state) {
+            this.object = object;
+            request = null;
+            albumItem = null;
+            albumMembers = null;
+            album = false;
+            pendingText = state;
+            text = state.originalText;
         }
 
         private OriGramUploadCaption(MessageObject object, TLMethod_messages_sendMultiMedia request,
@@ -7755,6 +7846,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             albumMembers = members;
             album = true;
             this.text = item.message == null ? "" : item.message;
+            pendingText = null;
         }
     }
 
@@ -7767,7 +7859,15 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 || selected.scheduled || selected.isEphemeral() || selected.isSecretMedia()
                 || DialogObject.isEncryptedDialog(selected.getDialogId())
                 || selected.messageOwner.fwd_from != null
-                || selected.messageOwner.reqId != 0 || selected.messageOwner.random_id == 0
+                || selected.messageOwner.random_id == 0) return null;
+        if (selected.type == MessageObject.TYPE_TEXT && selected.isMediaEmpty()) {
+            final OriGramPendingTextEdit state = oriGramPendingTextEdits.get(selected.messageOwner.random_id);
+            return state != null && !state.cancelled && !state.submitted
+                    && state.dialogId == selected.getDialogId()
+                    && TextUtils.equals(state.originalText, selected.messageOwner.message)
+                    ? new OriGramUploadCaption(selected, state) : null;
+        }
+        if (selected.messageOwner.reqId != 0
                 || (selected.type != MessageObject.TYPE_PHOTO && selected.type != MessageObject.TYPE_VIDEO
                     && selected.type != MessageObject.TYPE_FILE && selected.type != MessageObject.TYPE_MUSIC)) return null;
         if (selected.messageOwner.grouped_id != 0) return oriGramGetAlbumUploadCaption(selected);
@@ -7864,8 +7964,20 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public boolean oriGramApplyUploadCaption(OriGramUploadCaption snapshot, String caption, ArrayList<TLRPC.MessageEntity> entities) {
-        if (snapshot == null || caption == null
-                || caption.codePointCount(0, caption.length()) > getMessagesController().getCaptionMaxLengthLimit()) return false;
+        if (snapshot == null || caption == null) return false;
+        if (snapshot.pendingText != null) {
+            final OriGramPendingTextEdit state = snapshot.pendingText;
+            if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()
+                    || state.cancelled || state.submitted || TextUtils.isEmpty(caption)
+                    || caption.codePointCount(0, caption.length()) > getMessagesController().getMaxMessageLength()
+                    || (state.serverId <= 0 && oriGramPendingTextEdits.get(state.randomId) != state)) return false;
+            state.submitted = true;
+            state.editedText = caption;
+            state.editedEntities = entities == null ? new ArrayList<>() : new ArrayList<>(entities);
+            if (state.serverId > 0) oriGramDispatchPendingTextEdit(state);
+            return true;
+        }
+        if (caption.codePointCount(0, caption.length()) > getMessagesController().getCaptionMaxLengthLimit()) return false;
         final OriGramUploadCaption live = oriGramGetUploadCaption(snapshot.object);
         if (live == null || live.request != snapshot.request || live.albumItem != snapshot.albumItem
                 || !java.util.Objects.equals(live.albumMembers, snapshot.albumMembers)
@@ -8342,6 +8454,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             return;
         }
 
+        final OriGramPendingTextEdit oriGramPendingText = oriGramTrackPendingText(req, msgObj, scheduled);
         newMsgObj.reqId = getConnectionsManager().sendRequest(req, (response, error) -> {
             if (error != null && (req instanceof TLRPC.TL_messages_sendMedia || req instanceof TLMethod_ephemeral_sendMessage || req instanceof TLMethod_messages_editMessage || req instanceof TLMethod_messages_addPollAnswer) && FileRefController.isFileRefError(error.text)) {
                 if (FileRefController.isFileRefErrorCover(error.text)) {
@@ -8714,6 +8827,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             newMsgObj.errorNewPriceStars = 0;
                             newMsgObj.errorAllowedPriceStars = 0;
                             if (scheduled != currentSchedule) {
+                                if (oriGramPendingText != null) oriGramCancelPendingText(oriGramPendingText.randomId);
                                 final boolean finalCurrentSchedule = currentSchedule;
                                 ArrayList<Integer> messageIds = new ArrayList<>();
                                 messageIds.add(oldId);
@@ -8757,6 +8871,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                         getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer2, oldId, newMsgObj.id, newMsgObj, newMsgObj.dialog_id, 0L, existFlags, scheduled);
                                         processSentMessage(oldId);
                                         removeFromSendingMessages(oldId, scheduled);
+                                        oriGramConfirmPendingText(oriGramPendingText, newMsgObj.id);
                                     });
                                 });
                             }
@@ -8766,6 +8881,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         isSentError = true;
                     }
                     if (isSentError) {
+                        if (oriGramPendingText != null) oriGramCancelPendingText(oriGramPendingText.randomId);
                         getMessagesStorage().markMessageAsSendError(newMsgObj, scheduled ? 1 : 0);
                         newMsgObj.send_state = MessageObject.MESSAGE_SEND_STATE_SEND_ERROR;
                         if (error != null && error.text != null && error.text.startsWith("ALLOW_PAYMENT_REQUIRED_")) {
