@@ -17506,7 +17506,8 @@ public class MessagesStorage extends BaseController {
                                     // message IDs. The old file may still belong to another slot, and
                                     // cancelling its download here leaves that slot with a stale thumb.
                                     // Let normal cache eviction handle replaced album media instead.
-                                    final boolean keepAlbumMediaCache = oldMessage.grouped_id != 0
+                                    final boolean keepAlbumMediaCache = (oldMessage.grouped_id != 0
+                                            || org.telegram.ui.Components.OriGramPublishedAlbumReorder.isExchangingSlot(currentAccount, dialogId, message.id))
                                             && oldMessage.grouped_id == message.grouped_id
                                             && oldMessage.media != null && message.media != null
                                             && oldMessage.media.ttl_seconds == 0 && message.media.ttl_seconds == 0
