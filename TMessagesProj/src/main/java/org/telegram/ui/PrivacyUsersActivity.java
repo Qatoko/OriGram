@@ -878,7 +878,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                 for (int i = line == 0 ? 0 : 3; i < (line == 0 ? 3 : 5); i++) {
                     final int category = 1 << i;
                     OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(),
-                            i == 2 ? bulkText("Удал.", "Deleted") : labels[i]);
+                            labels[i]);
                     button.setTextSize(12);
                     button.setLabelIcon(icons[i]);
                     button.setContentDescription(labels[i]);
