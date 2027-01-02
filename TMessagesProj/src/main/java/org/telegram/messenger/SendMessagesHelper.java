@@ -3689,6 +3689,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public int editRichMessage(MessageObject messageObject, TLGen_RichMessage rich, ArrayList<TLGen_InputUser> users, final BaseFragment fragment, boolean onlyCheckbox) {
+        return editRichMessage(messageObject, rich, users, fragment, onlyCheckbox, 0);
+    }
+
+    private int editRichMessage(MessageObject messageObject, TLGen_RichMessage rich, ArrayList<TLGen_InputUser> users,
+            final BaseFragment fragment, boolean onlyCheckbox, long pendingEditTaskId) {
         if (messageObject == null || rich == null || messageObject.messageOwner == null) {
             return 0;
         }
@@ -3726,7 +3731,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
         messageObject.messageOwner.rich_message = rich;
         messageObject.messageOwner.send_state = MessageObject.MESSAGE_SEND_STATE_EDITING;
-        final int reqId = sendEditRichMessageRequest(req, messageObject, fragment, onlyCheckbox);
+        final int reqId = sendEditRichMessageRequest(req, messageObject, fragment, onlyCheckbox, pendingEditTaskId);
         notifyRichMessageEditing(messageObject);
         return reqId;
     }
@@ -3748,7 +3753,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
     }
 
-    private int sendEditRichMessageRequest(final TLMethod_messages_editMessage req, final MessageObject messageObject, final BaseFragment fragment, final boolean onlyCheckbox) {
+    private int sendEditRichMessageRequest(final TLMethod_messages_editMessage req, final MessageObject messageObject,
+            final BaseFragment fragment, final boolean onlyCheckbox, final long pendingEditTaskId) {
         final int reqId = getConnectionsManager().sendRequest(req, (response, error) -> {
             if (error == null) {
                 if (onlyCheckbox && messageObject != null) {
@@ -3756,7 +3762,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 }
                 getMessagesController().processUpdates((TLGen_Updates) response, false);
                 AndroidUtilities.runOnUIThread(() -> onRichEditFinished(messageObject, false));
-            } else if (FileRefController.isFileRefError(error.text) && requestRichMessageFileReference(messageObject, req, error.text, () -> sendEditRichMessageRequest(req, messageObject, fragment, onlyCheckbox))) {
+                if (pendingEditTaskId != 0) getMessagesStorage().removePendingTask(pendingEditTaskId);
+            } else if ("MESSAGE_NOT_MODIFIED".equals(error.text) && pendingEditTaskId != 0) {
+                getMessagesStorage().removePendingTask(pendingEditTaskId);
+                AndroidUtilities.runOnUIThread(() -> onRichEditFinished(messageObject, true));
+            } else if (FileRefController.isFileRefError(error.text) && requestRichMessageFileReference(messageObject, req, error.text, () -> sendEditRichMessageRequest(req, messageObject, fragment, onlyCheckbox, pendingEditTaskId))) {
 
             } else {
                 AndroidUtilities.runOnUIThread(() -> onRichEditFinished(messageObject, true));
@@ -7894,6 +7904,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (text.codePointCount(0, text.length()) > getMessagesController().getCaptionMaxLengthLimit()) return false;
         final ArrayList<TLRPC.MessageEntity> entities = parsed == null ? new ArrayList<>() : new ArrayList<>(parsed);
         final HashMap<String, String> mediaParams = params == null ? new HashMap<>() : new HashMap<>(params);
+        if (state.serverId <= 0) {
+            final long taskId = oriGramSavePendingMedia(state, photo, document, videoInfo, path, cover,
+                    mediaParams, spoiler, parent, text, entities);
+            if (taskId == 0) return false;
+            state.captionTaskId = taskId;
+        }
         state.submitted = true;
         state.pendingMediaEdit = confirmed -> {
             confirmed.editingMessage = text;
@@ -7901,6 +7917,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             // Native edit pipeline handles upload, conversion, media paths,
             // rollback and the final messages.editMessage request.
             editMessage(confirmed, null, photo, videoInfo, document, path, cover, mediaParams, false, spoiler, parent);
+            oriGramRetireNativeEditTask(state, confirmed);
         };
         if (state.serverId > 0) oriGramDispatchPendingEdit(state);
         return true;
@@ -7982,6 +7999,304 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         } finally {
             payload.cleanup();
             if (data != null) data.reuse();
+        }
+    }
+
+    private static byte[] oriGramSerializeEditObject(TLObject object) {
+        final SerializedData data = new SerializedData();
+        try {
+            object.serializeToStream(data);
+            return data.toByteArray();
+        } finally {
+            data.cleanup();
+        }
+    }
+
+    private long oriGramSaveAssetEdit(OriGramPendingEdit state, SerializedData body) {
+        NativeByteBuffer buffer = null;
+        final SerializedData envelope = new SerializedData();
+        try {
+            envelope.writeInt32(ORIGRAM_PENDING_CAPTION_TASK);
+            envelope.writeInt32(2);
+            envelope.writeInt64(state.dialogId);
+            envelope.writeInt64(state.randomId);
+            envelope.writeByteArray(body.toByteArray());
+            final byte[] bytes = envelope.toByteArray();
+            buffer = new NativeByteBuffer(bytes.length);
+            buffer.writeBytes(bytes);
+            final long taskId = getMessagesStorage().createPendingTask(buffer);
+            if (taskId != 0) buffer = null;
+            return taskId;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return 0;
+        } finally {
+            envelope.cleanup();
+            if (buffer != null) buffer.reuse();
+        }
+    }
+
+    private long oriGramSavePendingMedia(OriGramPendingEdit state, TLRPC.TL_photo photo,
+            TLRPC.TL_document document, VideoEditedInfo videoInfo, String path, TLRPC.PhotoSize cover,
+            HashMap<String, String> params, boolean spoiler, Object parent,
+            String caption, ArrayList<TLRPC.MessageEntity> entities) {
+        final SerializedData body = new SerializedData();
+        try {
+            body.writeInt32(1);
+            body.writeInt32(state.mediaType);
+            body.writeBool(state.groupId != 0);
+            body.writeString(state.originalText);
+            body.writeByteArray(state.originalEntities);
+            body.writeString(caption);
+            body.writeByteArray(oriGramEntitySignature(entities));
+            body.writeBool(spoiler);
+            body.writeBool(photo != null);
+            if (photo != null) photo.serializeToStream(body);
+            else document.serializeToStream(body);
+            body.writeString(path == null ? "" : path);
+            body.writeBool(videoInfo != null);
+            if (videoInfo != null) {
+                body.writeString(videoInfo.getString());
+                body.writeInt64(videoInfo.estimatedSize);
+                body.writeInt64(videoInfo.estimatedDuration);
+            }
+            if (cover instanceof ImageLoader.PhotoSizeFromPhoto) {
+                body.writeInt32(2);
+                ((ImageLoader.PhotoSizeFromPhoto) cover).photo.serializeToStream(body);
+            } else if (cover != null) {
+                body.writeInt32(1);
+                cover.serializeToStream(body);
+            } else {
+                body.writeInt32(0);
+            }
+            body.writeInt32(params.size());
+            for (java.util.Map.Entry<String, String> entry : params.entrySet()) {
+                body.writeString(entry.getKey());
+                body.writeString(entry.getValue() == null ? "" : entry.getValue());
+            }
+            body.writeString(parent instanceof String ? (String) parent : "");
+            return oriGramSaveAssetEdit(state, body);
+        } catch (Exception e) {
+            FileLog.e(e);
+            return 0;
+        } finally {
+            body.cleanup();
+        }
+    }
+
+    private long oriGramSavePendingArticle(OriGramPendingEdit state, TLGen_RichMessage original,
+            TLGen_RichMessage edited, ArrayList<TLGen_InputUser> users) {
+        if (original == null) return 0;
+        final SerializedData body = new SerializedData();
+        try {
+            body.writeInt32(2);
+            body.writeByteArray(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(oriGramSerializeEditObject(original)));
+            edited.serializeToStream(body);
+            body.writeInt32(users == null ? 0 : users.size());
+            if (users != null) {
+                for (TLGen_InputUser user : users) user.serializeToStream(body);
+            }
+            return oriGramSaveAssetEdit(state, body);
+        } catch (Exception e) {
+            FileLog.e(e);
+            return 0;
+        } finally {
+            body.cleanup();
+        }
+    }
+
+    private boolean oriGramRestoredEditTargetMatches(TLRPC.Message message, long dialogId, long randomId) {
+        return message != null && message.random_id == randomId
+                && MessageObject.getDialogId(message) == dialogId
+                && !DialogObject.isEncryptedDialog(dialogId) && message.id != 0;
+    }
+
+    private void oriGramRestoreEditState(OriGramPendingEdit state, TLRPC.Message message) {
+        if (oriGramPendingEdits.containsKey(state.randomId)) return;
+        state.editorExposed = true;
+        state.submitted = true;
+        if (message.id > 0) {
+            state.serverId = message.id;
+            state.confirmedMessage = message;
+            oriGramDispatchPendingEdit(state);
+        } else {
+            oriGramPendingEdits.put(state.randomId, state);
+        }
+    }
+
+    // Before replaying an edit of an already acknowledged message, check its
+    // current server revision, not just the possibly stale cached row.
+    void oriGramVerifyRecoveredEditTarget(TLRPC.Message cached, Utilities.Callback<TLRPC.Message> ready) {
+        if (cached == null) return;
+        if (cached.id < 0 || cached.send_state == MessageObject.MESSAGE_SEND_STATE_EDITING) {
+            ready.run(cached);
+            return;
+        }
+        final long dialogId = MessageObject.getDialogId(cached);
+        final ArrayList<TLGen_InputMessage> ids = new ArrayList<>();
+        ids.add(MessagesController.getInputMessage(cached.id));
+        final TLMethod<?> request;
+        if (cached.peer_id != null && cached.peer_id.channel_id != 0) {
+            final TLMethod_channels_getMessages req = new TLMethod_channels_getMessages();
+            req.channel = getMessagesController().getInputChannel(cached.peer_id.channel_id);
+            req.id = ids;
+            request = req;
+        } else {
+            final TLMethod_messages_getMessages req = new TLMethod_messages_getMessages();
+            req.id = ids;
+            request = req;
+        }
+        getConnectionsManager().sendRequest(request, (response, error) -> {
+            if (error != null || !(response instanceof TLGen_messages_Messages)) return;
+            final TLGen_messages_Messages result = (TLGen_messages_Messages) response;
+            AndroidUtilities.runOnUIThread(() -> {
+                getMessagesController().putUsers(result.users, false);
+                getMessagesController().putChats(result.chats, false);
+                for (TLRPC.Message message : result.messages) {
+                    if (message.id != cached.id || MessageObject.getDialogId(message) != dialogId
+                            || message instanceof TLRPC.TL_messageEmpty) continue;
+                    message.random_id = cached.random_id;
+                    message.send_state = MessageObject.MESSAGE_SEND_STATE_SENT;
+                    ready.run(message);
+                    break;
+                }
+            });
+        });
+    }
+
+    void oriGramRestorePendingAssets(long taskId, long dialogId, long randomId, byte[] payload,
+            TLRPC.Message message) {
+        if (!oriGramRestoredEditTargetMatches(message, dialogId, randomId)
+                || oriGramPendingEdits.containsKey(randomId)) return;
+        // The native edit retry queue already owns a locally committed edit.
+        if (message.id > 0 && message.send_state == MessageObject.MESSAGE_SEND_STATE_EDITING) {
+            getMessagesStorage().removePendingTask(taskId);
+            return;
+        }
+        if (message.id > 0 && message.send_state != MessageObject.MESSAGE_SEND_STATE_SENT) return;
+        final MessageObject selected = new MessageObject(currentAccount, message, true, true);
+        if (!selected.isOutOwner() || selected.isEphemeral() || selected.isQuickReply()
+                || selected.isSecretMedia() || selected.isWelcomeMessage()) return;
+        final OriGramPendingEdit state = new OriGramPendingEdit(selected, true);
+        state.captionTaskId = taskId;
+        final SerializedData body = new SerializedData(payload);
+        try {
+            final int kind = body.readInt32(true);
+            if (kind == 1) {
+                final int type = body.readInt32(true);
+                final boolean grouped = body.readBool(true);
+                final String original = body.readString(true);
+                final byte[] originalEntities = body.readByteArray(true);
+                final String caption = body.readString(true);
+                final ArrayList<TLRPC.MessageEntity> entities = oriGramReadCaptionEntities(body.readByteArray(true));
+                final boolean spoiler = body.readBool(true);
+                final boolean isPhoto = body.readBool(true);
+                if (state.article || state.mediaType != type || (state.groupId != 0) != grouped
+                        || !TextUtils.equals(original, state.originalText)
+                        || !java.util.Arrays.equals(originalEntities, state.originalEntities)
+                        || entities == null || message.id > 0 && message.edit_date != 0) return;
+                final TLRPC.TL_photo photo;
+                final TLRPC.TL_document document;
+                if (isPhoto) {
+                    final TLRPC.Photo decoded = TLRPC.Photo.TLdeserialize(body, body.readInt32(true), true);
+                    if (!(decoded instanceof TLRPC.TL_photo)) return;
+                    photo = (TLRPC.TL_photo) decoded;
+                    document = null;
+                } else {
+                    final TLRPC.Document decoded = TLRPC.Document.TLdeserialize(body, body.readInt32(true), true);
+                    if (!(decoded instanceof TLRPC.TL_document)) return;
+                    document = (TLRPC.TL_document) decoded;
+                    photo = null;
+                }
+                final String path = body.readString(true);
+                final VideoEditedInfo videoInfo;
+                if (body.readBool(true)) {
+                    videoInfo = new VideoEditedInfo();
+                    if (!videoInfo.parseString(body.readString(true))) return;
+                    videoInfo.estimatedSize = body.readInt64(true);
+                    videoInfo.estimatedDuration = body.readInt64(true);
+                } else {
+                    videoInfo = null;
+                }
+                final TLRPC.PhotoSize cover;
+                final int coverKind = body.readInt32(true);
+                if (coverKind == 2) {
+                    final TLRPC.Photo coverPhoto = TLRPC.Photo.TLdeserialize(body, body.readInt32(true), true);
+                    if (coverPhoto == null) return;
+                    cover = new ImageLoader.PhotoSizeFromPhoto(coverPhoto);
+                } else if (coverKind == 1) {
+                    cover = TLRPC.PhotoSize.TLdeserialize(body, body.readInt32(true), true);
+                    if (cover == null) return;
+                } else if (coverKind == 0) {
+                    cover = null;
+                } else {
+                    return;
+                }
+                final int count = body.readInt32(true);
+                if (count < 0 || count > 1000) return;
+                final HashMap<String, String> params = new HashMap<>();
+                for (int i = 0; i < count; i++) params.put(body.readString(true), body.readString(true));
+                final String parent = body.readString(true);
+                // Never send an empty/missing local replacement after cache
+                // eviction. Keep its saved record rather than a broken edit.
+                if (photo != null && (photo.sizes == null || photo.sizes.isEmpty())) return;
+                if (photo != null && photo.access_hash == 0 && !path.startsWith("http")) {
+                    final TLRPC.PhotoSize size = photo.sizes.get(photo.sizes.size() - 1);
+                    if (size.location == null || !getFileLoader().getPathToAttach(size.location, true).isFile()) return;
+                }
+                if (document != null && document.access_hash == 0) {
+                    final String localPath = videoInfo != null && videoInfo.needConvert() ? videoInfo.originalPath : path;
+                    if (TextUtils.isEmpty(localPath) || !new File(localPath).isFile()) return;
+                }
+                if (coverKind == 1 && (cover.location == null
+                        || !getFileLoader().getPathToAttach(cover.location, true).isFile())) return;
+                state.pendingMediaEdit = confirmed -> {
+                    confirmed.editingMessage = caption;
+                    confirmed.editingMessageEntities = entities;
+                    editMessage(confirmed, null, photo, videoInfo, document,
+                            TextUtils.isEmpty(path) ? null : path, cover, params, false, spoiler,
+                            TextUtils.isEmpty(parent) ? null : parent);
+                    oriGramRetireNativeEditTask(state, confirmed);
+                };
+            } else if (kind == 2) {
+                if (!state.article) return;
+                final byte[] originalHash = body.readByteArray(true);
+                final TLGen_RichMessage edited = TLGen_RichMessage.TLdeserialize(body, body.readInt32(true), true);
+                if (edited == null) return;
+                final int count = body.readInt32(true);
+                if (count < 0 || count > 10000) return;
+                final ArrayList<TLGen_InputUser> users = new ArrayList<>(count);
+                for (int i = 0; i < count; i++) {
+                    final TLGen_InputUser user = TLGen_InputUser.TLdeserialize(body, body.readInt32(true), true);
+                    if (user == null) return;
+                    users.add(user);
+                }
+                final byte[] current = oriGramSerializeEditObject(message.rich_message);
+                if (message.id > 0 && java.util.Arrays.equals(current, oriGramSerializeEditObject(edited))) {
+                    getMessagesStorage().removePendingTask(taskId);
+                    return;
+                }
+                if (message.id > 0 && message.edit_date != 0 || !java.util.Arrays.equals(originalHash,
+                        java.security.MessageDigest.getInstance("SHA-256").digest(current))) return;
+                state.pendingMediaEdit = confirmed -> editRichMessage(confirmed, edited, users, null, false, taskId);
+            } else {
+                return;
+            }
+            oriGramRestoreEditState(state, message);
+        } catch (Exception e) {
+            FileLog.e(e);
+        } finally {
+            body.cleanup();
+        }
+    }
+
+    private void oriGramRetireNativeEditTask(OriGramPendingEdit state, MessageObject confirmed) {
+        // A native EDITING row is stored before its request is dispatched.
+        // Leave the journal untouched if preparation failed before that point.
+        if (state.captionTaskId != 0 && confirmed.messageOwner.send_state == MessageObject.MESSAGE_SEND_STATE_EDITING) {
+            getMessagesStorage().removePendingTask(state.captionTaskId);
+            state.captionTaskId = 0;
         }
     }
 
@@ -8097,10 +8412,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         editMessage(confirmed, null, null, null, null, null, null, false, confirmed.hasMediaSpoilers(), null);
         // Native editing queues its message write first. Only then retire the
         // journal entry; the regular retry pipeline now owns the edit.
-        if (state.captionTaskId != 0) {
-            getMessagesStorage().removePendingTask(state.captionTaskId);
-            state.captionTaskId = 0;
-        }
+        oriGramRetireNativeEditTask(state, confirmed);
     }
 
     private DelayedMessage oriGramFindReorderableAlbum(MessageObject selected) {
@@ -10637,8 +10949,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (frozen == null) return false;
         final ArrayList<TLGen_InputUser> inputUsers = users == null ? null : new ArrayList<>(users);
         final java.lang.ref.WeakReference<BaseFragment> host = new java.lang.ref.WeakReference<>(fragment);
+        if (state.serverId <= 0) {
+            final long taskId = oriGramSavePendingArticle(state, selected.messageOwner.rich_message, frozen, inputUsers);
+            if (taskId == 0) return false;
+            state.captionTaskId = taskId;
+        }
         state.submitted = true;
-        state.pendingMediaEdit = confirmed -> editRichMessage(confirmed, frozen, inputUsers, host.get(), false);
+        state.pendingMediaEdit = confirmed -> editRichMessage(confirmed, frozen, inputUsers, host.get(), false, state.captionTaskId);
         if (state.serverId > 0) oriGramDispatchPendingEdit(state);
         return true;
     }
