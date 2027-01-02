@@ -73,10 +73,19 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     private RecyclerListView listView;
     private EffectsPanel effectsPanel;
     private int selectedEffect;
-    private static final int COMMON = 6;
-    private final int[] effectScrollY = new int[COMMON + 1];
+    private static final int COMMON = 6, FIREWORKS = 7, DECORATIONS = 8;
+    private static final int[] TAB_ORDER = {COMMON, 0, 1, 2, 3, 4, 5, FIREWORKS, DECORATIONS};
+    private final int[] effectScrollY = new int[TAB_ORDER.length];
+    private static int tabIndex(int kind) {
+        for (int i = 0; i < TAB_ORDER.length; i++) if (TAB_ORDER[i] == kind) return i;
+        return -1;
+    }
+    private static String tabLabel(int kind) {
+        if (kind == DECORATIONS) return "ru".equals(OriGramSettingsStrings.language()) ? "Украшения" : "Decorations";
+        return text(EFFECT_LABELS[kind]);
+    }
 
-    private static final String[] EFFECT_LABELS = {"weather_snow", "weather_rain", "weather_storm", "weather_frost", "weather_leaves", "weather_fog"};
+    private static final String[] EFFECT_LABELS = {"weather_snow", "weather_rain", "weather_storm", "weather_frost", "weather_leaves", "weather_fog", "effects_common", "fireworks_enabled", "decorations"};
     private static final String[] SNOW_LABELS = {"snow_fall", "snow_caps", "snow_posts", "snow_messages", "snow_fall_over_messages", "snow_shake_caps", "weather_over_media", "snow_regrow_caps"};
     private static final String[] FLOOD_LABELS = {"flood_rain_enabled", "flood_accumulate", "flood_glass_drops", "flood_rubber_duck", "flood_refraction"};
     private static final int[] FLOOD_OPTIONS = {0, 4, 6, 7, 3};
@@ -194,6 +203,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             case 3: return OriGramFrostEngine.getOption(0);
             case 4: return OriGramLeafEngine.getOption(0);
             case 5: return OriGramFogEngine.getOption(0);
+            case FIREWORKS: return OriGramFireworksEngine.enabled();
+            case DECORATIONS: return OriGramSnowEngine.garlandEnabled() || OriGramSnowEngine.pineEnabled();
             default: return false;
         }
     }
@@ -204,8 +215,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         final boolean frost = kind == 3;
         final boolean leaves = kind == 4;
         final boolean fog = kind == 5;
-        final String label = text(EFFECT_LABELS[kind]);
-        final int[] icons = {R.drawable.ori_trial_snow, R.drawable.ori_native_rain, R.drawable.ori_native_storm, R.drawable.ori_native_frost, R.drawable.ori_trial_leaf, R.drawable.ori_native_fog};
+        final String label = tabLabel(kind);
+        final int[] icons = {R.drawable.ori_trial_snow, R.drawable.ori_native_rain, R.drawable.ori_native_storm, R.drawable.ori_native_frost, R.drawable.ori_trial_leaf, R.drawable.ori_native_fog, R.drawable.msg_settings_old, R.drawable.ori_native_fireworks, R.drawable.ori_trial_garland};
         View icon = new View(context) {
             private final android.graphics.drawable.Drawable drawable = context.getDrawable(org.telegram.ui.Components.OriGramInlineLabelIcon.resolveSettingsIcon(icons[kind])).mutate();
             private final android.graphics.Paint dotPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -446,9 +457,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private final float[] selectionFill = new float[EFFECT_LABELS.length];
         private final OriGramPreviewEditor.TabStrip tabStrip;
         private ValueAnimator tabColorAnimator;
-        private float commonFill;
         private final ScrollView scroll;
-        private final View commonButton;
         private final OriGramPreviewEditor.ResetButton resetButton;
         private final OriGramPreviewEditor.HeaderTabScroll headerTabs;
         private boolean resetMode;
@@ -502,76 +511,31 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             handle.setOnClickListener(v -> {});
             addView(handle, new LinearLayout.LayoutParams(-1, dp(OriGramPreviewLayout.HANDLE_DP)));
             FrameLayout header = new FrameLayout(context);
-            commonButton = new View(context) {
-                private final org.telegram.ui.Components.OriGramPressMotion pressMotion =
-                        new org.telegram.ui.Components.OriGramPressMotion(this);
-                @Override public void setPressed(boolean pressed) {
-                    super.setPressed(pressed);
-                    if (pressMotion != null) pressMotion.setPressed(pressed && isEnabled());
-                }
-                @Override protected void onDetachedFromWindow() {
-                    pressMotion.reset();
-                    super.onDetachedFromWindow();
-                }
-                private final android.graphics.drawable.Drawable drawable = context.getDrawable(R.drawable.msg_settings_old).mutate();
-                @Override protected void drawableStateChanged() {
-                    super.drawableStateChanged();
-                    invalidate();
-                }
-                @Override protected void onDraw(Canvas canvas) {
-                    super.onDraw(canvas);
-                    int accent = getThemedColor(Theme.key_featuredStickers_addButton);
-                    int size = dp(24), left = (getWidth() - size) / 2, top = (getHeight() - size) / 2;
-                    drawable.setBounds(left, top, left + size, top + size);
-                    drawable.setTint(androidx.core.graphics.ColorUtils.blendARGB(
-                            getThemedColor(Theme.key_windowBackgroundWhiteBlackText),
-                            accent, commonFill));
-                    int save = pressMotion.begin(canvas, .12f);
-                    canvas.rotate(30f * commonFill, getWidth() / 2f, getHeight() / 2f);
-                    drawable.draw(canvas);
-                    canvas.restoreToCount(save);
-                }
-            };
-            commonButton.setContentDescription(text("effects_common"));
-            commonButton.setClickable(true);
-            commonButton.setFocusable(true);
             resetButton = new OriGramPreviewEditor.ResetButton(context, getResourceProvider());
             resetButton.setOnClickListener(v -> { if (bodyMorph != null) return; if (resetMode) setResetMode(false); else showResetMenu(); });
             resetButton.setVisibility(View.GONE);
             addView(header, new LinearLayout.LayoutParams(-1, dp(OriGramPreviewEditor.TABBED_HEADER_HEIGHT)));
             OriGramPreviewEditor.TabStrip strip = new OriGramPreviewEditor.TabStrip(context,
                     () -> org.telegram.ui.Components.OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()));
-            strip.setTabGestures(this::switchEffect);
+            strip.setTabGestures(index -> switchEffect(TAB_ORDER[index]));
             tabStrip = strip;
             strip.setOrientation(HORIZONTAL);
             strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             strip.setPadding(dp(3), dp(3), dp(3), dp(3));
             headerTabs = new OriGramPreviewEditor.HeaderTabScroll(strip, getResourceProvider());
             header.addView(headerTabs, new FrameLayout.LayoutParams(-1, dp(OriGramPreviewEditor.HEADER_TAB_HEIGHT), Gravity.CENTER_VERTICAL));
-            for (int i = 0; i < tabs.length; i++) {
-                final int kind = i;
-                tabs[i] = weatherButton(context, i, () -> {
-                    if (pendingEffect >= 0 || bodyMorph != null) {
-                        switchEffect(kind);
-                    } else if (current == kind) {
-                        if (resetMode) {
-                            rebuildCurrent(() -> resetSetting(kind, primaryKey(kind)));
-                        } else {
-                            togglePrimary(kind);
-                            syncPrimaryButton();
-                            refreshTabs();
-                        }
+            for (int index = 0; index < TAB_ORDER.length; index++) {
+                final int kind = TAB_ORDER[index];
+                tabs[kind] = weatherButton(context, kind, () -> {
+                    if (pendingEffect < 0 && bodyMorph == null && current == kind && (kind < COMMON || kind == FIREWORKS)) {
+                        if (resetMode) rebuildCurrent(() -> resetSetting(kind, primaryKey(kind)));
+                        else { togglePrimary(kind); syncPrimaryButton(); refreshTabs(); }
                     } else switchEffect(kind);
                 });
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -1, 1f);
-                if (i > 0) params.leftMargin = dp(2);
-                strip.addView(tabs[i], params);
+                if (index > 0) params.leftMargin = dp(2);
+                strip.addView(tabs[kind], params);
             }
-            LinearLayout commonTab = OriGramPreviewEditor.headerTab(commonButton, text("effects_common"),
-                    () -> switchEffect((pendingEffect >= 0 ? pendingEffect : current) == COMMON ? selectedEffect : COMMON));
-            LinearLayout.LayoutParams commonParams = new LinearLayout.LayoutParams(-2, -1, 1f);
-            commonParams.leftMargin = dp(2);
-            strip.addView(commonTab, commonParams);
             scroll = new OriGramSheetMotion.AnimatedScrollView(context) {
                 @Override protected void dispatchDraw(Canvas canvas) {
                     if (bodyMorph == null) {
@@ -638,9 +602,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                         () -> rebuildCurrent(() -> resetAllSettings()));
             }, () -> current >= 0 && !closing && !disposed && pendingEffect < 0 && bodyMorph == null
                     && overlay != null && !isMenuOpen());
-            setBodyTabGestures(scroll, tabStrip, () -> current, this::switchEffect,
+            setBodyTabGestures(scroll, tabStrip, () -> tabIndex(current), index -> switchEffect(TAB_ORDER[index]),
                     () -> !closing && !disposed && !resetMode && pendingEffect < 0 && bodyMorph == null
-                            && current != COMMON && !isMenuOpen(),
+                            && !isMenuOpen(),
                     view -> view.getClass().getSimpleName().contains("SeekBar")
                             || view.getClass().getSimpleName().contains("Slider"));
         }
@@ -746,7 +710,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
 
         private void syncPrimaryButton() {
-            if (current < 0 || current >= COMMON || scroll.getChildCount() == 0) return;
+            if (current < 0 || (current >= COMMON && current != FIREWORKS) || scroll.getChildCount() == 0) return;
             View button = scroll.getChildAt(0).findViewWithTag(primaryKey(current));
             if (button instanceof OriGramToggleButton) {
                 ((OriGramToggleButton) button).setChecked(effectEnabled(current));
@@ -757,8 +721,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             if (disposed) return;
             syncPrimaryButton();
             for (Runnable update : weatherDependencies) update.run();
-            boolean commonSelected = current == COMMON;
-            commonButton.setSelected(commonSelected);
             boolean changed = false, activityChanged = false;
             for (int i = 0; i < tabs.length; i++) {
                 LinearLayout tab = tabs[i];
@@ -781,17 +743,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
 
         private void applyTabColorFrame() {
-            commonButton.invalidate();
             tabStrip.invalidate();
             int normalText = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
             int accent = getThemedColor(Theme.key_featuredStickers_addButton);
-            OriGramPreviewEditor.setHeaderTabLabel(commonButton,
-                    resetMode && (pendingEffect >= 0 ? pendingEffect : current) == COMMON ? text("effects_reset_hint") : text("effects_common"),
-                    androidx.core.graphics.ColorUtils.blendARGB(normalText, accent, commonFill));
             for (int i = 0; i < tabs.length; i++) {
                 int target = pendingEffect >= 0 ? pendingEffect : current;
                 OriGramPreviewEditor.setHeaderTabLabel(tabs[i].getChildAt(0),
-                        resetMode && target == i ? text("effects_reset_hint") : text(EFFECT_LABELS[i]),
+                        resetMode && target == i ? text("effects_reset_hint") : tabLabel(i),
                         androidx.core.graphics.ColorUtils.blendARGB(normalText, accent, selectionFill[i]));
                 tabs[i].getChildAt(0).setTag(effectFill[i]);
                 tabs[i].getChildAt(0).invalidate();
@@ -806,19 +764,16 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             float[] effectFrom = effectFill.clone();
             float[] effectTo = new float[effectFill.length];
             for (int i = 0; i < effectTo.length; i++) effectTo[i] = activeStates[i] ? 1f : 0f;
-            final float commonFrom = commonFill;
             // During a tab drag only the capsule follows the finger. Keep the
             // committed tab's accent until the new selection is released.
             int target = pendingEffect >= 0 ? pendingEffect : current;
-            tabStrip.select(target, !immediate);
-            final float commonTo = target == COMMON ? 1f : 0f;
+            tabStrip.select(tabIndex(target), !immediate);
             final float[] selectionFrom = selectionFill.clone();
             final float[] selectionTo = new float[selectionFill.length];
             if (target >= 0 && target < selectionTo.length) selectionTo[target] = 1f;
             if (immediate) {
                 System.arraycopy(effectTo, 0, effectFill, 0, effectFill.length);
                 System.arraycopy(selectionTo, 0, selectionFill, 0, selectionFill.length);
-                commonFill = commonTo;
                 applyTabColorFrame();
                 return;
             }
@@ -828,14 +783,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     effectFill[i] = effectFrom[i] + (effectTo[i] - effectFrom[i]) * t;
                     selectionFill[i] = selectionFrom[i] + (selectionTo[i] - selectionFrom[i]) * t;
                 }
-                commonFill = commonFrom + (commonTo - commonFrom) * t;
                 applyTabColorFrame();
             });
             tabColorAnimator.start();
         }
 
         void switchEffect(int kind) {
-            if (disposed || closing || kind < 0 || kind > COMMON) return;
+            if (disposed || closing || kind < 0 || kind > DECORATIONS) return;
             if (bodyMorph != null) {
                 pendingEffect = kind == current ? -1 : kind;
                 updateHeader();
@@ -969,7 +923,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             cancelEffectScrollRestore();
             current = kind;
             OriGramSnowEngine.rememberWeatherTab(kind);
-            if (kind != COMMON) selectedEffect = kind;
+            if (kind < COMMON) selectedEffect = kind;
             rainRefresh = null;
             weatherDependencies.clear();
             scroll.scrollTo(0, 0);
@@ -979,13 +933,15 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             content.setPadding(0, 0, 0, dp(16));
             // The fixed tab strip stays visible while the original settings scroll.
             switch (kind) {
-                case 0: buildWeatherPanel(getContext(), content, false); break;
+                case 0: buildWeatherPanel(getContext(), content, false); buildNativeHolidayPanel(getContext(), content, 0, 1); break;
                 case 1: rainRefresh = buildWeatherPanel(getContext(), content, true); break;
                 case 2: buildStormPanel(getContext(), content); break;
                 case 3: buildFrostPanel(getContext(), content); break;
                 case 4: buildLeafPanel(getContext(), content); break;
                 case 5: buildFogPanel(getContext(), content); break;
                 case COMMON: buildCommonPanel(getContext(), content); break;
+                case FIREWORKS: buildFireworksPanel(getContext(), content); buildNativeHolidayPanel(getContext(), content, 1, 2); break;
+                case DECORATIONS: buildDecorationsPanel(getContext(), content); buildNativeHolidayPanel(getContext(), content, 2, 6); break;
             }
             arrangeWeatherControls(content, kind);
             applyWeatherControlSpacing(content);
@@ -1002,8 +958,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 chatPreview = new OriGramWeatherPreview.ChatPreview(getContext(), parentLayout, getResourceProvider(),
                         selectedEffect, text("effects_preview"), text("effects_preview_hint"), text("effects_preview_lightning"));
                 host.previewArea.addView(chatPreview, new FrameLayout.LayoutParams(-2, -2));
-            } else if (kind != COMMON) {
-                chatPreview.setEffect(kind);
+            } else {
+                chatPreview.setEffect(selectedEffect);
             }
             scroll.addView(content, new FrameLayout.LayoutParams(-1, -2));
             refreshTabs();
@@ -1277,8 +1233,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 compactWeatherRow(content, "fog_density", "fog_speed");
                 compactWeatherRow(content, "weather_wipe_area", "fog_shake_time");
                 break;
-            case COMMON:
+            case FIREWORKS:
                 compactWeatherRow(content, "fireworks_frequency", "fireworks_palette");
+                break;
+            case DECORATIONS:
                 compactWeatherRow(content, "native_holiday_drawer_newyear", "native_holiday_drawer_valentine", "native_holiday_drawer_halloween");
                 compactWeatherRow(content, "native_holiday_drawer_newyear", "native_holiday_drawer_valentine");
                 break;
@@ -1326,15 +1284,25 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     }
 
     private void configureWeatherDependencies(EffectsPanel owner, LinearLayout content, int kind) {
-        if (kind == COMMON) {
+        if (kind == COMMON) return;
+        if (kind == DECORATIONS) {
             bindWeatherGroup(owner, content, "garland_enabled", null, OriGramSnowEngine::garlandEnabled);
             bindWeatherGroup(owner, content, "pine_enabled", null, OriGramSnowEngine::pineEnabled);
+            return;
+        }
+        if (kind == FIREWORKS) {
             bindWeatherGroup(owner, content, "fireworks_enabled", null, OriGramFireworksEngine::enabled);
-            bindWeatherGroup(owner, content, "native_holiday_snow", "native_snow_placement",
-                    () -> OriGramNativeHolidayEffects.getMode(OriGramNativeHolidayEffects.SNOW) != OriGramNativeHolidayEffects.OFF);
             bindWeatherGroup(owner, content, "native_holiday_fireworks", "native_fireworks_placement",
                     () -> OriGramNativeHolidayEffects.getMode(OriGramNativeHolidayEffects.FIREWORKS) != OriGramNativeHolidayEffects.OFF);
             return;
+        }
+        LinearLayout nativeSnow = null;
+        if (kind == 0) {
+            bindWeatherGroup(owner, content, "native_holiday_snow", "native_snow_placement",
+                    () -> OriGramNativeHolidayEffects.getMode(OriGramNativeHolidayEffects.SNOW) != OriGramNativeHolidayEffects.OFF);
+            nativeSnow = weatherGroup(content.findViewWithTag("native_holiday_snow"));
+            if (nativeSnow != null && nativeSnow.getParent() == content) content.removeView(nativeSnow);
+            else nativeSnow = null;
         }
         LinearLayout accumulation = null;
         if (kind == 0) {
@@ -1353,6 +1321,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         View primary = directWeatherRow(content, content.findViewWithTag(primaryKey(kind)));
         bindWeatherRows(owner, content, primary, content.getChildCount(), () -> effectEnabled(kind));
         if (accumulation != null) content.addView(accumulation, accumulation.getLayoutParams());
+        if (nativeSnow != null) content.addView(nativeSnow, nativeSnow.getLayoutParams());
     }
 
     private void addTiltToggle(Context context, LinearLayout panel, boolean rain) {
@@ -1460,6 +1429,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         section(context, panel, "sounds");
         addWeatherVolume(context, panel);
         addWeatherAudioToggle(context, panel, "weather_audio_underwater");
+    }
+
+    private void buildDecorationsPanel(Context context, LinearLayout panel) {
         LinearLayout columns = pair(context, panel);
         columns.setTag(WEATHER_SECTION_BREAK);
         boolean twoColumns = columns.getOrientation() == LinearLayout.HORIZONTAL;
@@ -1513,15 +1485,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             pineTargets.setCompact(true);
             density.setCompact(true);
         }
-        buildFireworksPanel(context,panel);
-        buildNativeHolidayPanel(context,panel);
     }
 
-    private void buildNativeHolidayPanel(Context context, LinearLayout panel) {
+    private void buildNativeHolidayPanel(Context context, LinearLayout panel, int start, int end) {
         section(context, panel, "native_holiday_effects");
         String[] choices = {text("native_holiday_seasonal"), text("native_holiday_always"), text("native_holiday_off")};
         String[] labels = {"native_holiday_snow", "native_holiday_fireworks", "native_holiday_hat", "native_holiday_drawer_newyear", "native_holiday_drawer_valentine", "native_holiday_drawer_halloween"};
-        for (int i = 0; i < labels.length; i++) {
+        for (int i = start; i < end; i++) {
             final int effect = i;
             addSelector(context, panel, labels[i], choices,
                     () -> OriGramNativeHolidayEffects.getMode(effect),
@@ -1910,12 +1880,17 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             case 3: OriGramFrostEngine.setOption(0,enabled); break;
             case 4: OriGramLeafEngine.setOption(0,enabled); break;
             case 5: OriGramFogEngine.setOption(0,enabled); break;
+            case FIREWORKS: OriGramFireworksEngine.setOption(0,enabled); break;
         }
     }
 
     private static void resetSetting(int kind, String key) {
         if (kind == 0 && "snow_targets".equals(key)) { OriGramSnowEngine.setSnowTargets(OriGramSnowEngine.SNOW_TARGETS_ALL); return; }
         if (key == null) return;
+        String[] nativeKeys={"native_holiday_snow", "native_holiday_fireworks", "native_holiday_hat", "native_holiday_drawer_newyear", "native_holiday_drawer_valentine", "native_holiday_drawer_halloween"};
+        for(int i=0;i<nativeKeys.length;i++) if(nativeKeys[i].equals(key)) { OriGramNativeHolidayEffects.setMode(i, OriGramNativeHolidayEffects.SEASONAL); return; }
+        if("native_snow_placement".equals(key)) { OriGramSnowEngine.resetPlacement(OriGramSnowEngine.NATIVE_SNOW); return; }
+        if("native_fireworks_placement".equals(key)) { OriGramSnowEngine.resetPlacement(OriGramSnowEngine.NATIVE_FIREWORKS); return; }
         if (kind >= 0 && kind < COMMON) {
             int[] effects={OriGramSnowEngine.SNOW,OriGramSnowEngine.RAIN,OriGramSnowEngine.STORM,OriGramSnowEngine.FROST,OriGramSnowEngine.LEAVES,OriGramSnowEngine.FOG};
             if ("weather_placement".equals(key) || "weather_over_interface".equals(key)) {
@@ -2003,15 +1978,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 if("fog_shake_time".equals(key)) OriGramFogEngine.setShakeSeconds(5);
                 break;
             case COMMON:
-                String[] nativeKeys={"native_holiday_snow", "native_holiday_fireworks", "native_holiday_hat", "native_holiday_drawer_newyear", "native_holiday_drawer_valentine", "native_holiday_drawer_halloween"};
-                for(int i=0;i<nativeKeys.length;i++) if(nativeKeys[i].equals(key)) { OriGramNativeHolidayEffects.setMode(i, OriGramNativeHolidayEffects.SEASONAL); return; }
+            case FIREWORKS:
+            case DECORATIONS:
                 String[] fireOptions={"fireworks_enabled"};
                 for(int i=0;i<fireOptions.length;i++)if(fireOptions[i].equals(key)){OriGramFireworksEngine.resetOption(i);return;}
                 if("fireworks_frequency".equals(key)){OriGramFireworksEngine.setFrequency(OriGramFireworksEngine.MEDIUM);return;}
                 if("fireworks_palette".equals(key)){OriGramDecorColors.useDefault(OriGramDecorColors.FIREWORKS);return;}
                 if("weather_placement".equals(key) || "weather_over_interface".equals(key)) OriGramSnowEngine.resetPlacement(OriGramSnowEngine.FIREWORKS);
-                if("native_snow_placement".equals(key)) OriGramSnowEngine.resetPlacement(OriGramSnowEngine.NATIVE_SNOW);
-                if("native_fireworks_placement".equals(key)) OriGramSnowEngine.resetPlacement(OriGramSnowEngine.NATIVE_FIREWORKS);
                 if("fireworks_over_messages".equals(key))OriGramSnowEngine.setOverMessages(OriGramSnowEngine.FIREWORKS,false);
                 if("fireworks_over_media".equals(key))OriGramSnowEngine.setOverMedia(OriGramSnowEngine.FIREWORKS,false);
                 if("snow_frame_rate".equals(key)) OriGramSnowEngine.setFrameRateMode(1);
@@ -2031,13 +2004,15 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
     private static void resetTabSettings(int kind) {
         String[][] keys={
-            {"leaf_motion","flood_shake_action","snow_particle_type","snow_palette","snow_targets","snow_cap_growth","snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
+            {"leaf_motion","flood_shake_action","snow_particle_type","snow_palette","snow_targets","snow_cap_growth","snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow","native_holiday_snow","native_snow_placement"},
             {"leaf_motion","flood_intensity","flood_max_level","flood_water_level","flood_shake_action","flood_flip_action","weather_audio_rain","weather_audio_water","weather_audio_duck","weather_haptic_water"},
             {"weather_storm","storm_bolts","weather_over_media","storm_frequency","storm_brightness","storm_burn_ui","storm_scorch_duration","storm_scorch_size","storm_scorch_style","weather_audio_thunder","weather_haptic_thunder"},
             {"weather_frost","frost_break","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","frost_break_mode","weather_audio_ice","weather_haptic_ice"},
             {"weather_leaves","leaf_accumulate","leaf_interact","weather_over_media","leaf_motion","leaf_types","leaf_palette","leaf_density","leaf_size","leaf_opacity","weather_audio_leaves","weather_haptic_leaves"},
             {"weather_fog","fog_touch","fog_scroll","weather_over_media","fog_banks","fog_density","fog_speed","fog_restore","weather_wipe_area","fog_style","fog_shake_time","weather_audio_fog","weather_haptic_fog"},
-            {"weather_audio_volume","snow_frame_rate","weather_audio_underwater","garland_enabled","garland_palette","garland_density","garland_placement","pine_enabled","pine_placement","pine_palette","pine_density","pine_wrap","garland_wrap","fireworks_enabled","weather_placement","native_snow_placement","native_fireworks_placement","fireworks_frequency","fireworks_palette","native_holiday_snow","native_holiday_fireworks","native_holiday_hat","native_holiday_drawer_newyear","native_holiday_drawer_valentine","native_holiday_drawer_halloween"}
+            {"weather_audio_volume","snow_frame_rate","weather_audio_underwater"},
+            {"fireworks_enabled","weather_placement","native_fireworks_placement","fireworks_frequency","fireworks_palette","native_holiday_fireworks"},
+            {"garland_enabled","garland_palette","garland_density","garland_placement","pine_enabled","pine_placement","pine_palette","pine_density","pine_wrap","garland_wrap","native_holiday_hat","native_holiday_drawer_newyear","native_holiday_drawer_valentine","native_holiday_drawer_halloween"}
         };
         if (kind < 0 || kind >= keys.length) return;
         if (kind == 0) for(String key:SNOW_LABELS) resetSetting(kind,key);
@@ -2050,7 +2025,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     }
 
     private static void resetAllSettings() {
-        for (int kind=0;kind<=COMMON;kind++) resetTabSettings(kind);
+        for (int kind=0;kind<=DECORATIONS;kind++) resetTabSettings(kind);
     }
 
     private static String snowValue(int kind, int value) {
