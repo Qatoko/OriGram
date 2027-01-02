@@ -122,7 +122,7 @@ public final class OriGramPublishedAlbumReorder {
                                          MessageObject second, Completion completion) {
         this.account = account; dialogId = did; this.chat = chat; this.completion = completion;
         groupId = first.messageOwner.grouped_id;
-        key = key(account, did, first.getGroupId());
+        key = key(account, did, groupId);
         controller = MessagesController.getInstance(account);
         a = new Item(first.messageOwner, false); b = new Item(second.messageOwner, false);
         ids = new ArrayList<>(Arrays.asList(a.id, b.id));
