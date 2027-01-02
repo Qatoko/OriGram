@@ -472,6 +472,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private boolean settingsRear, settingsLit, settingsPaused, settingsDual;
+    private boolean settingsOverview;
+
+    /** Passive settings cards use the shared preview surface, not camera dimming. */
+    public void setSettingsOverview(boolean overview) {
+        if (!settingsPreview || settingsOverview == overview) return;
+        settingsOverview = overview;
+        updateSettingsControls();
+    }
     private SharedSettings.RoundVideoInitialCamera settingsInitial;
     private final Paint settingsFramePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private View settingsStop;
@@ -618,8 +626,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private void updateSettingsControls() {
-        final int bg = Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider);
-        setBackgroundColor(ColorUtils.blendARGB(bg, Color.BLACK, .45f * SharedSettings.roundVideoBackgroundDim.get() / 100f));
+        final int bg = OriGramSettingsCapsules.controlSurfaceColor(resourcesProvider);
+        setBackgroundColor(settingsOverview ? bg : ColorUtils.blendARGB(bg, Color.BLACK, .45f * SharedSettings.roundVideoBackgroundDim.get() / 100f));
         frontLight.setAlpha(settingsLit && !settingsRear ? 1f : 0f);
         progressView.setFlashK(frontLight.getAlpha());
         flashGlyph.setOff(!settingsLit, true);
