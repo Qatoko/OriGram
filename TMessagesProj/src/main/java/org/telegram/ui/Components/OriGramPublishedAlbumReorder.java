@@ -24,7 +24,20 @@ public final class OriGramPublishedAlbumReorder {
     private final ArrayList<Integer> applied = new ArrayList<>();
     private final ArrayList<Payload> original = new ArrayList<>(), desired = new ArrayList<>();
     private final Completion completion;
-    private boolean rollbackFailed;
+    private boolean rollbackFailed, completed;
+    private static final java.util.HashSet<String> activeAlbums = new java.util.HashSet<>();
+    private final String albumKey;
+    private final ArrayList<TLGen_Updates> pendingUpdates = new ArrayList<>();
+
+    private static String key(int account, long did, long groupId) {
+        return account + ":" + did + ":" + groupId;
+    }
+
+    public static boolean isBusy(int account, long did, long groupId) {
+        synchronized (activeAlbums) {
+            return activeAlbums.contains(key(account, did, groupId));
+        }
+    }
 
     public interface Completion { void complete(int errorString); }
 
@@ -36,6 +49,9 @@ public final class OriGramPublishedAlbumReorder {
                 || new java.util.HashSet<>(reordered).size() != reordered.size()) return false;
         final OriGramPublishedAlbumReorder tx = new OriGramPublishedAlbumReorder(account, did, chat, group, reordered, completion);
         if (tx.order.equals(tx.slots)) return false;
+        synchronized (activeAlbums) {
+            if (!activeAlbums.add(tx.albumKey)) return false;
+        }
         tx.startSave();
         return true;
     }
@@ -46,6 +62,7 @@ public final class OriGramPublishedAlbumReorder {
         this.dialogId = did;
         this.chat = chat;
         this.completion = completion;
+        albumKey = key(account, did, group.messages.get(0).getGroupId());
         controller = MessagesController.getInstance(account);
         final HashMap<MessageObject, Slot> mapping = new HashMap<>();
         for (MessageObject msg : group.messages) {
@@ -223,7 +240,7 @@ public final class OriGramPublishedAlbumReorder {
     private void applyNext(int index) {
         while (index < slots.size() && order.get(index) == slots.get(index)) index++;
         if (index >= slots.size()) {
-            completion.complete(0);
+            finish(0);
             return;
         }
         final int i = index;
@@ -267,17 +284,41 @@ public final class OriGramPublishedAlbumReorder {
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) ->
                 AndroidUtilities.runOnUIThread(() -> {
                     if (error == null && response instanceof TLGen_Updates) {
-                        controller.processUpdates((TLGen_Updates) response, false);
+                        // Do not render the intermediate permutation (it may contain
+                        // two copies of a media item). Preserve the server's update order.
+                        pendingUpdates.add((TLGen_Updates) response);
                         done.complete(true, true);
                     } else if (error != null && "MESSAGE_NOT_MODIFIED".equals(error.text)) {
                         done.complete(true, false);
                     } else {
+                        // A transport/server failure may be ambiguous: do not claim a
+                        // complete restoration if the server could have applied the edit.
+                        if (error == null || error.code < 0 || error.code >= 500) rollbackFailed = true;
                         done.complete(false, false);
                     }
                 }), ConnectionsManager.RequestFlagFailOnServerErrors);
     }
 
     private void finishFailure(int resId) {
-        completion.complete(resId);
+        finish(resId);
+    }
+
+    private void finish(int errorString) {
+        if (completed) return;
+        completed = true;
+        final ArrayList<TLGen_Updates> updates = new ArrayList<>(pendingUpdates);
+        pendingUpdates.clear();
+        // Keep pts ordering and the standard update pipeline. Submit the responses
+        // together only after the last edit or rollback has been acknowledged.
+        org.telegram.messenger.Utilities.stageQueue.postRunnable(() -> {
+            try {
+                for (TLGen_Updates update : updates) controller.processUpdates(update, false);
+            } finally {
+                AndroidUtilities.runOnUIThread(() -> {
+                    synchronized (activeAlbums) { activeAlbums.remove(albumKey); }
+                    completion.complete(errorString);
+                });
+            }
+        });
     }
 }
