@@ -11295,7 +11295,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             final String manifest = plan.encode();
             final byte[] revision = oriGramArticleRevision(original.rich_message);
             entry = new OriGramArticleEditEntry(dialogId, randomId, initialId, original, original.edit_date,
-                    plan.rich, manifest);
+                    revision, plan.rich, manifest);
             entry.originalSend = pending;
             final OriGramArticleEditEntry queued = entry;
             buffer = oriGramEncodeArticleEditTask(entry);
