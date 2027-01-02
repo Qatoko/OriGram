@@ -62,6 +62,7 @@ import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundPro
 import org.telegram.ui.Components.blur3.utils.Blur3Utils;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
+import org.telegram.ui.Components.URLSpanNoUnderline;
 import org.telegram.ui.GradientHeaderActivity;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.Stars.BotStarsActivity;
@@ -260,9 +261,9 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
         iconTextureView = new WalletDiamondView(context, 170);
         iconTextureView.setStarParticlesView(particlesView);
         aboveTitleView.addView(iconTextureView, LayoutHelper.createFrame(170, 170, Gravity.CENTER, 0, 32, 0, 12));
-        configureHeader(getString(R.string.GramEarningsTitle), AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(GramEarningsWithdraw.isAvailable(currentAccount) ? R.string.GramEarningsTextWallet : R.string.GramEarningsText), () -> {
+        configureHeader(getString(R.string.GramEarningsTitle), linkFragment(AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(GramEarningsWithdraw.isAvailable(currentAccount) ? R.string.GramEarningsTextWallet : R.string.GramEarningsText), () -> {
             new ExplainStarsSheet(context).show();
-        }), true), aboveTitleView, null);
+        }), true)), aboveTitleView, null);
 
         listView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
@@ -651,6 +652,17 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
     private final int BUTTON_SUBSCRIPTIONS_EXPAND = -3;
     private final int BUTTON_AFFILIATE = -4;
 
+    private static CharSequence linkFragment(CharSequence text) {
+        final String name = "Fragment";
+        final int start = text.toString().indexOf(name);
+        if (start < 0) {
+            return text;
+        }
+        final SpannableStringBuilder result = new SpannableStringBuilder(text);
+        result.setSpan(new URLSpanNoUnderline("https://fragment.com"), start, start + name.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return result;
+    }
+
     public void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         boolean wasPinned = scrollCoordinator != null && scrollCoordinator.areTabsPinned();
         transactionsRow = RecyclerView.NO_POSITION;
@@ -663,7 +675,7 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
         items.add(UItem.asFullyCustom(getHeader(getContext())));
         items.add(UItem.asCustom(balanceLayout));
         if (allowTopUp && !GramEarningsWithdraw.isAvailable(currentAccount)) {
-            items.add(UItem.asShadow(getString(R.string.GramEarningsHint)));
+            items.add(UItem.asShadow(linkFragment(getString(R.string.GramEarningsHint))));
         }
 
         if (hadTransactions = c.hasTransactions()) {
