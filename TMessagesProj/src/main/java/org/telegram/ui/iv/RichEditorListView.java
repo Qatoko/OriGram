@@ -7235,6 +7235,24 @@ public class RichEditorListView extends UniversalRecyclerView {
         return externalDocumentCopying || !converters.isEmpty();
     }
 
+    // The editor may remain open instead of handing its article to the
+    // outbox. Resume retained upload failures after reconnect in that case.
+    void retryDeferredArticleUploads() {
+        final ArrayList<MediaUploadState> pending = new ArrayList<>();
+        for (BlockRow row : rows) pending.addAll(mediasOf(row));
+        pending.addAll(replacements.keySet());
+        for (MediaUploadState media : pending) {
+            if (media == null || !media.isPending() || uploaders.containsKey(media)
+                    || converters.containsKey(media) || !isReadableArticleFile(media.localPath)) continue;
+            final BlockRow row = activeMediaOwner(media);
+            if (row == null) continue;
+            if (media.isDocument && row.media == media) startDocumentUpload(row, media.localPath, media.document);
+            else if (media.isAudio && row.media == media) startAudioUpload(row, media.localPath, media.audioDisplayDocument);
+            else if (!media.isDocument && !media.isAudio) startMediaUpload(row, media, media.localPath,
+                    media.isVideo, media.width, media.height, media.duration);
+        }
+    }
+
     /**
      * Snapshot an article without waiting for network uploads. Only local
      * preparation (provider copy or video conversion) may defer this step.
