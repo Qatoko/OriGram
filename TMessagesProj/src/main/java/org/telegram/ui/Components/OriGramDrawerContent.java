@@ -60,6 +60,7 @@ public final class OriGramDrawerContent {
                 if (item != null) {
                     cell = createCell(host.getContext(), provider, item.icon(dark),
                             LocaleController.getString(item.label(dark)), compact, () -> action.accept(item));
+                    if (item == OriGramDrawerItems.Item.SETTINGS) cell.setTag(item);
                 } else {
                     long did = OriGramDrawerLayout.dialogId(key);
                     cell = OriGramDrawerChats.createCell(host.getContext(), provider, account, did, compact,
