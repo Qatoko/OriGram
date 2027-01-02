@@ -39,6 +39,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
     private float toProgress = -1;
     private GestureDetectorCompat detector;
     private boolean isProcessingSwipe;
+    private boolean foregroundFromLeft;
     private float oriGramRawSwipeProgress = 1f;
     private final OriGramGestureFollow oriGramSwipeFollow = new OriGramGestureFollow(1f, .001f, this::drawOriGramSwipe);
 
@@ -85,7 +86,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
             @Override
             public boolean onScroll(MotionEvent e1, MotionEvent e2, float distanceX, float distanceY) {
                 if (!isProcessingSwipe && !isSwipeDisallowed) {
-                    if (!isSwipeBackDisallowed && transitionProgress == 1 && distanceX <= -touchSlop && Math.abs(distanceX) >= Math.abs(distanceY * 1.5f) && !isDisallowedView(e2, getChildAt(transitionProgress > 0.5f ? 1 : 0))) {
+                    if (!isSwipeBackDisallowed && transitionProgress == 1 && distanceX * (foregroundFromLeft ? -1 : 1) <= -touchSlop && Math.abs(distanceX) >= Math.abs(distanceY * 1.5f) && !isDisallowedView(e2, getChildAt(currentForegroundIndex >= 0 ? currentForegroundIndex : 0))) {
                         isProcessingSwipe = true;
                         oriGramRawSwipeProgress = transitionProgress;
                         oriGramSwipeFollow.snap(transitionProgress);
@@ -99,7 +100,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
 
                 if (isProcessingSwipe) {
                     toProgress = -1;
-                    oriGramRawSwipeProgress = 1f - Math.max(0, Math.min(1, (e2.getX() - e1.getX()) / Math.max(1, getWidth())));
+                    oriGramRawSwipeProgress = 1f - Math.max(0, Math.min(1, (e2.getX() - e1.getX()) * (foregroundFromLeft ? -1 : 1) / Math.max(1, getWidth())));
                     oriGramSwipeFollow.setTarget(oriGramRawSwipeProgress);
                 }
 
@@ -111,9 +112,10 @@ public class PopupSwipeBackLayout extends FrameLayout {
                 if (isAnimationInProgress || isSwipeDisallowed)
                     return false;
 
-                if (velocityX >= 600) {
+                float backVelocity = velocityX * (foregroundFromLeft ? -1 : 1);
+                if (backVelocity >= 600) {
                     clearFlags();
-                    animateToState(0, velocityX / 6000f);
+                    animateToState(0, backVelocity / 6000f);
                 }
                 return false;
             }
@@ -211,12 +213,13 @@ public class PopupSwipeBackLayout extends FrameLayout {
         if (currentForegroundIndex >= 0 && currentForegroundIndex < getChildCount()) {
             foregroundView = getChildAt(currentForegroundIndex);
         }
-        backgroundView.setTranslationX(-transitionProgress * getWidth() * 0.5f);
+        float direction = foregroundFromLeft ? -1f : 1f;
+        backgroundView.setTranslationX(-direction * transitionProgress * getWidth() * 0.5f);
         float bSc = 0.95f + (1f - transitionProgress) * 0.05f;
         backgroundView.setScaleX(bSc);
         backgroundView.setScaleY(bSc);
         if (foregroundView != null) {
-            foregroundView.setTranslationX((1f - transitionProgress) * getWidth());
+            foregroundView.setTranslationX(direction * (1f - transitionProgress) * getWidth());
         }
         invalidateVisibility();
 
@@ -379,9 +382,14 @@ public class PopupSwipeBackLayout extends FrameLayout {
      * Opens up foreground
      */
     public void openForeground(int viewIndex) {
+        openForeground(viewIndex, false);
+    }
+
+    public void openForeground(int viewIndex, boolean fromLeft) {
         if (isAnimationInProgress) {
             return;
         }
+        foregroundFromLeft = fromLeft;
         currentForegroundIndex = viewIndex;
         overrideForegroundHeight = overrideHeightIndex.get(viewIndex);
         animateToState(1, 0);
