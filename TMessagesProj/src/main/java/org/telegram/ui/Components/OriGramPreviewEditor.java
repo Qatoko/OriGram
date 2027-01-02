@@ -359,7 +359,7 @@ public final class OriGramPreviewEditor {
                 button.setScaleX(scale);
                 button.setScaleY(scale);
                 // Open the space and move the capsule into it together.
-                button.setTranslationX((i == 0 ? -1f : 1f) * dp(6) * (1f - p));
+                button.setTranslationX((i == 0 ? -1f : 1f) * reservedWidth(button) * (1f - p));
             }
             int left = Math.round(reservedWidth(buttons[0]) * current[0]);
             int right = Math.round(reservedWidth(buttons[1]) * current[1]);
