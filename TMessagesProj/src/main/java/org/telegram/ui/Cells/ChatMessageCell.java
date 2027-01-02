@@ -1166,6 +1166,15 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private boolean drawMediaCheckBox;
     boolean drawSelectionBackground;
     private CheckBoxBase mediaCheckBox;
+    // The album lift hides only its media controls, not the native message row.
+    private MessageObject oriGramLiftedMedia;
+    public void setOriGramLiftedMedia(MessageObject message) {
+        oriGramLiftedMedia = message;
+        invalidate();
+    }
+    private boolean isOriGramMediaLifted() {
+        return oriGramLiftedMedia != null && oriGramLiftedMedia == currentMessageObject;
+    }
     private CheckBoxBase checkBox;
     private boolean checkBoxVisible;
     private boolean checkBoxAnimationInProgress;
@@ -24702,7 +24711,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 alpha *= mediaSpoilerRevealProgress;
             }
             videoRadialProgress.setOverrideAlpha(alpha);
-            videoRadialProgress.draw(canvas);
+            if (!isOriGramMediaLifted()) videoRadialProgress.draw(canvas);
         }
         if (drawMediaCheckBox) {
             if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC || documentAttachType == DOCUMENT_ATTACH_TYPE_DOCUMENT && !drawPhotoImage) {
@@ -24718,7 +24727,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 mediaCheckBox.setColor(-1, -1, currentMessageObject.isOutOwner() ? Theme.key_chat_outBubbleSelected : Theme.key_chat_inBubbleSelected);
                 mediaCheckBox.setBackgroundDrawable(null);
             }
-            mediaCheckBox.draw(canvas);
+            if (!isOriGramMediaLifted()) mediaCheckBox.draw(canvas);
         }
 
         if (documentAttachType == DOCUMENT_ATTACH_TYPE_ROUND) {
@@ -24981,6 +24990,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private Paint clipPaint;
     protected float radialProgressAlpha = 1f;
     protected void drawRadialProgress(Canvas canvas) {
+        if (isOriGramMediaLifted()) return;
         final boolean withPeriod = currentMessageObject.isRoundOnce();
         if (withPeriod) {
             AndroidUtilities.rectTmp.set(radialProgress.getProgressRect());
