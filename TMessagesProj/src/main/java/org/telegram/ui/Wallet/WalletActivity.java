@@ -492,12 +492,15 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
             .addIf(!wallet.tonConnect.sessions.isEmpty(), R.drawable.wallet_apps, LocaleController.getString(R.string.WalletConnectedApps), () -> {
                 o.dismiss();
                 presentFragment(new WalletTonConnectSessionsFragment());
-            })
-            .addGap()
-            .add(R.drawable.wallet_help, LocaleController.getString(R.string.WalletWhatIsWallet), () -> {
-                o.dismiss();
-                openWalletHowItWorksAlert(getContext(), getResourceProvider());
             });
+            // The empty wallet already explains these features inline.
+            // Only offer the separate introduction when history replaces it.
+            if (!showingLearnCells) {
+                o.addGap().add(R.drawable.wallet_help, LocaleController.getString(R.string.WalletWhatIsWallet), () -> {
+                    o.dismiss();
+                    openWalletHowItWorksAlert(getContext(), getResourceProvider());
+                });
+            }
 
             // the menu grows out of the header's pill; its rows dismissing it pour it back
             final SimpleActionBarMenuOverlay overlay = getWalletMenuOverlay();
@@ -4121,8 +4124,9 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
         }
         showingLearnCells = shouldShowLearnCells();
         if (showingLearnCells) {
-            // The complete introduction is available from the header's help menu.
-            // Keep the terms footer, without repeating the informational rows.
+            items.add(LearnCell.Factory.of(R.drawable.wallet_learn_instant, LocaleController.getString(R.string.WalletSendInstantly), LocaleController.getString(R.string.WalletSendInstantlyInfo)));
+            items.add(LearnCell.Factory.of(R.drawable.wallet_learn_fees, LocaleController.getString(R.string.WalletNoFees), LocaleController.getString(R.string.WalletNoFeesInfo)));
+            items.add(LearnCell.Factory.of(R.drawable.wallet_learn_verified, LocaleController.getString(R.string.WalletBlockchainVerified), LocaleController.getString(R.string.WalletBlockchainVerifiedInfo)));
             items.add(UItem.asCustomShadow(tosSpacer));
         } else if (historyLayout != null) {
             if (loadedPassword && !hasPassword && wallet.getBalance() > 500_000_000) {
