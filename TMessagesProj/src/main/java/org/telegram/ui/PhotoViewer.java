@@ -21239,7 +21239,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
     private void drawHoldSpeed(Canvas canvas) {
         boolean active = holdSpeedPlayer != null;
-        boolean present = videoPlayer != null && isCurrentVideo && currentEditMode == EDIT_MODE_NONE;
+        // isCurrentVideo tracks local media editing, not ordinary message playback.
+        // The native player also exists for videos opened from chats and channels.
+        boolean present = videoPlayer != null && currentEditMode == EDIT_MODE_NONE;
         boolean locked = present && !active && holdSpeedLocked;
         boolean showTop = present && (active || locked || Math.abs(currentVideoSpeed - 1f) > .001f);
         float topAlpha = holdSpeedTopAlpha.set(showTop);
@@ -21280,7 +21282,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 bottom = Math.min(bottom, captionTop - dp(10));
             }
             float bottomTop = bottom - dp(36);
-            if (bottomTop >= top + dp(44)) {
+            // Even a long caption must not hide the lock affordance entirely.
+            if (bottomTop < top + dp(44)) bottomTop = top + dp(44);
+            if (bottomTop + dp(36) <= containerView.getHeight()) {
                 drawHoldSpeedPill(canvas, cx, bottomTop, true, armed, bottomAlpha, labelProgress, false);
             }
         }
