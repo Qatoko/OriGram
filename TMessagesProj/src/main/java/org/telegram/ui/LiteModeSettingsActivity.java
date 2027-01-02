@@ -256,16 +256,15 @@ public class LiteModeSettingsActivity extends BaseFragment {
         }
 
         items.add(Item.asHeader(LocaleController.getString(R.string.LiteOptionsTitle)));
-        items.add(Item.asPair(
-                Item.asGroup(R.drawable.msg2_sticker, LocaleController.getString(R.string.LiteOptionsStickers),
-                        LiteMode.FLAGS_ANIMATED_STICKERS,
-                        new Choice(R.string.LiteOptionsAutoplayKeyboard, LiteMode.FLAG_ANIMATED_STICKERS_KEYBOARD, R.drawable.input_smile),
-                        new Choice(R.string.LiteOptionsAutoplayChat, LiteMode.FLAG_ANIMATED_STICKERS_CHAT, R.drawable.msg_message)),
-                Item.asGroup(R.drawable.msg2_smile_status, LocaleController.getString(R.string.LiteOptionsEmoji),
-                        LiteMode.FLAGS_ANIMATED_EMOJI,
-                        new Choice(R.string.LiteOptionsAutoplayKeyboard, LiteMode.FLAG_ANIMATED_EMOJI_KEYBOARD, R.drawable.input_smile),
-                        new Choice(R.string.LiteOptionsAutoplayReactions, LiteMode.FLAG_ANIMATED_EMOJI_REACTIONS, R.drawable.msg_reactions),
-                        new Choice(R.string.LiteOptionsAutoplayChat, LiteMode.FLAG_ANIMATED_EMOJI_CHAT, R.drawable.msg_message))));
+        items.add(Item.asGroup(R.drawable.msg2_sticker, LocaleController.getString(R.string.LiteOptionsStickers),
+                LiteMode.FLAGS_ANIMATED_STICKERS,
+                new Choice(R.string.LiteOptionsAutoplayKeyboard, LiteMode.FLAG_ANIMATED_STICKERS_KEYBOARD, R.drawable.input_smile),
+                new Choice(R.string.LiteOptionsAutoplayChat, LiteMode.FLAG_ANIMATED_STICKERS_CHAT, R.drawable.msg_message)));
+        items.add(Item.asGroup(R.drawable.msg2_smile_status, LocaleController.getString(R.string.LiteOptionsEmoji),
+                LiteMode.FLAGS_ANIMATED_EMOJI,
+                new Choice(R.string.LiteOptionsAutoplayKeyboard, LiteMode.FLAG_ANIMATED_EMOJI_KEYBOARD, R.drawable.input_smile),
+                new Choice(R.string.LiteOptionsAutoplayReactions, LiteMode.FLAG_ANIMATED_EMOJI_REACTIONS, R.drawable.msg_reactions),
+                new Choice(R.string.LiteOptionsAutoplayChat, LiteMode.FLAG_ANIMATED_EMOJI_CHAT, R.drawable.msg_message)));
 
         ArrayList<Choice> chatChoices = new ArrayList<>();
         chatChoices.add(new Choice(R.string.LiteOptionsBackground, LiteMode.FLAG_CHAT_BACKGROUND, R.drawable.msg_background));
