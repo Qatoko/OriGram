@@ -739,12 +739,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
         mosaicDevicesLoading = true;
+        final long requestedUser = getUserConfig().getClientUserId();
         TLMethod_account_getAuthorizations request = new TLMethod_account_getAuthorizations();
         int requestId = getConnectionsManager().sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             mosaicDevicesLoading = false;
             if (response instanceof TLGen_account_Authorizations) {
                 TLGen_account_Authorizations authorizations =
                     (TLGen_account_Authorizations) response;
+                SessionsActivity.rememberAuthorizations(currentAccount, requestedUser, authorizations);
                 mosaicDeviceCreated = new long[authorizations.authorizations.size()];
                 for (int i = 0; i < mosaicDeviceCreated.length; i++) {
                     mosaicDeviceCreated[i] = authorizations.authorizations.get(i).date_created;
