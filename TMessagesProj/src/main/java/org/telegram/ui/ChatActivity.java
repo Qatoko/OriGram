@@ -37063,8 +37063,14 @@ public class ChatActivity extends BaseFragment implements
                     if (option == OPTION_TRANSLATE && !noforwardsOrPaidMedia
                             && oriGramQuickTranslationAllowed(selectedObject)) {
                         final MessageObject quickMessage = selectedObject;
-                        cell.setOnLongClickListener(pressed -> selectedObject == quickMessage
-                                && showOriGramQuickTranslation(quickMessage, groupedMessages, v, popupLayout));
+                        Runnable showProviders = () -> {
+                            if (selectedObject == quickMessage) showOriGramQuickTranslation(quickMessage, groupedMessages, v, popupLayout);
+                        };
+                        cell.setOriGramSecondaryAction(org.telegram.messenger.OriGramSettingsStrings.ogText("translator"), showProviders);
+                        cell.setOnLongClickListener(pressed -> {
+                            if (selectedObject != quickMessage) return false;
+                            return showOriGramQuickTranslation(quickMessage, groupedMessages, v, popupLayout);
+                        });
                     }
                 }
                 org.telegram.ui.Components.OriGramMessageMenuEditor.applyMessageHorizontalRows(
