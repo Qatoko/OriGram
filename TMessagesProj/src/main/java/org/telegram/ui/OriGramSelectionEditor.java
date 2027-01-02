@@ -113,7 +113,7 @@ final class OriGramSelectionEditor extends OriGramPreviewLayout.SinglePage {
             header.setGravity(Gravity.CENTER_VERTICAL);
             header.setOrientation(HORIZONTAL);
             addView(header, new LayoutParams(-1, dp(48)));
-            ImageView close = icon(R.drawable.msg_close, LocaleController.getString(R.string.Close));
+            ImageView close = icon(R.drawable.origram_menu_close, LocaleController.getString(R.string.Close));
             capsule(close);
             header.addView(close, new LayoutParams(dp(40), dp(40)));
             count = new TextView(context);
@@ -121,6 +121,9 @@ final class OriGramSelectionEditor extends OriGramPreviewLayout.SinglePage {
             count.setTypeface(AndroidUtilities.bold());
             count.setGravity(Gravity.CENTER);
             count.setSingleLine(true);
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                count.setAutoSizeTextTypeUniformWithConfiguration(11, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+            }
             count.setTextColor(color(Theme.key_actionBarActionModeDefaultIcon));
             capsule(count);
             LayoutParams countParams = new LayoutParams(0, dp(40), 1f);
@@ -148,6 +151,7 @@ final class OriGramSelectionEditor extends OriGramPreviewLayout.SinglePage {
             }
             header.setLayoutTransition(motion);
             actions.setLayoutTransition(motionForActions());
+            header.setClipChildren(false);
 
             GlassSourceColor surface = new GlassSourceColor();
             surface.setColor(color(Theme.key_windowBackgroundWhite));
