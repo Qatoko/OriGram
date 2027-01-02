@@ -44,9 +44,9 @@ public final class OriGramGlassPanel {
         scroll.addView(content, new FrameLayout.LayoutParams(-1, -2));
 
         final String[] hints = {
-                label("Непрозрачные капсулы", "Opaque capsules"),
-                label("Размытие интерфейса Telegram", "Telegram interface blur"),
-                label("Пока используется нативное стекло", "Uses native glass for now")
+                label("Без стеклянного контура", "No glass rim"),
+                label("Нативный контур и блики Telegram", "Native Telegram rim and highlights"),
+                label("В разработке", "In development")
         };
         final OriGramToggleButton[] rows = new OriGramToggleButton[3];
         for (int i = 0; i < rows.length; i++) {
@@ -58,11 +58,26 @@ public final class OriGramGlassPanel {
             rows[i].setOnClickListener(v -> {
                 LiteMode.setOriGramGlassMode(mode);
                 for (int j = 0; j < rows.length; j++) rows[j].setChecked(j == mode);
+                if (sheet.getContainerView() != null) sheet.getContainerView().invalidate();
                 if (changed != null) changed.run();
             });
             content.addView(rows[i], new LinearLayout.LayoutParams(-1, -2));
         }
         OriGramSettingsCapsules.wrap(content, provider, null, rows);
+
+        OriGramToggleButton blur = new OriGramToggleButton(context, provider,
+                OriGramSettingsCapsules.labelWithHint(label("Размытие", "Blur"),
+                        label("Размытие фона независимо от стекла", "Background blur independent of glass"), provider));
+        blur.setMaxLines(4);
+        blur.setLabelIcon(org.telegram.messenger.R.drawable.msg_colors);
+        blur.setChecked(LiteMode.isOriGramInterfaceBlurEnabled());
+        blur.setOnClickListener(v -> {
+            LiteMode.setOriGramInterfaceBlurEnabled(!LiteMode.isOriGramInterfaceBlurEnabled());
+            blur.setChecked(LiteMode.isOriGramInterfaceBlurEnabled());
+            if (sheet.getContainerView() != null) sheet.getContainerView().invalidate();
+        });
+        content.addView(blur, new LinearLayout.LayoutParams(-1, -2));
+        OriGramSettingsCapsules.wrap(content, provider, null, blur);
         OriGramSettingsCapsules.configureCompactControlSheet(sheet, provider);
         OriGramSettingsCapsules.FloatingSheetHeader header =
                 new OriGramSettingsCapsules.FloatingSheetHeader(scroll, provider, title());
