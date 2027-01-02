@@ -1856,7 +1856,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         if (!listView.hasAnyText()) return;
         if (listView.hasPendingUploads()) return;
         if (!listView.isWithinLimits()) { updateSendButtonEnabled(); return; }
-        if (!MessagesController.getInstance(currentAccount).richEditorAllowed()) {
+        if (editingMessageObject == null && !MessagesController.getInstance(currentAccount).richEditorAllowed()) {
             final ChatActivityEnterView enterView = chatActivity.getChatActivityEnterView();
             if (enterView == null) return;
             sent = true;
@@ -1867,64 +1867,48 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
             finishFragment();
             return;
         }
-        sent = true;
         ArrayList<TL_iv.PageBlock> sendBlocks = listView.flattenRowsToBlocks();
         if (sendBlocks.isEmpty()) return;
         ArrayList<TLRPC.Photo> sendPhotos = listView.collectPhotos();
         ArrayList<TLRPC.Document> sendDocs = listView.collectDocuments();
         final ArrayList<TLGen_InputUser> sendUsers = RichMessageButtonUsers.collect(currentAccount, sendBlocks);
+        if (editingMessageObject != null) {
+            // Keep the editor open if the pending target is no longer valid.
+            // A successful save may wait for the original message ID, but
+            // never delays the original send itself.
+            if (!SendMessagesHelper.prepareEditingArticle(
+                    AccountInstance.getInstance(currentAccount), editingMessageObject,
+                    sendBlocks, sendPhotos, sendDocs, sendUsers, false, chatActivity)) {
+                BulletinFactory.of(this).createErrorBulletin(
+                        org.telegram.messenger.OriGramSettingsStrings.ogText("upload_caption_expired")).show();
+                return;
+            }
+            sent = true;
+            if (onSentCallback != null) onSentCallback.run();
+            finishFragment();
+            return;
+        }
+        sent = true;
         final long dialogId = chatActivity.getDialogId();
         final MessageObject replyToMsg = chatActivity.getReplyMessage();
         final MessageObject replyToTopMsg = chatActivity.getThreadMessage();
         final ChatActivity.ReplyQuote replyQuote = chatActivity.getReplyingQuote();
         final long monoForumPeerId = chatActivity.getSendMonoForumPeerId();
         final SendMessageChatArguments sendMessageChatArguments = chatActivity.getMessageChatSendParams();
-        final MessageObject editing = editingMessageObject;
         final ArrayList<TL_iv.PageBlock> blocks = sendBlocks;
-        final Runnable doSend = () -> {
-            if (editing != null) {
-                SendMessagesHelper.prepareEditingArticle(
-                    AccountInstance.getInstance(currentAccount),
-                    editing,
-                    blocks,
-                    sendPhotos,
-                    sendDocs,
-                    sendUsers,
-                    false,
-                    chatActivity
-                );
-            } else {
-                SendMessagesHelper.prepareSendingArticle(
-                    AccountInstance.getInstance(currentAccount),
-                    blocks,
-                    sendPhotos,
-                    sendDocs,
-                    sendUsers,
-                    false,
-                    dialogId,
-                    replyToMsg,
-                    replyToTopMsg,
-                    replyQuote,
-                    notify,
-                    scheduleDate,
-                    scheduleRepeatPeriod,
-                    sendMessageChatArguments,
-                    0,
-                    monoForumPeerId,
-                    0
-                );
-            }
-        };
+        final Runnable doSend = () -> SendMessagesHelper.prepareSendingArticle(
+                AccountInstance.getInstance(currentAccount),
+                blocks, sendPhotos, sendDocs, sendUsers, false, dialogId,
+                replyToMsg, replyToTopMsg, replyQuote, notify, scheduleDate,
+                scheduleRepeatPeriod, sendMessageChatArguments, 0, monoForumPeerId, 0);
         if (onSentCallback != null) {
             onSentCallback.run();
         }
-        if (editing == null) {
-            final ChatActivityEnterView enterView = chatActivity.getChatActivityEnterView();
-            if (enterView != null) {
-                enterView.onRichEditorSent(notify, scheduleDate, scheduleRepeatPeriod);
-            }
+        final ChatActivityEnterView enterView = chatActivity.getChatActivityEnterView();
+        if (enterView != null) {
+            enterView.onRichEditorSent(notify, scheduleDate, scheduleRepeatPeriod);
         }
-        if (scheduleDate != 0 && editing == null) {
+        if (scheduleDate != 0) {
             pendingSend = doSend;
             finishFragment();
         } else {
