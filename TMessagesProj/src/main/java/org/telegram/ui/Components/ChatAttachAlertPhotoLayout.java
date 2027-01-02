@@ -239,7 +239,37 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private boolean cameraPreviewExternallyPaused;
     private boolean cameraPreviewPausedForViewer;
     private boolean openCameraWhenReady;
+    private boolean awaitingHeaderCameraFrame;
     private boolean headerCameraPermissionRequested;
+
+    private final Runnable headerCameraFrameTimeout = () -> {
+        if (awaitingHeaderCameraFrame && cameraOpened) closeCamera(false);
+    };
+
+    private void cancelHeaderCameraFrameWait() {
+        awaitingHeaderCameraFrame = false;
+        AndroidUtilities.cancelRunOnUIThread(headerCameraFrameTimeout);
+    }
+
+    private void revealHeaderCameraControls(CameraViewInternal source) {
+        if (!awaitingHeaderCameraFrame || !cameraOpened || source != cameraView
+                || !source.isInited() || parentAlert.isDismissed()) return;
+        cancelHeaderCameraFrameWait();
+        // CameraView has received an actual texture update, not merely a session callback.
+        // Cancel its independent texture fade and reveal the preview and controls together.
+        source.showTexture(true, false);
+        cameraPanel.setAlpha(1f);
+        cameraPanel.setVisibility(View.VISIBLE);
+        counterTextView.setAlpha(1f);
+        cameraPhotoRecyclerView.setAlpha(1f);
+        if (!pickerCameraPhotos.isEmpty()) {
+            counterTextView.setVisibility(View.VISIBLE);
+            cameraPhotoRecyclerView.setVisibility(View.VISIBLE);
+        }
+        for (int i = 0; i < 2; i++) {
+            if (flashModeButton[i].getVisibility() == View.VISIBLE) flashModeButton[i].setAlpha(1f);
+        }
+    }
 
     boolean hasHeaderCamera() {
         return needCamera && parentAlert.usesSharedAttachmentSheet();
@@ -387,8 +417,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             }
             openCameraWhenReady = false;
             AndroidUtilities.cancelRunOnUIThread(expirePendingCameraOpen);
-            // A TextureView hidden outside the sheet cannot reliably deliver its first frame.
-            // Expand the camera now, and let its existing session callback enable the controls.
+            // A TextureView needs to be attached and sized before receiving frames.
+            // Prepare it fullscreen, but do not expose the controls before its first frame.
             openCamera(false);
             if (cameraView != null) {
                 cameraView.setAlpha(1f);
@@ -3651,6 +3681,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             return;
         }
         cameraView.initTexture();
+        awaitingHeaderCameraFrame = hasHeaderCamera() && !cameraView.isInited();
+        AndroidUtilities.cancelRunOnUIThread(headerCameraFrameTimeout);
+        if (awaitingHeaderCameraFrame) {
+            animated = false;
+            AndroidUtilities.runOnUIThread(headerCameraFrameTimeout, 10000);
+        }
         if (shouldLoadAllMedia()) {
             tooltipTextView.setVisibility(VISIBLE);
         } else {
@@ -3726,12 +3762,20 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             animatorSet.start();
         } else {
             setCameraOpenProgress(1.0f);
-            cameraPanel.setAlpha(1.0f);
-            counterTextView.setAlpha(1.0f);
-            cameraPhotoRecyclerView.setAlpha(1.0f);
+            final float controlsAlpha = awaitingHeaderCameraFrame ? 0f : 1f;
+            cameraPanel.setAlpha(controlsAlpha);
+            counterTextView.setAlpha(controlsAlpha);
+            cameraPhotoRecyclerView.setAlpha(controlsAlpha);
+            if (awaitingHeaderCameraFrame) {
+                cameraPanel.setVisibility(View.INVISIBLE);
+                counterTextView.setVisibility(View.INVISIBLE);
+                if (cameraPhotoRecyclerView.getVisibility() == View.VISIBLE) {
+                    cameraPhotoRecyclerView.setVisibility(View.INVISIBLE);
+                }
+            }
             for (int a = 0; a < 2; a++) {
                 if (flashModeButton[a].getVisibility() == View.VISIBLE) {
-                    flashModeButton[a].setAlpha(1.0f);
+                    flashModeButton[a].setAlpha(controlsAlpha);
                     break;
                 }
             }
@@ -4042,6 +4086,10 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                         afterCameraInitRunnable.run();
                     }
                     if (openCameraWhenReady) AndroidUtilities.runOnUIThread(ChatAttachAlertPhotoLayout.this::openPendingCamera);
+                    // CameraView marks isInited only after returning from this delegate.
+                    if (awaitingHeaderCameraFrame) {
+                        AndroidUtilities.runOnUIThread(() -> revealHeaderCameraControls(initializingView));
+                    }
                 }
             });
 
@@ -4075,6 +4123,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     public void hideCamera(boolean async) {
+        cancelHeaderCameraFrameWait();
         oriGramCameraFollow.stop();
         cancelCameraVisibilityWork();
         AndroidUtilities.cancelRunOnUIThread(expirePendingCameraOpen);
@@ -5096,6 +5145,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void onDestroy() {
+        cancelHeaderCameraFrameWait();
         oriGramCameraFollow.stop();
         clearGalleryPrefetch();
         resetGalleryScrollThumb();
@@ -6372,7 +6422,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     @Override
     public boolean onSheetKeyDown(int keyCode, KeyEvent event) {
         if (cameraOpened && (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_HEADSETHOOK || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)) {
-            shutterButton.getDelegate().shutterReleased();
+            if (!awaitingHeaderCameraFrame) shutterButton.getDelegate().shutterReleased();
             return true;
         }
         return false;
@@ -6380,7 +6430,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public boolean onContainerViewTouchEvent(MotionEvent event) {
-        if (cameraAnimationInProgress) {
+        if (cameraAnimationInProgress || awaitingHeaderCameraFrame) {
             return true;
         } else if (cameraOpened) {
             return processTouchEvent(event);
