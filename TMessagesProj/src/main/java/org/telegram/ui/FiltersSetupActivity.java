@@ -192,6 +192,19 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         }
     }
 
+    static int suggestedFlags(TLGen_DialogFilterSuggested suggested) {
+        int flags = 0;
+        if (suggested.filter.groups) flags |= MessagesController.DIALOG_FILTER_FLAG_GROUPS;
+        if (suggested.filter.bots) flags |= MessagesController.DIALOG_FILTER_FLAG_BOTS;
+        if (suggested.filter.contacts) flags |= MessagesController.DIALOG_FILTER_FLAG_CONTACTS;
+        if (suggested.filter.non_contacts) flags |= MessagesController.DIALOG_FILTER_FLAG_NON_CONTACTS;
+        if (suggested.filter.broadcasts) flags |= MessagesController.DIALOG_FILTER_FLAG_CHANNELS;
+        if (suggested.filter.exclude_archived) flags |= MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED;
+        if (suggested.filter.exclude_read) flags |= MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_READ;
+        if (suggested.filter.exclude_muted) flags |= MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED;
+        return flags;
+    }
+
     public static class SuggestedFilterCell extends FrameLayout implements Theme.Colorable {
 
         private TextView textView;
@@ -246,6 +259,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
             setWillNotDraw(!needDivider);
 
             textView.setText(filter.filter.title.text);
+            OriGramInlineLabelIcon.apply(textView, FilterTabsView.oriGramFolderIcon(suggestedFlags(filter), false));
             valueTextView.setText(filter.description);
         }
 
@@ -632,10 +646,6 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         updateRows(false);
         getMessagesController().loadRemoteFilters(true);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.dialogFiltersUpdated);
-        getNotificationCenter().addWeakObserver(this, NotificationCenter.suggestedFiltersLoaded);
-        if (getMessagesController().suggestedFilters.isEmpty()) {
-            getMessagesController().loadSuggestedFilters();
-        }
         return super.onFragmentCreate();
     }
 
@@ -668,18 +678,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         oldItems.addAll(items);
         items.clear();
 
-        ArrayList<TLGen_DialogFilterSuggested> suggestedFilters = getMessagesController().suggestedFilters;
         ArrayList<MessagesController.DialogFilter> dialogFilters = getMessagesController().getDialogFilters();
-        items.add(ItemInner.asHint());
-        if (!suggestedFilters.isEmpty() && dialogFilters.size() < 10) {
-            int start = items.size();
-            items.add(ItemInner.asHeader(LocaleController.getString(R.string.FilterRecommended)));
-            for (int i = 0; i < suggestedFilters.size(); ++i) {
-                items.add(ItemInner.asSuggested(suggestedFilters.get(i)));
-            }
-            if (listView != null) listView.forcedSections.add(AndroidUtilities.pack(start, items.size() - 1));
-            items.add(ItemInner.asShadow(null));
-        }
         if (!dialogFilters.isEmpty()) {
             filtersSectionStart = items.size();
             items.add(ItemInner.asHeader(LocaleController.getString(R.string.Filters)));
@@ -703,9 +702,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         folderTagsPosition = items.size();
         showTagsRow = items.size();
         items.add(ItemInner.asCheck(LocaleController.getString(R.string.FolderShowTags)));
-        items.add(ItemInner.asShadow(!getUserConfig().isPremium() ? AndroidUtilities.replaceSingleTag(LocaleController.getString(R.string.FolderShowTagsInfoPremium), Theme.key_windowBackgroundWhiteBlueHeader, AndroidUtilities.REPLACING_TAG_TYPE_LINKBOLD, () -> {
-            presentFragment(new PremiumPreviewFragment("settings"));
-        }) : LocaleController.getString(R.string.FolderShowTagsInfo)));
+        items.add(ItemInner.asShadow(null));
         folderAppearanceRow = items.size();
         items.add(new ItemInner(VIEW_TYPE_FOLDER_PREVIEW));
         items.add(ItemInner.asShadow(null));
@@ -723,7 +720,6 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
     public void onFragmentDestroy() {
         closeFolderEditor(false);
         getNotificationCenter().removeObserver(this, NotificationCenter.dialogFiltersUpdated);
-        getNotificationCenter().removeObserver(this, NotificationCenter.suggestedFiltersLoaded);
         saveFiltersOrder(null);
         super.onFragmentDestroy();
     }
@@ -793,7 +789,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
             }
         };
         OriGramSettingsCapsules.install(listView, getResourceProvider(),
-                type -> type != VIEW_TYPE_SHADOW && type != VIEW_TYPE_HINT);
+                type -> type != VIEW_TYPE_SHADOW);
         listView.setClipChildren(false);
         DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
         itemAnimator.setDurations(350);
@@ -917,8 +913,10 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
             addView(toggle, new LinearLayout.LayoutParams(-1, -2));
         }
         void bind(CharSequence title) {
-            toggle.setText(title);
-            toggle.setLabelIcon(getUserConfig().isPremium() ? 0 : R.drawable.permission_locked);
+            toggle.setMaxLines(Integer.MAX_VALUE);
+            toggle.setText(OriGramSettingsCapsules.labelWithHint(title,
+                    LocaleController.getString(R.string.FolderShowTagsInfo), getResourceProvider()));
+            toggle.setLabelIcon(getUserConfig().isPremium() ? R.drawable.msg_palette : R.drawable.permission_locked);
             toggle.setChecked(getMessagesController().folderTags);
         }
     }
@@ -1076,17 +1074,13 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                 return;
             }
             updateRows(true);
-        } else if (id == NotificationCenter.suggestedFiltersLoaded) {
-            updateRows(true);
         }
     }
 
     private static final int VIEW_TYPE_HEADER = 0;
-    private static final int VIEW_TYPE_HINT = 1;
     private static final int VIEW_TYPE_FILTER = 2;
     private static final int VIEW_TYPE_SHADOW = 3;
     private static final int VIEW_TYPE_BUTTON = 4;
-    private static final int VIEW_TYPE_FILTER_SUGGESTION = 5;
     private static final int VIEW_TYPE_CHECK = 6;
     private static final int VIEW_TYPE_FOLDER_PREVIEW = 7;
 
@@ -1100,15 +1094,11 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         CharSequence text;
         MessagesController.DialogFilter filter;
         int filterColor;
-        TLGen_DialogFilterSuggested suggested;
 
         public static ItemInner asHeader(CharSequence text) {
             ItemInner i = new ItemInner(VIEW_TYPE_HEADER);
             i.text = text;
             return i;
-        }
-        public static ItemInner asHint() {
-            return new ItemInner(VIEW_TYPE_HINT);
         }
         public static ItemInner asShadow(CharSequence text) {
             ItemInner i = new ItemInner(VIEW_TYPE_SHADOW);
@@ -1124,11 +1114,6 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         public static ItemInner asButton(CharSequence text) {
             ItemInner i = new ItemInner(VIEW_TYPE_BUTTON);
             i.text = text;
-            return i;
-        }
-        public static ItemInner asSuggested(TLGen_DialogFilterSuggested suggested) {
-            ItemInner i = new ItemInner(VIEW_TYPE_FILTER_SUGGESTION);
-            i.suggested = suggested;
             return i;
         }
         public static ItemInner asCheck(CharSequence text) {
@@ -1162,14 +1147,6 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                     return false;
                 }
             }
-            if (viewType == VIEW_TYPE_FILTER_SUGGESTION) {
-                if ((suggested == null) != (other.suggested == null)) {
-                    return false;
-                }
-                if (suggested != null && suggested.filter.id != other.suggested.filter.id) {
-                    return false;
-                }
-            }
             return true;
         }
     }
@@ -1187,7 +1164,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
             int type = holder.getItemViewType();
             // RecyclerListView applies this flag to the row itself; disabling
             // the preview also disables its click listener.
-            return type != VIEW_TYPE_SHADOW && type != VIEW_TYPE_HEADER && type != VIEW_TYPE_FILTER_SUGGESTION && type != VIEW_TYPE_HINT;
+            return type != VIEW_TYPE_SHADOW && type != VIEW_TYPE_HEADER;
         }
 
         @Override
@@ -1201,9 +1178,6 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
             switch (viewType) {
                 case VIEW_TYPE_HEADER:
                     view = new OriGramIllustratedHeading(mContext, getResourceProvider());
-                    break;
-                case VIEW_TYPE_HINT:
-                    view = new HintInnerCell(mContext, R.raw.filters, AndroidUtilities.replaceTags(LocaleController.formatString(R.string.CreateNewFilterInfo)));
                     break;
                 case VIEW_TYPE_FILTER:
                     FilterCell filterCell = new FilterCell(mContext);
@@ -1285,67 +1259,8 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                 case VIEW_TYPE_CHECK:
                     view = new FolderTagsRow(mContext);
                     break;
-                case VIEW_TYPE_FILTER_SUGGESTION:
                 default:
-                    SuggestedFilterCell suggestedFilterCell = new SuggestedFilterCell(mContext);
-                    suggestedFilterCell.setAddOnClickListener(v -> {
-                        TLGen_DialogFilterSuggested suggested = suggestedFilterCell.getSuggestedFilter();
-                        MessagesController.DialogFilter filter = new MessagesController.DialogFilter();
-                        filter.name = suggested.filter.title.text;
-                        filter.entities = suggested.filter.title.entities;
-                        filter.id = 2;
-                        while (getMessagesController().dialogFiltersById.get(filter.id) != null) {
-                            filter.id++;
-                        }
-                        filter.order = getMessagesController().getDialogFilters().size();
-                        filter.pendingUnreadCount = filter.unreadCount = -1;
-                        for (int b = 0; b < 2; b++) {
-                            ArrayList<TLGen_InputPeer> fromArray = b == 0 ? suggested.filter.include_peers : suggested.filter.exclude_peers;
-                            ArrayList<Long> toArray = b == 0 ? filter.alwaysShow : filter.neverShow;
-                            for (int a = 0, N = fromArray.size(); a < N; a++) {
-                                TLGen_InputPeer peer = fromArray.get(a);
-                                long lowerId;
-                                if (peer.user_id != 0) {
-                                    lowerId = peer.user_id;
-                                } else if (peer.chat_id != 0) {
-                                    lowerId = -peer.chat_id;
-                                } else {
-                                    lowerId = -peer.channel_id;
-                                }
-                                toArray.add(lowerId);
-                            }
-                        }
-                        if (suggested.filter.groups) {
-                            filter.flags |= MessagesController.DIALOG_FILTER_FLAG_GROUPS;
-                        }
-                        if (suggested.filter.bots) {
-                            filter.flags |= MessagesController.DIALOG_FILTER_FLAG_BOTS;
-                        }
-                        if (suggested.filter.contacts) {
-                            filter.flags |= MessagesController.DIALOG_FILTER_FLAG_CONTACTS;
-                        }
-                        if (suggested.filter.non_contacts) {
-                            filter.flags |= MessagesController.DIALOG_FILTER_FLAG_NON_CONTACTS;
-                        }
-                        if (suggested.filter.broadcasts) {
-                            filter.flags |= MessagesController.DIALOG_FILTER_FLAG_CHANNELS;
-                        }
-                        if (suggested.filter.exclude_archived) {
-                            filter.flags |= MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED;
-                        }
-                        if (suggested.filter.exclude_read) {
-                            filter.flags |= MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_READ;
-                        }
-                        if (suggested.filter.exclude_muted) {
-                            filter.flags |= MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED;
-                        }
-                        FilterCreateActivity.saveFilterToServer(filter, filter.flags, filter.name, filter.entities, filter.title_noanimate, filter.color, filter.alwaysShow, filter.neverShow, filter.pinnedDialogs, true, true, true, true, true, FiltersSetupActivity.this, () -> {
-                            getMessagesController().suggestedFilters.remove(suggested);
-                            getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
-                        });
-                    });
-                    view = suggestedFilterCell;
-                    break;
+                    throw new IllegalArgumentException("Unknown folder row type: " + viewType);
             }
             // Every section row must use the full decorated width, even when
             // its heading or illustration has a small intrinsic width.
@@ -1396,11 +1311,6 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                 }
                 case VIEW_TYPE_CHECK: {
                     ((FolderTagsRow) holder.itemView).bind(item.text);
-                    break;
-                }
-                case VIEW_TYPE_FILTER_SUGGESTION: {
-                    SuggestedFilterCell filterCell = (SuggestedFilterCell) holder.itemView;
-                    filterCell.setFilter(item.suggested, divider);
                     break;
                 }
             }
