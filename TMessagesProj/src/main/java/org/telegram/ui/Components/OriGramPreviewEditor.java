@@ -1011,7 +1011,30 @@ public final class OriGramPreviewEditor {
 
         @Override protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            if (headerGlass != null) headerGlass.attach();
+            // Every floating preview header uses the same capture. Individual
+            // editors no longer have to remember to opt in.
+            if (headerGlass == null && floatingHeaders != null) {
+                org.telegram.ui.ActionBar.Theme.ResourcesProvider provider = null;
+                for (View header : floatingHeaders) {
+                    provider = headerProvider(header);
+                    if (provider != null) break;
+                }
+                installHeaderGlass(provider);
+            } else if (headerGlass != null) headerGlass.attach();
+        }
+
+        private org.telegram.ui.ActionBar.Theme.ResourcesProvider headerProvider(View view) {
+            if (view.getBackground() instanceof HeaderCapsule) {
+                return ((HeaderCapsule) view.getBackground()).provider;
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    org.telegram.ui.ActionBar.Theme.ResourcesProvider provider = headerProvider(group.getChildAt(i));
+                    if (provider != null) return provider;
+                }
+            }
+            return null;
         }
 
         @Override public void onDescendantInvalidated(View child, View target) {
@@ -1403,7 +1426,9 @@ public final class OriGramPreviewEditor {
     /** Separate neutral surfaces for titles and their side actions. */
     private static final class HeaderCapsule extends GradientDrawable {
         private int surface;
-        HeaderCapsule(int color) {
+        private final org.telegram.ui.ActionBar.Theme.ResourcesProvider provider;
+        HeaderCapsule(int color, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
+            this.provider = provider;
             surface = color;
             setCornerRadius(dp(20));
             setColor(color);
@@ -1423,7 +1448,7 @@ public final class OriGramPreviewEditor {
         } else if (view.getBackground() instanceof HeaderCapsule) {
             ((HeaderCapsule) view.getBackground()).refresh(surface);
         } else {
-            view.setBackground(new HeaderCapsule(surface));
+            view.setBackground(new HeaderCapsule(surface, provider));
             view.setClipToOutline(true);
         }
     }
