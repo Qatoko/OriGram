@@ -8002,45 +8002,63 @@ public class ChatActivityEnterView extends FrameLayout implements
                 SharedConfig.translationProvider(), dialog_id, start, end, full, selected);
     }
 
-    private void chooseOriGramDraftLanguage() {
-        chooseOriGramDraftLanguage(captureDraftTranslation(false));
-    }
-
-    private void chooseOriGramDraftLanguage(DraftTranslationScope scope) {
+    private void startOriGramDraftTranslation(DraftTranslationScope scope, String target) {
         closeOriGramSendPreview();
-        if (!canOriGramTranslateDraft()) return;
         if (scope == null) {
-            showOriGramDraftNotice("Не удалось выделить безопасный фрагмент для перевода. Оригинал сохранён.",
-                    "This text cannot be translated safely with its formatting. Your original is unchanged.");
+            showOriGramDraftNotice("Не удалось выделить фрагмент для перевода. Оригинал сохранён.",
+                    "Could not select the text to translate. Your original is unchanged.");
             return;
         }
         if (!oriGramDraftMatches(scope)) return;
-        final int provider = scope.provider;
-        ArrayList<org.telegram.messenger.TranslateController.Language> languages = OriGramTranslationLanguages.languages(provider);
+        SharedConfig.setTranslationInputLanguage(target);
+        AndroidUtilities.runOnUIThread(() -> {
+            if (oriGramDraftMatches(scope)) translateOriGramDraft(scope, target);
+        }, 120);
+    }
+
+    /** The ordinary action uses the saved language; its left arrow opens the language page. */
+    private void addOriGramDraftTranslationItem(ItemOptions options, CharSequence label,
+                                                java.util.function.Supplier<DraftTranslationScope> capture) {
+        final int provider = SharedConfig.translationProvider();
+        final ArrayList<org.telegram.messenger.TranslateController.Language> languages = OriGramTranslationLanguages.languages(provider);
+        if (languages.isEmpty()) return;
         String preferred = SharedConfig.translationInputLanguage();
-        // Keep the preferred outgoing language at the top without duplicating it.
-        ArrayList<String> codes = new ArrayList<>();
-        ArrayList<String> labels = new ArrayList<>();
-        if (OriGramTranslationLanguages.supports(provider, preferred)) {
-            codes.add(preferred);
-            labels.add(OriGramTranslationLanguages.displayName(preferred));
-        }
+        final String defaultCode = OriGramTranslationLanguages.supports(provider, preferred) ? preferred : languages.get(0).code;
+        ItemOptions languagePage = options.makeSwipeback();
+        final DraftTranslationScope[] pending = new DraftTranslationScope[1];
+        languagePage.add(R.drawable.ic_ab_back, getString(R.string.Back), options::closeSwipeback);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(getContext());
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout rows = new LinearLayout(getContext());
+        rows.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(rows, new android.widget.ScrollView.LayoutParams(-1, -2));
+        languagePage.getLinearLayout().addView(scroll, new LinearLayout.LayoutParams(dp(240),
+                dp(Math.min(280, languages.size() * 48))));
         for (org.telegram.messenger.TranslateController.Language language : languages) {
-            if (OriGramTranslationLanguages.sameLanguage(provider, preferred, language.code)) continue;
-            codes.add(language.code);
-            labels.add(language.displayName);
+            ActionBarMenuSubItem item = new ActionBarMenuSubItem(getContext(), true, false, false, resourcesProvider);
+            item.setText(language.displayName);
+            item.setChecked(OriGramTranslationLanguages.sameLanguage(provider, defaultCode, language.code));
+            item.setOnClickListener(v -> {
+                DraftTranslationScope scope = pending[0];
+                options.dismiss();
+                startOriGramDraftTranslation(scope, language.code);
+            });
+            rows.addView(item, new LinearLayout.LayoutParams(-1, -2));
         }
-        AlertDialog.Builder builder = new AlertDialog.Builder(parentActivity, resourcesProvider);
-        builder.setTitle(scope.whole() ? oriGramDraftLabel("Перевести перед отправкой", "Translate before sending")
-                : org.telegram.messenger.OriGramSettingsStrings.ogText("composer_translate_selection"));
-        builder.setItems(labels.toArray(new String[0]), (dialog, index) -> {
-            if (!oriGramDraftMatches(scope)) return;
-            SharedConfig.setTranslationInputLanguage(codes.get(index));
-            AndroidUtilities.runOnUIThread(() -> {
-                if (oriGramDraftMatches(scope)) translateOriGramDraft(scope, codes.get(index));
-            }, 120);
-        });
-        parentFragment.showDialog(builder.create());
+        Runnable openLanguages = () -> {
+            pending[0] = capture.get();
+            if (pending[0] != null) options.openSwipeback(languagePage);
+            else {
+                options.dismiss();
+                startOriGramDraftTranslation(null, defaultCode);
+            }
+        };
+        options.add(R.drawable.msg_translate, label, () -> startOriGramDraftTranslation(capture.get(), defaultCode));
+        ActionBarMenuSubItem item = options.getLast();
+        if (item != null) {
+            item.setOriGramSecondaryAction(oriGramDraftLabel("Язык перевода", "Translation language"), openLanguages);
+            item.setOnLongClickListener(v -> { openLanguages.run(); return true; });
+        }
     }
 
     private TLRPC.TL_textWithEntities oriGramDraftSnapshot(CharSequence draft) {
@@ -8466,7 +8484,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             messageSendPreview.setEffectId(effectId);
         }
 
-        ItemOptions options = ItemOptions.makeOptions(this, resourcesProvider, sendButton);
+        ItemOptions options = ItemOptions.makeOptions(this, resourcesProvider, sendButton, true);
         // [AI-REWRITE-MENU] iOS "Always AI" demo 11-25: the first action is Rewrite with AI (the full AI Editor with its
         // "Always use in this chat" block); with Auto-Rewrite on in this chat it becomes Turn Off Auto-Rewrite. A grey gap
         // separates it from the send actions.
@@ -8499,7 +8517,8 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         final boolean draftTranslationItem = canOriGramTranslateDraft();
         if (draftTranslationItem) {
-            options.add(R.drawable.msg_translate, oriGramDraftLabel("Перевести текст", "Translate text"), this::chooseOriGramDraftLanguage);
+            addOriGramDraftTranslationItem(options, oriGramDraftLabel("Перевести текст", "Translate text"),
+                    () -> captureDraftTranslation(false));
             if (canOriGramUndoDraftTranslation()) {
                 options.add(R.drawable.msg_translate, oriGramDraftLabel("Вернуть оригинал", "Restore original"), () -> {
                     closeOriGramSendPreview();
@@ -20654,7 +20673,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         ChatActivityEditTextCaption field = messageEditText instanceof ChatActivityEditTextCaption ? (ChatActivityEditTextCaption) messageEditText : null;
         ComposerCalculation calculation = field == null ? null : getComposerCalculation(field);
         messageEditText.hideActionMode();
-        final ItemOptions options = ItemOptions.makeOptions(sizeNotifierLayout != null ? sizeNotifierLayout : this, resourcesProvider, emojiButton, false, false, true);
+        final ItemOptions options = ItemOptions.makeOptions(sizeNotifierLayout != null ? sizeNotifierLayout : this, resourcesProvider, emojiButton, true, false, true);
         options.setMaxHeight(dp(280));
         if (calculation != null) {
             addComposerCalculation(options, field, calculation);
@@ -20681,9 +20700,9 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (field != null && canOriGramTranslateDraft() && field.getSelectionStart() >= 0
                 && field.getSelectionEnd() >= 0 && field.getSelectionStart() != field.getSelectionEnd()) {
             final DraftTranslationScope selectionScope = captureDraftTranslation(true);
-            options.add(R.drawable.msg_translate,
+            addOriGramDraftTranslationItem(options,
                     org.telegram.messenger.OriGramSettingsStrings.ogText("composer_translate_selection"),
-                    () -> chooseOriGramDraftLanguage(selectionScope));
+                    () -> selectionScope);
         }
         options.forceTop(true);
         options.setOnDismiss(() -> {
