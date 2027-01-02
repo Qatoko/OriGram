@@ -107,6 +107,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
     private ActionBarPopupWindow popupWindow;
 
     private boolean limitCount;
+    private static final int FEATURED_SEARCH_SPACE = 64;
     private final boolean featuredSearch;
     private SearchField featuredSearchField;
     private String featuredQuery = "";
@@ -127,7 +128,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
         gridLayoutManager.getSpanSizeLookup().invalidateSpanIndexCache();
         adapter.notifyDataSetChanged();
         gridLayoutManager.scrollToPositionWithOffset(0, -Math.max(0,
-                paddingView.getMeasuredHeight() - dp(58)));
+                paddingView.getMeasuredHeight() - dp(FEATURED_SEARCH_SPACE)));
         containerView.invalidate();
     }
 
@@ -337,7 +338,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(
-                        OriGramSheetMotion.featuredPackTopSpacer() + (featuredSearch ? dp(58) : 0), MeasureSpec.EXACTLY));
+                        OriGramSheetMotion.featuredPackTopSpacer() + (featuredSearch ? dp(FEATURED_SEARCH_SPACE) : 0), MeasureSpec.EXACTLY));
             }
         };
         listView = new RecyclerListView(context, resourcesProvider) {
@@ -590,7 +591,9 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
             };
             featuredSearchField.setHint(org.telegram.messenger.OriGramSettingsStrings.ogText("search_featured_emoji"));
             ThemeBind.backgroundColor(featuredSearchField, Theme.key_dialogBackground, resourceProvider);
-            containerView.addView(featuredSearchField, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP));
+            containerView.addView(featuredSearchField, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 58, Gravity.TOP));
+            containerView.setFocusableInTouchMode(true);
+            containerView.requestFocus();
         }
 
         shadowView = new View(context);
@@ -767,7 +770,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
             }
 
             if (featuredSearchField != null) {
-                final float searchTop = y + dp(10) - featuredSearchField.getTop();
+                final float searchTop = Math.max(y, getPaddingTop()) + dp(5) - featuredSearchField.getTop();
                 if (featuredSearchField.getTranslationY() != searchTop) {
                     featuredSearchField.setTranslationY(searchTop);
                 }
@@ -778,7 +781,8 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
             if (listView != null) {
                 canvas.save();
                 canvas.translate(listView.getLeft(), listView.getY() + pad);
-                canvas.clipRect(0, featuredSearch ? Math.max(0, y + dp(48) - listView.getY()) : 0,
+                canvas.clipRect(0, featuredSearchField != null
+                                ? Math.max(0, featuredSearchField.getY() + dp(58) - listView.getY()) : 0,
                         listView.getWidth(), listView.getHeight());
                 canvas.saveLayerAlpha(0, 0, listView.getWidth(), listView.getHeight(), (int) (255 * listView.getAlpha()), Canvas.ALL_SAVE_FLAG);
 
@@ -1233,7 +1237,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
         if (view != paddingView) {
             return containerView.getPaddingTop();
         }
-        return paddingView.getBottom() + (int) listView.getY() - (featuredSearch ? dp(58) : 0);
+        return paddingView.getBottom() + (int) listView.getY() - (featuredSearch ? dp(FEATURED_SEARCH_SPACE) : 0);
     }
 
     @Override
@@ -1265,7 +1269,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
 
     @Override
     public int getContainerViewHeight() {
-        return (listView == null ? 0 : listView.getMeasuredHeight()) - getListTop() + (containerView == null ? 0 : containerView.getPaddingTop()) + AndroidUtilities.navigationBarHeight + AndroidUtilities.dp(8);
+        return (listView == null ? 0 : listView.getMeasuredHeight()) - getListTop() + (containerView == null ? 0 : containerView.getPaddingTop()) + (featuredSearch ? 0 : AndroidUtilities.navigationBarHeight) + AndroidUtilities.dp(8);
     }
 
     class SeparatorView extends View {
