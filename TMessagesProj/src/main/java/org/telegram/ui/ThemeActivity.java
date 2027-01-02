@@ -1986,16 +1986,22 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         String iconKey, emojiKey, fontKey;
         volatile int iconRevision, emojiRevision, fontRevision;
         int launcherResource = -1;
+        private final boolean overview;
         private boolean sampleColorsInitialized;
         private int sampleSurfaceColor, sampleInkColor, sampleTileColor;
         final OriGramPreviewSampleSection[] sections = new OriGramPreviewSampleSection[4];
 
-        AppearanceAssetsPreview(Context context) {
+        AppearanceAssetsPreview(Context context, boolean overview) {
             super(context);
+            this.overview = overview;
             setOrientation(VERTICAL);
             setGravity(Gravity.CENTER_HORIZONTAL);
-            setPadding(dp(6), dp(6), dp(6), dp(6));
-            setClipToOutline(true);
+            // Overview sections already have their own capsules. Keep the
+            // common outer inset, without a second inset or a clipped plate.
+            if (!overview) {
+                setPadding(dp(6), dp(6), dp(6), dp(6));
+                setClipToOutline(true);
+            }
 
             LinearLayout top = new LinearLayout(context);
             top.setGravity(Gravity.CENTER_VERTICAL);
@@ -2113,7 +2119,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             // Do not fade an old theme over the new colors or recreate the
             // backgrounds on every asynchronous font/icon/emoji refresh.
             for (OriGramPreviewSampleSection section : sections) section.finishContentChange();
-            if (!sampleColorsInitialized || sampleSurfaceColor != surface)
+            if (!overview && (!sampleColorsInitialized || sampleSurfaceColor != surface))
                 setBackground(Theme.createRoundRectDrawable(dp(16), surface));
             if (!sampleColorsInitialized || sampleInkColor != text) {
                 sampleTitle.setTextColor(text);
@@ -2370,7 +2376,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             cover = new android.graphics.drawable.ColorDrawable(OriGramPreviewLayout.previewBackdropColor(getResourceProvider()));
             setBackground(cover);
             setClickable(true);
-            preview = new AppearanceAssetsPreview(context);
+            preview = new AppearanceAssetsPreview(context, false);
             previewViewport = new ScrollView(context);
             previewViewport.setVerticalScrollBarEnabled(false);
             previewViewport.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -5151,12 +5157,18 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 // The outer section and its sample must be distinct surfaces.
                 // Wallpaper samples already supply their own background.
                 OriGramPreviewLayout.WallpaperCard card = new OriGramPreviewLayout.WallpaperCard(context);
-                if (!(preview instanceof ThemePreviewMessagesCell)) {
-                    card.setBackgroundColor(OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()));
+                if (preview instanceof AppearanceAssetsPreview) {
+                    // Each asset sample is a capsule. Do not mask its outer corners
+                    // or paint a competing background behind its individual tiles.
+                    viewport.setClipToOutline(false);
+                    viewport.addView(preview, new ScrollView.LayoutParams(-1, -2));
+                } else {
+                    if (!(preview instanceof ThemePreviewMessagesCell)) {
+                        card.setBackgroundColor(OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()));
+                    }
+                    card.addView(preview, new FrameLayout.LayoutParams(-1, -2));
+                    viewport.addView(card, new ScrollView.LayoutParams(-1, -2));
                 }
-                card.addView(preview, new FrameLayout.LayoutParams(-1, -2));
-                viewport.roundOverview(12);
-                viewport.addView(card, new ScrollView.LayoutParams(-1, -2));
                 addView(viewport, OriGramPreviewLayout.wallpaperCardParams());
             }
         }
@@ -8353,7 +8365,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     break;
                 }
                 case TYPE_APPEARANCE_ASSETS_PREVIEW: {
-                    AppearanceAssetsPreview preview = new AppearanceAssetsPreview(mContext);
+                    AppearanceAssetsPreview preview = new AppearanceAssetsPreview(mContext, true);
                     preview.setOnClickListener(v -> openAppearanceAssets());
                     view = new PersonalizationPreviewCell(mContext, appearanceAssetsTitle(), preview, ThemeActivity.this::openAppearanceAssets);
                     break;
