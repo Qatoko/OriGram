@@ -533,11 +533,15 @@ public class TrendingStickersLayout extends FrameLayout implements NotificationC
         this.parentFragment = parentFragment;
     }
 
+    public RecyclerListView getNavigationScrollView() {
+        return listView;
+    }
+
     public void setContentViewPaddingTop(int paddingTop) {
         paddingTop += AndroidUtilities.dp(58);
         if (listView.getPaddingTop() != paddingTop) {
             ignoreLayout = true;
-            listView.setPadding(0, paddingTop, 0, 0);
+            listView.setPadding(0, paddingTop, 0, listView.getPaddingBottom());
             ignoreLayout = false;
         }
     }
