@@ -183,6 +183,35 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
 
     TextView[] morphLabels() { return new TextView[]{titleView, valueView}; }
 
+    // Called after the adaptive row has assigned the actual available widths.
+    // Text layout height excludes the shared minimum from a previous measure.
+    int naturalLabelHeight(boolean title) {
+        TextView text = title ? titleView : valueView;
+        if (text.getVisibility() == GONE || text.getLayout() == null) return 0;
+        return text.getLayout().getHeight() + text.getCompoundPaddingTop() + text.getCompoundPaddingBottom();
+    }
+
+    boolean alignLabelHeights(int titleHeight, int valueHeight) {
+        boolean changed = false;
+        TextView[] texts = {titleView, valueView};
+        int[] heights = {titleHeight, valueHeight};
+        for (int i = 0; i < texts.length; i++) {
+            TextView text = texts[i];
+            int height = text.getVisibility() == GONE ? 0 : heights[i];
+            if (text.getMinHeight() != height) {
+                text.setMinHeight(height);
+                changed = true;
+            }
+            int gravity = height > 0 ? Gravity.TOP | Gravity.CENTER_HORIZONTAL : Gravity.CENTER;
+            if (text.getGravity() != gravity) {
+                text.setGravity(gravity);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+
     private View createArrow(Context context) {
         return new View(context) {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
