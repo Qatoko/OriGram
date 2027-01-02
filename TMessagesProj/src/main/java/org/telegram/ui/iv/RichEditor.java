@@ -62,6 +62,7 @@ import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
+import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
@@ -354,6 +355,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
 
             @Override
             public boolean dispatchTouchEvent(MotionEvent ev) {
+                if (oriGramArticlePreparing) return true;
                 if (listView.ownsArticleMediaDragTouch(ev)) {
                     if (listView.takeArticleMediaDragChildCancel()) {
                         final MotionEvent cancel = MotionEvent.obtain(ev);
@@ -388,6 +390,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
 
             @Override
             public boolean dispatchKeyEvent(KeyEvent event) {
+                if (oriGramArticlePreparing) return true;
                 if (event.getAction() == KeyEvent.ACTION_DOWN && event.getKeyCode() == KeyEvent.KEYCODE_S && event.isCtrlPressed()) {
                     saveDraftWithBulletin();
                     return true;
@@ -1785,10 +1788,21 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
     }
 
     private boolean sendButtonLoading;
+    private boolean oriGramArticlePreparing;
+    private int oriGramArticlePrepareGeneration;
+
+    private boolean oriGramCanQueueNewArticle() {
+        if (editingMessageObject != null || chatActivity == null || chatActivity.isInScheduleMode()
+                || chatActivity.getSendMonoForumPeerId() != 0
+                || !MessagesController.getInstance(currentAccount).richEditorAllowed()) return false;
+        final SendMessageChatArguments args = chatActivity.getMessageChatSendParams();
+        return args == null || args.welcomeMessageChatId == 0 && args.quickReplyShortcut == null && args.quickReplyShortcutId == 0;
+    }
 
     private void updateSendButtonLoading() {
-        if (sendButton == null) return;
-        sendButtonLoading = listView.hasPendingUploads();
+        if (sendButton == null || listView == null) return;
+        sendButtonLoading = oriGramArticlePreparing || listView.hasLocalArticlePreparation()
+                || listView.hasPendingUploads() && !oriGramCanQueueNewArticle();
         sendButton.setLoading(sendButtonLoading, ChatActivityEnterView.SendButton.INFINITE_LOADING);
         sendButton.invalidate();
     }
@@ -1852,10 +1866,15 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
             showConversionSheet();
             return;
         }
-        if (chatActivity == null) return;
+        if (chatActivity == null || oriGramArticlePreparing) return;
         if (!listView.hasAnyText()) return;
-        if (listView.hasPendingUploads()) return;
         if (!listView.isWithinLimits()) { updateSendButtonEnabled(); return; }
+        if (listView.hasPendingUploads()) {
+            if (scheduleDate == 0 && oriGramCanQueueNewArticle() && !listView.hasLocalArticlePreparation()) {
+                oriGramStageNewArticle(notify);
+            }
+            return;
+        }
         if (editingMessageObject == null && !MessagesController.getInstance(currentAccount).richEditorAllowed()) {
             final ChatActivityEnterView enterView = chatActivity.getChatActivityEnterView();
             if (enterView == null) return;
@@ -1915,6 +1934,68 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
             doSend.run();
             finishFragment();
         }
+    }
+
+    /**
+     * Copy only local files before accepting the message. Network uploads
+     * belong to SendMessagesHelper and survive closing this editor.
+     */
+    private void oriGramStageNewArticle(boolean notify) {
+        final OriGramArticleUploadPlan snapshot = listView.capturePendingArticle();
+        if (snapshot == null) {
+            listView.showArticleAttachmentError();
+            return;
+        }
+        final int generation = ++oriGramArticlePrepareGeneration;
+        final ChatActivity target = chatActivity;
+        final long dialogId = target.getDialogId();
+        final MessageObject replyToMsg = target.getReplyMessage();
+        final MessageObject replyToTopMsg = target.getThreadMessage();
+        final ChatActivity.ReplyQuote quote = target.getReplyingQuote();
+        final SendMessageChatArguments arguments = target.getMessageChatSendParams();
+        oriGramArticlePreparing = true;
+        if (emojiViewVisible) hideEmojiPopup(false);
+        if (container != null) {
+            final View focused = container.findFocus();
+            if (focused != null) {
+                AndroidUtilities.hideKeyboard(focused);
+                focused.clearFocus();
+            }
+        }
+        updateSendButtonLoading();
+        Utilities.globalQueue.postRunnable(() -> {
+            OriGramArticleUploadPlan staged = null;
+            try {
+                staged = snapshot.stage();
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+            final OriGramArticleUploadPlan result = staged;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!oriGramArticlePreparing || generation != oriGramArticlePrepareGeneration || chatActivity != target) {
+                    if (result != null) Utilities.globalQueue.postRunnable(result::deleteStagedFiles);
+                    return;
+                }
+                oriGramArticlePreparing = false;
+                updateSendButtonLoading();
+                if (result == null) {
+                    listView.showArticleAttachmentError();
+                    return;
+                }
+                final boolean accepted = AccountInstance.getInstance(currentAccount).getSendMessagesHelper()
+                        .oriGramSendPreparedArticle(result, dialogId, replyToMsg, replyToTopMsg, quote, notify, arguments);
+                if (!accepted) {
+                    Utilities.globalQueue.postRunnable(result::deleteStagedFiles);
+                    listView.showArticleAttachmentError();
+                    return;
+                }
+                sent = true;
+                if (onSentCallback != null) onSentCallback.run();
+                final ChatActivityEnterView enterView = target.getChatActivityEnterView();
+                if (enterView != null) enterView.onRichEditorSent(notify, 0, 0);
+                finishFragment();
+            });
+        });
     }
 
     private Runnable pendingSend;
@@ -2367,6 +2448,14 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
 
     @Override
     public boolean onBackPressed(boolean invoked) {
+        if (oriGramArticlePreparing) {
+            if (invoked) {
+                oriGramArticlePreparing = false;
+                ++oriGramArticlePrepareGeneration;
+                updateSendButtonLoading();
+            }
+            return false;
+        }
         if (emojiSearchOpened) {
             closeEmojiSearch();
             return false;
@@ -2406,6 +2495,8 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
 
     @Override
     public void onFragmentDestroy() {
+        oriGramArticlePreparing = false;
+        ++oriGramArticlePrepareGeneration;
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
         if (!persistedDraftOnEnd) {
             persistDraft();
