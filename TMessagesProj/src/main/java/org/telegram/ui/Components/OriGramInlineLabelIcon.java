@@ -121,8 +121,8 @@ public final class OriGramInlineLabelIcon {
     // Normalize stroke weight independently of the visible bounds. Work only on
     // static monochrome settings artwork; the original resources remain intact
     // for Telegram UI, animated/stateful icons and the live battery shell.
-    private static final float STANDARD_STROKE_DP = 1.65f;
-    private static final float MAX_STROKE_DELTA_DP = .38f;
+    private static final float STANDARD_STROKE_DP = 1.70f;
+    private static final float MAX_STROKE_DELTA_DP = .60f;
     private static final int WEIGHT_SAMPLE = 144;
     private static final LruCache<Long, WeightProfile> WEIGHT_CACHE = new LruCache<>(96);
 
@@ -138,8 +138,6 @@ public final class OriGramInlineLabelIcon {
         source = source.mutate();
         if (resolved == R.drawable.ori_settings_battery_outline
                 || resolved == R.drawable.ori_settings_outline_qr
-                || resolved == R.drawable.ori_settings_outline_wallet
-                || resolved == R.drawable.ori_settings_outline_earnings
                 || resolved == R.drawable.origram_icon_sky_foreground
                 || source.isStateful() || source instanceof android.graphics.drawable.Animatable) {
             return source;
@@ -149,7 +147,7 @@ public final class OriGramInlineLabelIcon {
                 | (context.getResources().getConfiguration().uiMode & 0xffff);
         WeightProfile profile = WEIGHT_CACHE.get(key);
         if (profile == null) {
-            profile = new WeightProfile(normalizeWeight(source));
+            profile = new WeightProfile(normalizeWeight(source, resolved));
             WEIGHT_CACHE.put(key, profile);
         }
         if (profile.bitmap == null) return source;
@@ -160,13 +158,42 @@ public final class OriGramInlineLabelIcon {
         return result.mutate();
     }
 
-    private static Bitmap normalizeWeight(Drawable source) {
+    // These are known line icons even when a caption, small symbol, or
+    // intersecting lines make their alpha coverage unusually high.
+    private static boolean isDetailedOutline(int resource) {
+        switch (resource) {
+            case R.drawable.msg_photos:
+            case R.drawable.msg_gif:
+            case R.drawable.msg_sticker:
+            case R.drawable.msg_emoji_smiles:
+            case R.drawable.msg2_language:
+            case R.drawable.msg_log:
+            case R.drawable.msg2_folder:
+            case R.drawable.msg2_devices:
+            case R.drawable.msg_voice_speaker:
+            case R.drawable.menu_gift:
+            case R.drawable.msg_fave:
+            case R.drawable.msg_notifications:
+            case R.drawable.msg_block:
+            case R.drawable.msg_customize:
+            case R.drawable.msg2_ask_question:
+            case R.drawable.ori_settings_outline_playlist:
+            case R.drawable.ori_settings_outline_fun:
+            case R.drawable.ori_settings_outline_wallet:
+            case R.drawable.ori_settings_outline_earnings:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static Bitmap normalizeWeight(Drawable source, int resource) {
         int iw = source.getIntrinsicWidth(), ih = source.getIntrinsicHeight();
         if (iw <= 0 || ih <= 0) return null;
         float ratio = (float) iw / ih;
         int w = Math.max(12, Math.round(WEIGHT_SAMPLE * Math.min(1f, ratio)));
         int h = Math.max(12, Math.round(WEIGHT_SAMPLE * Math.min(1f, 1f / ratio)));
-        int n = w * h, pad = 3;
+        int n = w * h, pad = Math.max(3, Math.min(9, Math.min(w, h) / 8));
         Bitmap sample = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Rect previous = new Rect(source.getBounds());
         int[] pixels = new int[n];
@@ -198,7 +225,7 @@ public final class OriGramInlineLabelIcon {
         if (r < l || b < t || maxAlpha < 240) return null;
         // Don't reinterpret filled symbols or multicolored artwork as strokes.
         float vw = r - l + 1, vh = b - t + 1;
-        if (count / (vw * vh) > .54f) return null;
+        if (count / (vw * vh) > (isDetailedOutline(resource) ? .72f : .54f)) return null;
         for (int i = 0; i < n; i++) {
             if (alpha[i] < 200) continue;
             int c = pixels[i];
@@ -243,10 +270,10 @@ public final class OriGramInlineLabelIcon {
         float opticalScale = Math.min(24f * .79f / (float) Math.sqrt(vw * vh),
                 24f * .90f / Math.max(vw, vh));
         float actual = 2f * (ridges[used / 2] / 1000f - .5f) * opticalScale;
-        if (actual < .7f || actual > 3.2f) return null;
+        if (actual < .65f || actual > 3.4f) return null;
         float delta = Math.max(-MAX_STROKE_DELTA_DP,
                 Math.min(MAX_STROKE_DELTA_DP, STANDARD_STROKE_DP - actual));
-        if (Math.abs(delta) < .07f) return null;
+        if (Math.abs(delta) < .05f) return null;
 
         // Small symmetric subpixel dilation/erosion of alpha, not resizing.
         // Fractional sampling keeps antialiasing and round native corners.
