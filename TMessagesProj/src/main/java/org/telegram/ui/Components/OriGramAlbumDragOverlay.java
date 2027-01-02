@@ -20,6 +20,35 @@ import org.telegram.ui.Cells.ChatMessageCell;
 public final class OriGramAlbumDragOverlay extends Drawable {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Path clip = new Path();
+    private final Path targetPath = new Path();
+    private final Paint targetPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF targetBounds = new RectF();
+    private final float[] targetRadii = new float[8];
+
+    public void setTarget(ChatMessageCell cell, RectF bounds, int color) {
+        targetBounds.setEmpty();
+        targetPath.rewind();
+        if (cell != null && bounds != null && !bounds.isEmpty()) {
+            targetBounds.set(bounds);
+            final float stroke = AndroidUtilities.dp(2);
+            targetBounds.inset(stroke / 2f, stroke / 2f);
+            if (!targetBounds.isEmpty()) {
+                targetPaint.setColor(color);
+                targetPaint.setStyle(Paint.Style.STROKE);
+                targetPaint.setStrokeWidth(stroke);
+                if (radial(cell)) {
+                    targetPath.addOval(targetBounds, Path.Direction.CW);
+                } else {
+                    int[] radii = cell.getPhotoImage().getRoundRadius(true);
+                    for (int i = 0; i < 4; i++) {
+                        targetRadii[i * 2] = targetRadii[i * 2 + 1] = Math.max(0, radii[i] - stroke / 2f);
+                    }
+                    targetPath.addRoundRect(targetBounds, targetRadii, Path.Direction.CW);
+                }
+            }
+        }
+        invalidateSelf();
+    }
     private final RectF source, floating = new RectF();
     private final Bitmap thumbnail;
     private final boolean radial;
@@ -143,6 +172,7 @@ public final class OriGramAlbumDragOverlay extends Drawable {
         if (thumbnail == null) return;
         int save = canvas.save();
         canvas.translate(hostX, hostY);
+        if (!targetPath.isEmpty()) canvas.drawPath(targetPath, targetPaint);
         clip.reset();
         clip.addRoundRect(floating, radius, radius, Path.Direction.CW);
         canvas.clipPath(clip);
