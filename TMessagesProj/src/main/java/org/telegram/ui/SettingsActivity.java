@@ -2851,6 +2851,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private static final int SHORTCUT_HEIGHT = 48;
         private static final int SIDE_WIDTH = 64;
         private static final int GLYPH_SIZE = 24;
+        private static final int SHORTCUT_LABEL_SIZE = 12;
+        private static final int SHORTCUT_LABEL_HEIGHT = 18;
         // Keep persisted wide = 2; migrate the former short option to wide.
         private static final int DIVIDER_NONE = 0, DIVIDER_WIDE = 2;
         private static final int GAP = 6;
@@ -3480,7 +3482,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     addView(icon, LayoutHelper.createFrame(GLYPH_SIZE, GLYPH_SIZE, Gravity.CENTER));
                 }
                 value = new TextView(context);
-                value.setTextSize(TypedValue.COMPLEX_UNIT_SP, named ? 8 : 10);
+                value.setTextSize(TypedValue.COMPLEX_UNIT_SP, SHORTCUT_LABEL_SIZE);
                 value.setTypeface(AndroidUtilities.bold());
                 value.setIncludeFontPadding(false);
                 value.setGravity(Gravity.CENTER);
@@ -3493,10 +3495,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 value.setEllipsize(TextUtils.TruncateAt.END);
                 value.setText(named ? name : "");
                 value.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-                if (Build.VERSION.SDK_INT >= 26) value.setAutoSizeTextTypeUniformWithConfiguration(7, named ? 9 : 11, 1, TypedValue.COMPLEX_UNIT_SP);
                 if (hasValue) {
-                    addView(value, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 14, Gravity.CENTER, 3, 0, 3, 0));
-                    value.setTranslationY(dp(12));
+                    addView(value, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, SHORTCUT_LABEL_HEIGHT, Gravity.CENTER, 3, 0, 3, 0));
+                    value.setTranslationY(dp(14));
                 }
             }
             void setValue(CharSequence text) {
