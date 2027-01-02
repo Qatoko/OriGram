@@ -7697,6 +7697,29 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 ? View.MeasureSpec.getSize(widthSpec) : dp(62);
     }
 
+    /** One inset preview surface across the two independently scrolling rows. */
+    private void clipThemeOverviewRow(Canvas canvas, View row, Path clip, boolean first, boolean last) {
+        float radius = Math.min(dp(12), Math.min(row.getWidth(), row.getHeight()) / 2f);
+        float top = first ? radius : 0f, bottom = last ? radius : 0f;
+        clip.rewind();
+        clip.addRoundRect(0, 0, row.getWidth(), row.getHeight(),
+                new float[]{top, top, top, top, bottom, bottom, bottom, bottom}, Path.Direction.CW);
+        canvas.clipPath(clip);
+    }
+
+    private RecyclerView.LayoutParams themeOverviewRowParams(int height, boolean first) {
+        RecyclerView.LayoutParams params = new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(height));
+        if (currentType == THEME_TYPE_BASIC) {
+            params.setMargins(dp(8), first ? dp(4) : 0, dp(8), 0);
+        }
+        return params;
+    }
+
+    private int themeOverviewWidth() {
+        return Math.max(0, listView.getMeasuredWidth() - listView.getPaddingLeft() - listView.getPaddingRight()
+                - (currentType == THEME_TYPE_BASIC ? dp(40) : 0));
+    }
+
     private static class AccentCarousel extends TintRecyclerListView {
         private int viewportWidth;
 
@@ -8428,6 +8451,26 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case TYPE_THEME_LIST:
                     first = true;
                     themesHorizontalListCell = new ThemesHorizontalListCell(mContext, ThemeActivity.this, currentType, defaultThemes, darkThemes) {
+                        private final Path overviewClip = new Path();
+
+                        @Override public void draw(Canvas canvas) {
+                            if (ThemeActivity.this.currentType != THEME_TYPE_BASIC) {
+                                super.draw(canvas);
+                                return;
+                            }
+                            int save = canvas.save();
+                            clipThemeOverviewRow(canvas, this, overviewClip, true, !hasThemeAccents);
+                            super.draw(canvas);
+                            canvas.restoreToCount(save);
+                        }
+
+                        @Override public void onDraw(Canvas canvas) {
+                            if (ThemeActivity.this.currentType == THEME_TYPE_BASIC) {
+                                canvas.drawColor(OriGramSettingsCapsules.controlSurfaceColor(ThemeActivity.this.getResourceProvider()));
+                            }
+                            super.onDraw(canvas);
+                        }
+
                         @Override
                         protected void showOptionsForTheme(Theme.ThemeInfo themeInfo, View anchor) {
                             listAdapter.showOptionsForTheme(themeInfo, anchor);
@@ -8441,11 +8484,36 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     themesHorizontalListCell.setDrawDivider(hasThemeAccents);
                     themesHorizontalListCell.setFocusable(false);
                     view = themesHorizontalListCell;
-                    view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                            dp(currentType == THEME_TYPE_BASIC || currentType == THEME_TYPE_NIGHT ? ThemesHorizontalListCell.COMPACT_HEIGHT : 148)));
+                    view.setLayoutParams(themeOverviewRowParams(
+                            currentType == THEME_TYPE_BASIC || currentType == THEME_TYPE_NIGHT ? ThemesHorizontalListCell.COMPACT_HEIGHT : 148, true));
+                    if (currentType == THEME_TYPE_BASIC) {
+                        view.setWillNotDraw(false);
+                        ((ViewGroup) view).setClipToPadding(true);
+                        view.setOverScrollMode(View.OVER_SCROLL_NEVER);
+                    }
                     break;
                 case TYPE_THEME_ACCENT_LIST: {
                     RecyclerListView accentsListView = new AccentCarousel(mContext) {
+                        private final Path overviewClip = new Path();
+
+                        @Override public void draw(Canvas canvas) {
+                            if (ThemeActivity.this.currentType != THEME_TYPE_BASIC) {
+                                super.draw(canvas);
+                                return;
+                            }
+                            int save = canvas.save();
+                            clipThemeOverviewRow(canvas, this, overviewClip, false, true);
+                            super.draw(canvas);
+                            canvas.restoreToCount(save);
+                        }
+
+                        @Override public void onDraw(Canvas canvas) {
+                            if (ThemeActivity.this.currentType == THEME_TYPE_BASIC) {
+                                canvas.drawColor(OriGramSettingsCapsules.controlSurfaceColor(ThemeActivity.this.getResourceProvider()));
+                            }
+                            super.onDraw(canvas);
+                        }
+
                         @Override
                         public boolean onInterceptTouchEvent(MotionEvent e) {
                             if (getParent() != null && getParent().getParent() != null) {
@@ -8458,7 +8526,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     accentsListView.setItemAnimator(null);
                     accentsListView.setLayoutAnimation(null);
                     accentsListView.setPadding(0, 0, 0, 0);
-                    accentsListView.setClipToPadding(false);
+                    accentsListView.setClipToPadding(currentType == THEME_TYPE_BASIC);
+                    if (currentType == THEME_TYPE_BASIC) {
+                        accentsListView.setWillNotDraw(false);
+                        accentsListView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+                    }
                     LinearLayoutManager accentsLayoutManager = new LinearLayoutManager(mContext);
                     accentsLayoutManager.setOrientation(LinearLayoutManager.HORIZONTAL);
                     accentsLayoutManager.setMeasurementCacheEnabled(false);
@@ -8568,7 +8640,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     });
 
                     view = accentsListView;
-                    view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(62)));
+                    view.setLayoutParams(themeOverviewRowParams(62, false));
                     break;
                 }
                 case TYPE_BUBBLE_RADIUS:
@@ -8926,7 +8998,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
                 case TYPE_THEME_LIST: {
                     if (first) {
-                        themesHorizontalListCell.scrollToCurrentTheme(listView.getMeasuredWidth(), false);
+                        themesHorizontalListCell.scrollToCurrentTheme(themeOverviewWidth(), false);
                         first = false;
                     }
                     break;
@@ -8942,7 +9014,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         int pos = adapter.findCurrentAccent();
                         if (pos == -1) pos = adapter.getItemCount() - 1;
                         if (pos >= 0) {
-                            int width = accentsList.getMeasuredWidth() > 0 ? accentsList.getMeasuredWidth() : listView.getMeasuredWidth();
+                            int width = accentsList.getMeasuredWidth() > 0 ? accentsList.getMeasuredWidth() : themeOverviewWidth();
                             if (width <= 0) width = dp(372);
                             int visible = visibleAccentCount(width, adapter.getItemCount());
                             int firstAccent = pos < visible ? 0 : Math.min(pos - visible / 2, Math.max(0, adapter.getItemCount() - visible));
