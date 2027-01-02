@@ -7388,6 +7388,9 @@ public class RichEditorListView extends UniversalRecyclerView {
             if (assets.isEmpty()) return null;
             rich.blocks = flattenRange(snapshot, quoteAuthors, 0, snapshot.size(), false, 0);
             if (rich.blocks.isEmpty()) return null;
+            final AppGlobalConfig config = MessagesController.getInstance(currentAccount).config;
+            if (RichEditorLimits.measure(rich.blocks, photoIds.size() + docIds.size()).findExceeded(config)
+                    != RichEditorLimits.LIMIT_NONE) return null;
             final TLGen_RichMessage frozen = OriGramArticleUploadPlan.copyRich(rich);
             if (frozen == null) return null;
             return new OriGramArticleUploadPlan(currentAccount, frozen, assets,
