@@ -2820,13 +2820,29 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         OriGramAlbumTile(Context context, GalleryAlbum album) {
             super(context);
             this.album = album;
-            setBackground(Theme.getSelectorDrawable(false));
+            setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12), 0x00000000,
+                    Theme.getColor(Theme.key_listSelector, resourcesProvider), 0xFF000000));
+            setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override public void getOutline(View view, Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(12));
+                }
+            });
+            setClipToOutline(true);
             selectionPaint.setStyle(Paint.Style.STROKE);
             selectionPaint.setStrokeWidth(selectionStroke);
             coverView = new BackupImageView(context) {
+                private final android.graphics.Path roundedCover = new android.graphics.Path();
+                private final android.graphics.RectF roundedBounds = new android.graphics.RectF();
+
                 @Override
                 protected void onDraw(Canvas canvas) {
+                    final int save = canvas.save();
+                    roundedBounds.set(0, 0, getWidth(), getHeight());
+                    roundedCover.reset();
+                    roundedCover.addRoundRect(roundedBounds, coverRadius, coverRadius, android.graphics.Path.Direction.CW);
+                    canvas.clipPath(roundedCover);
                     super.onDraw(canvas);
+                    canvas.restoreToCount(save);
                     if (OriGramAlbumTile.this.isSelected() && getWidth() > selectionStroke && getHeight() > selectionStroke) {
                         final float half = selectionStroke / 2f;
                         final float radius = Math.max(0f, coverRadius - half);
