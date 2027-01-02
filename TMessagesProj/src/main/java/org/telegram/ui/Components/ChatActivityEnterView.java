@@ -7979,7 +7979,8 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (text == null || start < 0 || end > text.length() || start >= end) return false;
         for (Object span : text.getSpans(0, text.length(), Object.class)) {
             int a = text.getSpanStart(span), b = text.getSpanEnd(span);
-            if ((text.getSpanFlags(span) & Spanned.SPAN_COMPOSING) != 0) return false;
+            // Keyboard composition is transient styling, not message formatting.
+            if ((text.getSpanFlags(span) & Spanned.SPAN_COMPOSING) != 0) continue;
             if (a < end && b > start && (a < start || b > end)
                     && (span instanceof android.text.style.CharacterStyle || span instanceof android.text.style.ParagraphStyle)) return false;
         }
@@ -8044,7 +8045,11 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     private TLRPC.TL_textWithEntities oriGramDraftSnapshot(CharSequence draft) {
         if (draft == null || draft.length() > 16000) return null;
-        CharSequence[] copy = new CharSequence[]{new SpannableStringBuilder(draft)};
+        SpannableStringBuilder clean = new SpannableStringBuilder(draft);
+        // Snapshot the visible text without IME composing markers or underlines.
+        // Do not change the live editor while the language chooser is open.
+        android.view.inputmethod.BaseInputConnection.removeComposingSpans(clean);
+        CharSequence[] copy = new CharSequence[]{clean};
         MessageObject.addLinks(true, copy[0]);
         ArrayList<TLRPC.MessageEntity> entities = MediaDataController.getInstance(currentAccount).getEntities(copy, true);
         // Markdown parsing may change the editable text; do not silently rewrite that draft.
@@ -8117,6 +8122,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             result.setPositiveButton(oriGramDraftLabel("Заменить текст", "Replace text"), (d, w) -> {
                 if (!oriGramDraftMatches(scope)) return;
                 final SpannableString original = new SpannableString(messageEditText.getText());
+                android.view.inputmethod.BaseInputConnection.removeComposingSpans(original);
                 CharSequence combined = replacement;
                 if (!scope.whole()) {
                     SpannableStringBuilder builder = new SpannableStringBuilder();
@@ -8136,7 +8142,10 @@ public class ChatActivityEnterView extends FrameLayout implements
                 OriGramComposerHistory history = messageEditText instanceof ChatActivityEditTextCaption
                         ? ((ChatActivityEditTextCaption) messageEditText).composerHistory : null;
                 if (history != null) history.boundary();
+                android.view.inputmethod.BaseInputConnection.removeComposingSpans(messageEditText.getText());
                 setFieldText(combined);
+                android.view.inputmethod.InputMethodManager ime = (android.view.inputmethod.InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (ime != null) ime.restartInput(messageEditText);
                 if (!TextUtils.equals(messageEditText.getText(), combined)
                         || !combinedIdentity.equals(oriGramDraftIdentity(messageEditText.getText()))) {
                     setFieldText(original);
