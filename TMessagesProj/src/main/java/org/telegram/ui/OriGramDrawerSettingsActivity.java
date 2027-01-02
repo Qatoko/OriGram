@@ -166,7 +166,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             body.setOrientation(LinearLayout.VERTICAL);
             body.setPadding(dp(8), dp(8), dp(8), dp(8));
             body.setBackground(Theme.createRoundRectDrawable(dp(OriGramDrawerItems.cornerRadiusDp()),
-                    Theme.getColor(Theme.key_windowBackgroundWhite, provider)));
+                    OriGramSettingsCapsules.controlSurfaceColor(provider)));
             if (panel != OriGramDrawerItems.BOTH) {
                 TextView heading = OriGramSettingsCapsules.heading(context, provider, getString(panel == OriGramDrawerItems.LEFT
                         ? R.string.OriGramDrawerLeftPanel : R.string.OriGramDrawerRightPanel));
