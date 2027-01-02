@@ -7299,7 +7299,7 @@ public class RichEditorListView extends UniversalRecyclerView {
                         MediaUploadState frozen = media;
                         if (media.isPending()) {
                             if (!isReadableArticleFile(media.localPath)) return null;
-                            long id = Long.MIN_VALUE + assets.size();
+                            long id = Long.MIN_VALUE + 1 + assets.size();
                             while (occupied.contains(id)) id++;
                             occupied.add(id);
                             final int kind = media.isDocument ? OriGramArticleUploadPlan.DOCUMENT
