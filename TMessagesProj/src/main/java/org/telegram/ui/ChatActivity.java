@@ -9732,10 +9732,8 @@ public class ChatActivity extends BaseFragment implements
                     showSuggestionOfferForEditMessage(messageSuggestionParams != null ? messageSuggestionParams: MessageSuggestionParams.empty());
                 } else if (editingMessageObject.canEditMedia() && editingMessageObjectReqId == 0
                         && (!chatActivityEnterView.isOriGramEditingUploadCaption(editingMessageObject)
-                            || getSendMessagesHelper().oriGramCanReplaceUploadingPhoto(editingMessageObject)
+                            || getSendMessagesHelper().oriGramCanReplaceUploadingMedia(editingMessageObject)
                             || editingMessageObject.getId() > 0)) {
-                    final boolean pendingPhoto = editingMessageObject.getId() < 0
-                            && getSendMessagesHelper().oriGramCanReplaceUploadingPhoto(editingMessageObject);
                     Utilities.Callback<Integer> open = type -> {
                         if (chatAttachAlert == null) {
                             createChatAttachView();
@@ -9743,7 +9741,7 @@ public class ChatActivity extends BaseFragment implements
                         chatAttachAlert.setEditingMessageObject(type, editingMessageObject);
                         openAttachMenu();
                     };
-                    open.run(pendingPhoto ? ChatAttachAlert.EDITMEDIA_TYPE_ORIGRAM_PENDING_PHOTO : ChatAttachAlert.EDITMEDIA_TYPE_ANY);
+                    open.run(ChatAttachAlert.EDITMEDIA_TYPE_ANY);
                 } else {
                     scrollToMessageId(editingMessageObject.getId(), 0, true, 0, true, 0);
                 }
@@ -18087,7 +18085,7 @@ public class ChatActivity extends BaseFragment implements
                 chatActivityEnterView.setForceShowSendButton(false, false);
                 final boolean canEditMedia = messageObjectToEdit.canEditMedia()
                         && (!chatActivityEnterView.isOriGramEditingUploadCaption(messageObjectToEdit)
-                            || getSendMessagesHelper().oriGramCanReplaceUploadingPhoto(messageObjectToEdit)
+                            || getSendMessagesHelper().oriGramCanReplaceUploadingMedia(messageObjectToEdit)
                             || messageObjectToEdit.getId() > 0);
                 replyCloseImageView.setContentDescription(LocaleController.getString(R.string.AccDescrCancelEdit));
                 if (messageObjectToEdit.needResendWhenEdit()) {
@@ -24248,7 +24246,7 @@ public class ChatActivity extends BaseFragment implements
         }
         if (chatActivityEnterView.isOriGramEditingUploadCaption(editingMessageObject)
                 && editingMessageObject.getId() < 0
-                && !getSendMessagesHelper().oriGramCanReplaceUploadingPhoto(editingMessageObject)) {
+                && !getSendMessagesHelper().oriGramCanReplaceUploadingMedia(editingMessageObject)) {
             BulletinFactory.of(this).createErrorBulletin(
                     org.telegram.messenger.OriGramSettingsStrings.ogText("upload_caption_expired")).show();
             return;
