@@ -3088,6 +3088,19 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (messageObject == null) {
             return;
         }
+        // Never feed an outgoing temporary ID into messages.editMessage.
+        // A locally prepared replacement may instead update its live send.
+        if (!retry && messageObject.getId() < 0 && !messageObject.isQuickReply()
+                && !messageObject.isEphemeral() && !messageObject.scheduled
+                && !DialogObject.isEncryptedDialog(messageObject.getDialogId())) {
+            if (pollToAddOptionMessageObject == null && photo != null && document == null
+                    && oriGramReplaceUploadingPhoto(messageObject, photo, path, params, hasMediaSpoilers, parentObject)) {
+                return;
+            }
+            Toast.makeText(ApplicationLoader.applicationContext,
+                    OriGramSettingsStrings.ogText("upload_caption_expired"), Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (params == null) {
             params = new HashMap<>();
         }
@@ -7930,6 +7943,177 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         group.finalGroupMessage = group.messageObjects.get(size - 1).getId();
     }
 
+    // Only switch a simple local photo upload while its original file is still
+    // pending. No cancellation/re-send, no new message ID or random_id.
+    private DelayedMessage oriGramFindReplaceablePhoto(MessageObject selected) {
+        if (selected == null || selected.type != MessageObject.TYPE_PHOTO
+                || selected.messageOwner == null || selected.messageOwner.grouped_id != 0
+                || selected.messageOwner.ttl != 0) return null;
+        final OriGramUploadCaption snapshot = oriGramGetUploadCaption(selected);
+        if (snapshot == null || !(snapshot.request instanceof TLRPC.TL_messages_sendMedia)) return null;
+        final TLRPC.TL_messages_sendMedia request = (TLRPC.TL_messages_sendMedia) snapshot.request;
+        if (!(request.media instanceof TLRPC.TL_inputMediaUploadedPhoto)
+                || request.media.ttl_seconds != 0 || request.media.file != null) return null;
+        for (ArrayList<DelayedMessage> pending : delayedMessages.values()) {
+            for (DelayedMessage delayed : pending) {
+                if (delayed.type != 0 || delayed.sendRequest != request || delayed.obj != snapshot.object
+                        || delayed.httpLocation != null || delayed.photoSize == null || delayed.photoSize.location == null
+                        || delayed.isLivePhoto || delayed.retriedToSend || delayed.retriedToSendArray != null) continue;
+                final String key = getFileLoader().getPathToAttach(delayed.photoSize).toString();
+                final ArrayList<DelayedMessage> files = delayedMessages.get(key);
+                if (files == null || !files.contains(delayed)) continue;
+                // Do not change an upload with multiple pending callbacks.
+                int count = 0;
+                for (ArrayList<DelayedMessage> list : delayedMessages.values()) {
+                    for (DelayedMessage entry : list) if (entry == delayed) count++;
+                }
+                if (count == 1) return delayed;
+            }
+        }
+        return null;
+    }
+
+    public boolean oriGramCanReplaceUploadingPhoto(MessageObject selected) {
+        return oriGramFindReplaceablePhoto(selected) != null;
+    }
+
+    private boolean oriGramReplaceUploadingPhoto(MessageObject selected, TLRPC.TL_photo photo, String path,
+                                                  HashMap<String, String> params, boolean spoiler, Object parent) {
+        final DelayedMessage delayed = oriGramFindReplaceablePhoto(selected);
+        if (delayed == null || photo.sizes == null || photo.sizes.isEmpty()
+                || path != null && path.startsWith("http")) return false;
+        final TLRPC.PhotoSize size = photo.sizes.get(photo.sizes.size() - 1);
+        if (size == null || size.location == null) return false;
+        final String oldKey = getFileLoader().getPathToAttach(delayed.photoSize).toString();
+        final String newKey = getFileLoader().getPathToAttach(size).toString();
+        final boolean cached = photo.access_hash != 0;
+        if (!cached && !new File(newKey).isFile()) return false;
+        final ArrayList<DelayedMessage> oldFiles = delayedMessages.get(oldKey);
+        if (oldFiles == null || !oldFiles.contains(delayed)) return false;
+
+        final MessageObject object = delayed.obj;
+        final TLRPC.Message message = object.messageOwner;
+        final TLRPC.TL_messages_sendMedia request = (TLRPC.TL_messages_sendMedia) delayed.sendRequest;
+        String caption = message.message == null ? "" : message.message;
+        ArrayList<TLRPC.MessageEntity> entities = message.entities == null ? new ArrayList<>() : new ArrayList<>(message.entities);
+        if (selected.editingMessage != null) {
+            final CharSequence[] text = new CharSequence[]{selected.editingMessage};
+            if (selected.editingMessageEntities != null) {
+                entities = new ArrayList<>(selected.editingMessageEntities);
+            } else {
+                ArrayList<TLRPC.MessageEntity> parsed = getMediaDataController().getEntities(text, true);
+                entities = parsed == null ? new ArrayList<>() : parsed;
+            }
+            caption = text[0].toString();
+        }
+        if (caption.codePointCount(0, caption.length()) > getMessagesController().getCaptionMaxLengthLimit()) return false;
+        final TLRPC.TL_inputMediaUploadedPhoto upload = new TLRPC.TL_inputMediaUploadedPhoto();
+        upload.spoiler = spoiler;
+        final String masks = params == null ? null : params.get("masks");
+        if (masks != null) {
+            try {
+                final SerializedData data = new SerializedData(Utilities.hexToBytes(masks));
+                final int count = data.readInt32(false);
+                if (count < 0 || count > 100) {
+                    data.cleanup();
+                    return false;
+                }
+                for (int i = 0; i < count; i++) {
+                    final TLGen_InputDocument document = TLGen_InputDocument.TLdeserialize(data, data.readInt32(false), false);
+                    if (document == null) {
+                        data.cleanup();
+                        return false;
+                    }
+                    upload.stickers.add(document);
+                }
+                data.cleanup();
+                if (!upload.stickers.isEmpty()) upload.flags |= 1;
+            } catch (Exception e) {
+                FileLog.e(e);
+                return false;
+            }
+        }
+        TLRPC.InputMedia media = upload;
+        if (cached) {
+            final TLRPC.TL_inputMediaPhoto reference = new TLRPC.TL_inputMediaPhoto();
+            reference.id = new TLGen_InputPhoto_inputPhoto();
+            reference.id.id = photo.id;
+            reference.id.access_hash = photo.access_hash;
+            reference.id.file_reference = photo.file_reference == null ? new byte[0] : photo.file_reference;
+            reference.spoiler = spoiler;
+            media = reference;
+        }
+
+        // Old upload completion must no longer address this message. Leave
+        // the file transfer alone because other consumers may share its key.
+        final boolean reuseTransfer = !cached && oldKey.equals(newKey);
+        if (!reuseTransfer) {
+            oldFiles.remove(delayed);
+            if (oldFiles.isEmpty()) delayedMessages.remove(oldKey);
+        }
+        request.media = media;
+        request.message = caption;
+        request.entities = new ArrayList<>(entities);
+        if (entities.isEmpty()) request.flags &= ~8;
+        else request.flags |= 8;
+        delayed.inputUploadMedia = upload;
+        delayed.photoSize = size;
+        delayed.locationParent = photo;
+        delayed.originalPath = params == null ? null : params.get("originalPath");
+        delayed.parentObject = parent;
+        delayed.performMediaUpload = !cached;
+
+        final TLRPC.TL_messageMediaPhoto localMedia = new TLRPC.TL_messageMediaPhoto();
+        localMedia.flags |= 3;
+        localMedia.photo = photo;
+        localMedia.spoiler = spoiler;
+        message.media = localMedia;
+        message.flags |= TLRPC.MESSAGE_FLAG_HAS_MEDIA;
+        message.message = caption;
+        message.entities = new ArrayList<>(entities);
+        if (entities.isEmpty()) message.flags &= ~128;
+        else message.flags |= 128;
+        message.attachPath = newKey;
+        if (message.params == null) message.params = new HashMap<>();
+        message.params.remove("originalPath");
+        message.params.remove("masks");
+        message.params.remove("parentObject");
+        if (delayed.originalPath != null) message.params.put("originalPath", delayed.originalPath);
+        if (masks != null) message.params.put("masks", masks);
+        if (parent instanceof String) message.params.put("parentObject", (String) parent);
+        object.caption = null;
+        object.generateThumbs(false);
+        object.generateCaption();
+        object.checkMediaExistance();
+        object.forceUpdate = true;
+
+        final ArrayList<TLRPC.Message> messages = new ArrayList<>();
+        messages.add(message);
+        getMessagesStorage().putMessages(messages, false, true, false, 0, 0, 0);
+        final ArrayList<MessageObject> objects = new ArrayList<>();
+        objects.add(object);
+        getNotificationCenter().postNotificationName(NotificationCenter.replaceMessagesObjects, object.getDialogId(), objects);
+        if (cached) {
+            performSendMessageRequest(request, object, delayed.originalPath, delayed, true, delayed, parent, message.params, false);
+        } else if (!reuseTransfer) {
+            performSendDelayedMessage(delayed);
+        }
+        return true;
+    }
+
+    // Compare serialized entity values, not Java object identity: the editor
+    // may reconstruct equivalent entities and the message can be formatted.
+    private static byte[] oriGramEntitySignature(ArrayList<TLRPC.MessageEntity> entities) {
+        final SerializedData data = new SerializedData();
+        data.writeInt32(entities == null ? 0 : entities.size());
+        if (entities != null) {
+            for (TLRPC.MessageEntity entity : entities) entity.serializeToStream(data);
+        }
+        final byte[] result = data.toByteArray();
+        data.cleanup();
+        return result;
+    }
+
     public static final class OriGramUploadCaption {
         public final String text;
         private final MessageObject object;
@@ -7937,6 +8121,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         private final TLGen_InputSingleMedia albumItem;
         private final ArrayList<Long> albumMembers;
         private final OriGramPendingTextEdit pendingText;
+        private final byte[] entitySignature;
         public final boolean album;
 
         public MessageObject getMessageObject() { return object; }
@@ -7949,6 +8134,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             album = false;
             this.text = request.message == null ? "" : request.message;
             pendingText = null;
+            entitySignature = oriGramEntitySignature(request.entities);
         }
 
         private OriGramUploadCaption(MessageObject object, OriGramPendingTextEdit state) {
@@ -7959,6 +8145,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             album = false;
             pendingText = state;
             text = state.originalText;
+            entitySignature = oriGramEntitySignature(object.messageOwner.entities);
         }
 
         private OriGramUploadCaption(MessageObject object, TLMethod_messages_sendMultiMedia request,
@@ -7970,6 +8157,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             album = true;
             this.text = item.message == null ? "" : item.message;
             pendingText = null;
+            entitySignature = oriGramEntitySignature(item.entities);
         }
     }
 
@@ -7997,8 +8185,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (isSendingMessage(selected.getId())) return null;
         final TLRPC.Message uploading = uploadMessages.get(selected.getId());
         if (uploading == null || uploading.reqId != 0 || uploading.random_id != selected.messageOwner.random_id
-                || MessageObject.getDialogId(uploading) != selected.getDialogId()
-                || (uploading.entities != null && !uploading.entities.isEmpty())) return null;
+                || MessageObject.getDialogId(uploading) != selected.getDialogId()) return null;
         for (ArrayList<DelayedMessage> pending : delayedMessages.values()) {
             for (DelayedMessage delayed : pending) {
                 if (delayed.type < 0 || delayed.type > 2 || delayed.obj == null
@@ -8009,7 +8196,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 if (request.random_id != uploading.random_id || request.allow_paid_stars != 0
                         || request.suggested_post != null || request.ephemeralReceiverBotId != 0
                         || (request.flags & (1024 | 131072)) != 0
-                        || (request.entities != null && !request.entities.isEmpty())
+                        || !java.util.Arrays.equals(oriGramEntitySignature(request.entities), oriGramEntitySignature(uploading.entities))
                         || (!(request.media instanceof TLRPC.TL_inputMediaUploadedPhoto)
                             && !(request.media instanceof TLRPC.TL_inputMediaUploadedDocument))
                         || request.media.file != null
@@ -8021,7 +8208,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     /**
-     * Only complete, ordinary albums with one shared plain caption (or none).
+     * Only complete, ordinary albums with one shared caption (or none).
      * A sibling must still be uploading its main file. The final dispatch
      * boundary is also checked independently of individual uploadMedia calls.
      */
@@ -8054,8 +8241,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             || message.fwd_from != null || delayed.getRetriedToSend(i)
                             || (object.type != MessageObject.TYPE_PHOTO && object.type != MessageObject.TYPE_VIDEO
                                 && object.type != MessageObject.TYPE_FILE && object.type != MessageObject.TYPE_MUSIC)
-                            || (message.entities != null && !message.entities.isEmpty())
-                            || (item.entities != null && !item.entities.isEmpty())
+                            || !java.util.Arrays.equals(oriGramEntitySignature(message.entities), oriGramEntitySignature(item.entities))
                             || !TextUtils.equals(message.message, item.message)) {
                         valid = false;
                         break;
@@ -8104,9 +8290,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         final OriGramUploadCaption live = oriGramGetUploadCaption(snapshot.object);
         if (live == null || live.request != snapshot.request || live.albumItem != snapshot.albumItem
                 || !java.util.Objects.equals(live.albumMembers, snapshot.albumMembers)
-                || !live.text.equals(snapshot.text)) return false;
+                || !live.text.equals(snapshot.text)
+                || !java.util.Arrays.equals(live.entitySignature, snapshot.entitySignature)) return false;
         final ArrayList<TLRPC.MessageEntity> newEntities = entities == null ? new ArrayList<>() : new ArrayList<>(entities);
-        if (live.text.equals(caption) && newEntities.isEmpty()) return true;
+        if (live.text.equals(caption)
+                && java.util.Arrays.equals(live.entitySignature, oriGramEntitySignature(newEntities))) return true;
 
         // Preserve the local message ID, random_id, media, upload and all
         // routing fields. Only the caption and its entities change.
