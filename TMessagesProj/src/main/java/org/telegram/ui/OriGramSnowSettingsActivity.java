@@ -1355,7 +1355,15 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     }
 
     private void addWeatherAudioToggle(Context context, LinearLayout panel, String key) {
-        OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), text(key));
+        CharSequence label = text(key);
+        if ("weather_audio_underwater".equals(key)) {
+            label = org.telegram.ui.Components.OriGramSettingsCapsules.labelWithHint(label,
+                    "ru".equals(OriGramSettingsStrings.language())
+                            ? "Приглушает звуки погоды под водой и льдом"
+                            : "Muffles weather sounds beneath water and ice", getResourceProvider());
+        }
+        OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), label);
+        if ("weather_audio_underwater".equals(key)) button.setMaxLines(Integer.MAX_VALUE);
         button.setTag(key);
         button.setChecked(OriGramWeatherAudio.getOption(key));
         button.setOnClickListener(v -> {
