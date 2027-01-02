@@ -470,6 +470,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
     }
 
     private void drawRim(Canvas canvas, float alpha) {
+        if (!org.telegram.messenger.LiteMode.isOriGramGlassRimEnabled()) return;
         final Rect r = boundProps.boundsWithPadding;
         if (boundProps.hasArrow()) {
             rimRenderer.drawPath(canvas, boundProps.path, boundProps.shapeKey, r.left, r.top, r.right, r.bottom, getRim(), alpha);
@@ -1641,7 +1642,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                 boundProps.drawShadows(canvas, paintShadow, inAppKeyboardOptimization);
             }
             final int outlineShadow = Theme.multAlpha(outlineShadowColor, renderNode.getAlpha() * shadowAlpha);
-            if (Color.alpha(outlineShadow) != 0) {
+            if (org.telegram.messenger.LiteMode.isOriGramGlassRimEnabled() && Color.alpha(outlineShadow) != 0) {
                 paintShadow.setShadowLayer(OUTLINE_SHADOW_RADIUS, 0, 0, outlineShadow);
                 boundProps.drawShadows(canvas, paintShadow, inAppKeyboardOptimization);
             }
