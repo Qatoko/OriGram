@@ -1154,7 +1154,7 @@ public class FilterCreateActivity extends BaseFragment implements NotificationCe
             ImageView image = new ImageView(context);
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
             image.setPadding(dp(8), dp(7), dp(8), dp(7));
-            image.setImageResource(i == 0 ? R.drawable.msg_folders
+            image.setImageResource(i == 0 ? R.drawable.origram_filter_automatic
                     : FilterTabsView.folderIconResource(choice, R.drawable.origram_filter_custom));
             image.setColorFilter(selected ? accent : normal, PorterDuff.Mode.SRC_IN);
             if (selected) {

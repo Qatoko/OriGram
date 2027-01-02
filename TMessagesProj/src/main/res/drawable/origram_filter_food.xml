@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Original OriGram folder artwork (native style). -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <group android:pivotX="12" android:pivotY="12" android:scaleX="0.82" android:scaleY="0.82">
-        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M3 2H5V8H6.5V2H8V8H9.5V2H11.5V8.5Q11.5 11 8.7 12V21Q8.7 22 7.2 22Q5.7 22 5.7 21V12Q3 11 3 8.5ZM19.5 2Q14 5 14 12V14H17V21Q17 22 18.5 22Q20 22 20 21V2Z" />
-    </group>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M3 3.5Q3 2.6 3.9 2.6Q4.8 2.6 4.8 3.5V8H6.3V3.5Q6.3 2.6 7.2 2.6Q8.1 2.6 8.1 3.5V8H9.6V3.5Q9.6 2.6 10.5 2.6Q11.4 2.6 11.4 3.5V9Q11.4 12 8.8 13V20Q8.8 21.4 7.2 21.4Q5.6 21.4 5.6 20V13Q3 12 3 9Z M19.2 2.7Q20.5 2.1 20.5 3.6V20Q20.5 21.4 19 21.4Q17.5 21.4 17.5 20V13.8H15.2Q14.3 13.8 14.3 12.8Q14.3 6 19.2 2.7Z" />
 </vector>
