@@ -4402,7 +4402,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                     clearSelectionMode();
                 } else if (id == delete) {
-                    if (getParentActivity() == null) {
+                    if (oriGramHasPendingAlbumSelection() || getParentActivity() == null) {
                         return;
                     }
                     createDeleteMessagesAlert(null, null);
@@ -14974,6 +14974,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void share() {
+        if (oriGramHasPendingAlbumSelection()) return;
         MessageObject msg = null;
         for (int a = 1; a >= 0; a--) {
             if (msg == null && selectedMessagesIds[a].size() != 0) {
@@ -15020,6 +15021,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void openForward(boolean fromActionBar) {
+        if (oriGramHasPendingAlbumSelection()) return;
         if (isPeerNoForwards() || hasSelectedNoforwardsMessage()) {
             // We should update text if user changed locale without re-opening chat activity
             String str;
@@ -23074,6 +23076,10 @@ public class ChatActivity extends BaseFragment implements
         return true;
     }
 
+    private boolean oriGramHasPendingAlbumSelection() {
+        return selectedMessagesIds[0].size() != 0 && selectedMessagesIds[0].keyAt(0) < 0;
+    }
+
     private boolean oriGramAlbumDragPending;
     private OriGramAlbumDragOverlay oriGramAlbumDrag;
     private ViewGroup oriGramAlbumDragHost;
@@ -23328,14 +23334,18 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         oriGramAlbumLanding = true;
+        // Commit on release, not after the landing animation: the last upload
+        // may complete in the meantime.
+        final boolean pendingApplied = pending && valid && oriGramSwapUploadingAlbum(anchor, target);
+        if (oriGramAlbumDrag == null) {
+            if (pendingApplied) clearSelectionMode();
+            return;
+        }
         oriGramAlbumDrag.land(targetBounds, () -> {
             clearOriGramAlbumDrag();
             if (!valid || oriGramAlbumSaving || getParentActivity() == null) return;
             if (pending) {
-                if (!oriGramSwapUploadingAlbum(anchor, target)) return;
-                hideActionMode();
-                updatePinnedMessageView(true);
-                updateVisibleRows();
+                if (pendingApplied) clearSelectionMode();
                 return;
             }
             if (!oriGramCanLiftPublishedMedia(anchor) || !oriGramCanLiftPublishedMedia(target)) return;
@@ -23405,6 +23415,16 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void addToSelectedMessages(MessageObject messageObject, boolean outside, boolean last) {
+        // Do not mix temporary IDs with published messages in native actions.
+        if (messageObject != null) {
+            if (oriGramHasPendingAlbumSelection()) {
+                final MessageObject selected = selectedMessagesIds[0].valueAt(0);
+                if (messageObject.getId() >= 0 || messageObject.getGroupId() != selected.getGroupId()) return;
+            } else if (messageObject.getId() < 0 && (selectedMessagesIds[0].size() != 0
+                    || selectedMessagesIds[1].size() != 0 || !oriGramCanLiftUploadingMedia(messageObject))) {
+                return;
+            }
+        }
         int prevCantForwardCount = cantForwardMessagesCount;
         if (messageObject != null) {
             if (threadMessageObjects != null && threadMessageObjects.contains(messageObject) && !isThreadChat()) {
@@ -23457,7 +23477,7 @@ public class ChatActivity extends BaseFragment implements
                         cantDeleteMessagesCount--;
                     }
                     boolean noforwards = isPeerNoForwards();
-                    if (chatMode == MODE_SCHEDULED || !messageObject.canForwardMessage() || noforwards) {
+                    if (messageObject.getId() < 0 || chatMode == MODE_SCHEDULED || !messageObject.canForwardMessage() || noforwards) {
                         cantForwardMessagesCount--;
                     } else {
                         canForwardMessagesCount--;
@@ -23494,7 +23514,7 @@ public class ChatActivity extends BaseFragment implements
                         cantDeleteMessagesCount++;
                     }
                     boolean noforwards = isPeerNoForwards();
-                    if (chatMode == MODE_SCHEDULED || !messageObject.canForwardMessage() || noforwards) {
+                    if (messageObject.getId() < 0 || chatMode == MODE_SCHEDULED || !messageObject.canForwardMessage() || noforwards) {
                         cantForwardMessagesCount++;
                     } else {
                         canForwardMessagesCount++;
@@ -23585,7 +23605,7 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 if (deleteItem != null) {
-                    deleteItem.setVisibility(cantDeleteMessagesCount == 0 ? View.VISIBLE : View.GONE);
+                    deleteItem.setVisibility(cantDeleteMessagesCount == 0 && !oriGramHasPendingAlbumSelection() ? View.VISIBLE : View.GONE);
                 }
                 hasUnfavedSelected = false;
                 for (int a = 0; a < 2; a++) {
@@ -23613,7 +23633,7 @@ public class ChatActivity extends BaseFragment implements
 
                     int newVisibility;
 
-                    if (chatMode == MODE_SCHEDULED || !allowChatActions || selectedMessagesIds[0].size() != 0 && selectedMessagesIds[1].size() != 0) {
+                    if (oriGramHasPendingAlbumSelection() || chatMode == MODE_SCHEDULED || !allowChatActions || selectedMessagesIds[0].size() != 0 && selectedMessagesIds[1].size() != 0) {
                         newVisibility = View.GONE;
                     } else if (selectedCount == 1) {
                         newVisibility = View.VISIBLE;
@@ -26884,6 +26904,7 @@ public class ChatActivity extends BaseFragment implements
                 return;
             }
             Integer msgId = (Integer) args[0];
+            if (oriGramHasPendingAlbumSelection() && selectedMessagesIds[0].indexOfKey(msgId) >= 0) clearSelectionMode();
             MessageObject obj = messagesDict[0].get(msgId);
             final MessageObject detachedObj = findDetachedUnsentMessage(msgId);
             if (detachedObj != null) {
@@ -27043,6 +27064,7 @@ public class ChatActivity extends BaseFragment implements
             }
         } else if (id == NotificationCenter.messageSendError) {
             Integer msgId = (Integer) args[0];
+            if (oriGramHasPendingAlbumSelection() && selectedMessagesIds[0].indexOfKey(msgId) >= 0) clearSelectionMode();
             MessageObject obj = messagesDict[0].get(msgId);
             if (obj == null) {
                 obj = findDetachedUnsentMessage(msgId);
