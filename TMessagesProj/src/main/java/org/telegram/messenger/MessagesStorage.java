@@ -1509,6 +1509,32 @@ public class MessagesStorage extends BaseController {
         return id;
     }
 
+    // Article edits must not close their editor until the journal is
+    // actually written. The callback runs on the UI thread after SQLite.
+    public long oriGramCreateDurablePendingTask(NativeByteBuffer data, Utilities.Callback<Boolean> callback) {
+        if (data == null) return 0;
+        final long id = lastTaskId.getAndAdd(1);
+        storageQueue.postRunnable(() -> {
+            boolean written = false;
+            SQLitePreparedStatement state = null;
+            try {
+                state = database.executeFast("REPLACE INTO pending_tasks VALUES(?, ?)");
+                state.bindLong(1, id);
+                state.bindByteBuffer(2, data);
+                state.step();
+                written = true;
+            } catch (Exception e) {
+                checkSQLException(e);
+            } finally {
+                if (state != null) state.dispose();
+                data.reuse();
+            }
+            final boolean result = written;
+            AndroidUtilities.runOnUIThread(() -> callback.run(result));
+        });
+        return id;
+    }
+
     public void removePendingTask(long id) {
         storageQueue.postRunnable(() -> {
             try {
@@ -1769,9 +1795,18 @@ public class MessagesStorage extends BaseController {
                             case SendMessagesHelper.ORIGRAM_PENDING_CAPTION_TASK: {
                                 try {
                                     final int version = data.readInt32(true);
-                                    if (version != 1 && version != 2) break;
+                                    if (version != 1 && version != 2 && version != 3) break;
                                     final long dialogId = data.readInt64(true);
                                     final long randomId = data.readInt64(true);
+                                    if (version == 3) {
+                                        final int targetId = data.readInt32(true);
+                                        final byte[] payload = data.readByteArray(true);
+                                        if (targetId == 0 || targetId < 0 && randomId == 0) break;
+                                        restoreOriGramEditTarget(dialogId, randomId, targetId, false, message ->
+                                                getSendMessagesHelper().oriGramRestoreArticleUploadEdit(taskId, dialogId,
+                                                        randomId, targetId, payload, message));
+                                        break;
+                                    }
                                     if (version == 2) {
                                         final byte[] payload = data.readByteArray(true);
                                         restoreOriGramEditTarget(dialogId, randomId, message ->
@@ -1815,12 +1850,22 @@ public class MessagesStorage extends BaseController {
 
     private void restoreOriGramEditTarget(long dialogId, long randomId,
             Utilities.Callback<TLRPC.Message> ready) {
+        restoreOriGramEditTarget(dialogId, randomId, 0, true, ready);
+    }
+
+    private void restoreOriGramEditTarget(long dialogId, long randomId, int targetId, boolean verify,
+            Utilities.Callback<TLRPC.Message> ready) {
         SQLiteCursor row = null;
         try {
-            row = database.queryFinalized(
-                    "SELECT m.data, m.mid, m.date, m.send_state, m.read_state FROM randoms_v2 AS r " +
-                    "INNER JOIN messages_v2 AS m ON r.mid = m.mid AND r.uid = m.uid " +
-                    "WHERE r.random_id = ? AND r.uid = ? LIMIT 1", randomId, dialogId);
+            if (targetId > 0) {
+                row = database.queryFinalized("SELECT data, mid, date, send_state, read_state FROM messages_v2 " +
+                        "WHERE mid = ? AND uid = ? LIMIT 1", targetId, dialogId);
+            } else {
+                row = database.queryFinalized(
+                        "SELECT m.data, m.mid, m.date, m.send_state, m.read_state FROM randoms_v2 AS r " +
+                        "INNER JOIN messages_v2 AS m ON r.mid = m.mid AND r.uid = m.uid " +
+                        "WHERE r.random_id = ? AND r.uid = ? LIMIT 1", randomId, dialogId);
+            }
             if (!row.next()) return;
             final NativeByteBuffer messageData = row.byteBufferValue(0);
             if (messageData == null) return;
@@ -1852,7 +1897,8 @@ public class MessagesStorage extends BaseController {
             AndroidUtilities.runOnUIThread(() -> {
                 getMessagesController().putUsers(users, true);
                 getMessagesController().putChats(chats, true);
-                getSendMessagesHelper().oriGramVerifyRecoveredEditTarget(message, ready);
+                if (verify) getSendMessagesHelper().oriGramVerifyRecoveredEditTarget(message, ready);
+                else ready.run(message);
             });
         } catch (Exception e) {
             checkSQLException(e);
