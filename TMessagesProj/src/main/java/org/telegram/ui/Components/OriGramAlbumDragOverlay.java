@@ -25,6 +25,12 @@ public final class OriGramAlbumDragOverlay extends Drawable {
     private final boolean radial;
     private float downX, downY, fingerX, fingerY, lift, radius;
     private ValueAnimator animator;
+    private float hostX, hostY;
+
+    public void setHostOffset(float x, float y) {
+        hostX = x; hostY = y;
+        invalidateSelf();
+    }
 
     public static boolean radial(ChatMessageCell cell) {
         MessageObject msg = cell.getMessageObject();
@@ -136,6 +142,7 @@ public final class OriGramAlbumDragOverlay extends Drawable {
     @Override public void draw(Canvas canvas) {
         if (thumbnail == null) return;
         int save = canvas.save();
+        canvas.translate(hostX, hostY);
         clip.reset();
         clip.addRoundRect(floating, radius, radius, Path.Direction.CW);
         canvas.clipPath(clip);
