@@ -3341,6 +3341,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 capture.capture(canvas, position);
             }
         }
+        captureContentBackground(canvas, position);
         for (int i = 0, N = getChildCount(); i < N; i++) {
             final View child = getChildAt(i);
 
@@ -3358,6 +3359,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             ignoreClipChild = false;
         }
     }
+
+    /** Extra backgrounds normally drawn after item decorations in onDraw. */
+    protected void captureContentBackground(Canvas canvas, RectF position) {}
 
     protected void captureChild(Canvas canvas, View child, long drawingTime) {
         drawChild(canvas, child, drawingTime);
