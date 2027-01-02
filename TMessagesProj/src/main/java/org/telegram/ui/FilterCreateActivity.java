@@ -113,7 +113,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Collections;
 
-public class FilterCreateActivity extends BaseFragment {
+public class FilterCreateActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
     private RecyclerListView listView;
     private ListAdapter adapter;
@@ -130,6 +130,7 @@ public class FilterCreateActivity extends BaseFragment {
 
     private MessagesController.DialogFilter filter;
     private boolean creatingNew;
+    private TLGen_DialogFilterSuggested appliedSuggestion;
     private boolean doNotCloseWhenSave;
     private CharSequence newFilterName;
     private boolean newFilterAnimations = true;
@@ -231,7 +232,15 @@ public class FilterCreateActivity extends BaseFragment {
     @Override
     public boolean onFragmentCreate() {
         updateRows();
+        if (creatingNew) {
+            getNotificationCenter().addWeakObserver(this, NotificationCenter.suggestedFiltersLoaded);
+            if (getMessagesController().suggestedFilters.isEmpty()) getMessagesController().loadSuggestedFilters();
+        }
         return super.onFragmentCreate();
+    }
+
+    @Override public void didReceivedNotification(int id, int account, Object... args) {
+        if (id == NotificationCenter.suggestedFiltersLoaded && creatingNew) updateRows();
     }
 
     private boolean loadingInvites;
@@ -262,6 +271,7 @@ public class FilterCreateActivity extends BaseFragment {
 
     @Override
     public void onFragmentDestroy() {
+        getNotificationCenter().removeObserver(this, NotificationCenter.suggestedFiltersLoaded);
         super.onFragmentDestroy();
         if (requestingInvitesReqId != 0) {
             getConnectionsManager().cancelRequest(requestingInvitesReqId, true);
@@ -281,6 +291,13 @@ public class FilterCreateActivity extends BaseFragment {
         oldItems.addAll(items);
 
         items.clear();
+        if (creatingNew && appliedSuggestion == null && !getMessagesController().suggestedFilters.isEmpty()) {
+            items.add(ItemInner.asHeader(LocaleController.getString(R.string.FilterRecommended)));
+            for (TLGen_DialogFilterSuggested suggested : getMessagesController().suggestedFilters) {
+                items.add(ItemInner.asSuggestion(suggested));
+            }
+            items.add(ItemInner.asShadow(null));
+        }
         items.add(ItemInner.asAnimatedHeader(LocaleController.getString(R.string.FilterNameHeader), hasAnimatedEmojis(newFilterName) ? LocaleController.getString(newFilterAnimations ? R.string.FilterNameAnimationsDisable : R.string.FilterNameAnimationsEnable) : null, v -> {
             newFilterAnimations = !newFilterAnimations;
             if (nameHeaderCell != null) {
@@ -393,7 +410,7 @@ public class FilterCreateActivity extends BaseFragment {
         }
 
         if (!creatingNew) {
-            items.add(ItemInner.asButton(0, LocaleController.getString(R.string.FilterDelete), true).whenClicked(this::deleteFolder));
+            items.add(ItemInner.asButton(R.drawable.msg_delete, LocaleController.getString(R.string.FilterDelete), true).whenClicked(this::deleteFolder));
             items.add(ItemInner.asShadow(null));
         }
 
@@ -947,6 +964,33 @@ public class FilterCreateActivity extends BaseFragment {
         return checkDiscard(invoked);
     }
 
+    private void applyFolderSuggestion(TLGen_DialogFilterSuggested suggested) {
+        if (!creatingNew || suggested == null) return;
+        appliedSuggestion = suggested;
+        newFilterFlags = FiltersSetupActivity.suggestedFlags(suggested);
+        newAlwaysShow.clear();
+        newNeverShow.clear();
+        newPinned.clear();
+        for (int b = 0; b < 2; b++) {
+            ArrayList<TLGen_InputPeer> peers = b == 0 ? suggested.filter.include_peers : suggested.filter.exclude_peers;
+            ArrayList<Long> target = b == 0 ? newAlwaysShow : newNeverShow;
+            for (TLGen_InputPeer peer : peers) {
+                target.add(peer.user_id != 0 ? peer.user_id : peer.chat_id != 0 ? -peer.chat_id : -peer.channel_id);
+            }
+        }
+        TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        paint.setTextSize(dp(17));
+        CharSequence title = Emoji.replaceEmoji(suggested.filter.title.text, paint.getFontMetricsInt(), false);
+        newFilterName = MessageObject.replaceAnimatedEmoji(title, suggested.filter.title.entities, paint.getFontMetricsInt());
+        nameChangedManually = true;
+        newFolderIcon = "";
+        if (nameEditTextCell != null) nameEditTextCell.editTextEmoji.setText(newFilterName);
+        if (simpleActionBar != null) simpleActionBar.setTitle(AnimatedEmojiSpan.cloneSpans(newFilterName, -1, simpleActionBar.getTitleFontMetricsInt()));
+        if (folderTagsHeader != null) folderTagsHeader.setPreviewText(AnimatedEmojiSpan.cloneSpans(newFilterName, -1, folderTagsHeader.getPreviewTextPaint().getFontMetricsInt(), .5f), false);
+        updateRows();
+        checkDoneButton(true);
+    }
+
     private void fillFilterName() {
         if (!creatingNew || !TextUtils.isEmpty(newFilterName) && nameChangedManually) {
             return;
@@ -1174,6 +1218,10 @@ public class FilterCreateActivity extends BaseFragment {
 
             hasUserChanged = false;
             creatingNew = false;
+            if (appliedSuggestion != null) {
+                getMessagesController().suggestedFilters.remove(appliedSuggestion);
+                appliedSuggestion = null;
+            }
             filter.flags = newFilterFlags;
             if (iconChanged) persistFolderIcon();
             checkDoneButton(true);
@@ -1425,6 +1473,7 @@ public class FilterCreateActivity extends BaseFragment {
     private static final int VIEW_TYPE_HEADER_COLOR_PREVIEW = 9;
     private static final int VIEW_TYPE_COLOR = 10;
     private static final int VIEW_TYPE_HEADER_ANIMATED = 11;
+    private static final int VIEW_TYPE_SUGGESTION = 12;
 
     private static class ItemInner extends AdapterWithDiffUtils.Item {
 
@@ -1443,6 +1492,13 @@ public class FilterCreateActivity extends BaseFragment {
         private boolean isRed;
 
         private TL_chatlists.TL_exportedChatlistInvite link;
+        private TLGen_DialogFilterSuggested suggestion;
+
+        public static ItemInner asSuggestion(TLGen_DialogFilterSuggested suggestion) {
+            ItemInner item = new ItemInner(VIEW_TYPE_SUGGESTION, false);
+            item.suggestion = suggestion;
+            return item;
+        }
 
         public ItemInner(int viewType, boolean selectable) {
             super(viewType, selectable);
@@ -1530,6 +1586,7 @@ public class FilterCreateActivity extends BaseFragment {
             if (this.viewType != other.viewType) {
                 return false;
             }
+            if (viewType == VIEW_TYPE_SUGGESTION) return suggestion == other.suggestion;
             if (viewType == VIEW_TYPE_HEADER_ANIMATED) {
                 return TextUtils.equals(text, other.text) && TextUtils.equals(subtext, other.subtext);
             }
@@ -1581,7 +1638,7 @@ public class FilterCreateActivity extends BaseFragment {
                 type != VIEW_TYPE_EDIT &&
                 type != VIEW_TYPE_HINT &&
                 type != VIEW_TYPE_HEADER_COLOR_PREVIEW &&
-                type != VIEW_TYPE_HEADER_ANIMATED
+                type != VIEW_TYPE_HEADER_ANIMATED && type != VIEW_TYPE_SUGGESTION
             );
         }
 
@@ -1658,6 +1715,12 @@ public class FilterCreateActivity extends BaseFragment {
                 case VIEW_TYPE_BUTTON:
                     view = new ButtonCell(mContext);
                     break;
+                case VIEW_TYPE_SUGGESTION: {
+                    FiltersSetupActivity.SuggestedFilterCell cell = new FiltersSetupActivity.SuggestedFilterCell(mContext);
+                    cell.setAddOnClickListener(v -> applyFolderSuggestion(cell.getSuggestedFilter()));
+                    view = cell;
+                    break;
+                }
                 case VIEW_TYPE_HINT:
                     view = new HintInnerCell(mContext);
                     break;
@@ -1786,6 +1849,10 @@ public class FilterCreateActivity extends BaseFragment {
                     break;
                 }
                 case VIEW_TYPE_SHADOW: {
+                    break;
+                }
+                case VIEW_TYPE_SUGGESTION: {
+                    ((FiltersSetupActivity.SuggestedFilterCell) holder.itemView).setFilter(item.suggestion, divider);
                     break;
                 }
                 case VIEW_TYPE_BUTTON: {
