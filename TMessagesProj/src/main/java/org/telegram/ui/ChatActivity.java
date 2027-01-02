@@ -23086,7 +23086,7 @@ public class ChatActivity extends BaseFragment implements
     private boolean oriGramHasPendingAlbumSelection() {
         if (chatMode != MODE_DEFAULT || currentEncryptedChat != null || selectedMessagesIds[0].size() == 0) return false;
         final MessageObject first = selectedMessagesIds[0].valueAt(0);
-        return first != null && first.getId() < 0 && first.getGroupId() != 0 && first.isOut();
+        return first != null && selectedMessagesIds[0].keyAt(0) < 0 && first.getGroupId() != 0 && first.isOut();
     }
 
     private boolean oriGramAlbumDragPending;
@@ -23352,11 +23352,11 @@ public class ChatActivity extends BaseFragment implements
         }
         oriGramAlbumDrag.land(targetBounds, () -> {
             clearOriGramAlbumDrag();
-            if (!valid || oriGramAlbumSaving || getParentActivity() == null) return;
             if (pending) {
-                if (pendingApplied) clearSelectionMode();
+                if (pendingApplied || !oriGramCanLiftUploadingMedia(anchor)) clearSelectionMode();
                 return;
             }
+            if (!valid || oriGramAlbumSaving || getParentActivity() == null) return;
             if (!oriGramCanLiftPublishedMedia(anchor) || !oriGramCanLiftPublishedMedia(target)) return;
             oriGramAlbumSaving = true;
             for (int i = 0; i < 2; i++) {
@@ -26921,7 +26921,17 @@ public class ChatActivity extends BaseFragment implements
                 return;
             }
             Integer msgId = (Integer) args[0];
-            if (oriGramHasPendingAlbumSelection() && selectedMessagesIds[0].indexOfKey(msgId) >= 0) clearSelectionMode();
+            // The sender may already have changed the object's ID in place.
+            // End an upload-only drag as soon as its final dispatch starts;
+            // never silently convert it into a published-media replacement.
+            if (oriGramAlbumDragPending && oriGramAlbumDragAnchor != null
+                    && !oriGramCanLiftUploadingMedia(oriGramAlbumDragAnchor)) {
+                clearOriGramAlbumDrag();
+                clearSelectionMode();
+            } else if (oriGramHasPendingAlbumSelection() && selectedMessagesIds[0].indexOfKey(msgId) >= 0) {
+                clearOriGramAlbumDrag();
+                clearSelectionMode();
+            }
             MessageObject obj = messagesDict[0].get(msgId);
             final MessageObject detachedObj = findDetachedUnsentMessage(msgId);
             if (detachedObj != null) {
@@ -27081,7 +27091,17 @@ public class ChatActivity extends BaseFragment implements
             }
         } else if (id == NotificationCenter.messageSendError) {
             Integer msgId = (Integer) args[0];
-            if (oriGramHasPendingAlbumSelection() && selectedMessagesIds[0].indexOfKey(msgId) >= 0) clearSelectionMode();
+            // The sender may already have changed the object's ID in place.
+            // End an upload-only drag as soon as its final dispatch starts;
+            // never silently convert it into a published-media replacement.
+            if (oriGramAlbumDragPending && oriGramAlbumDragAnchor != null
+                    && !oriGramCanLiftUploadingMedia(oriGramAlbumDragAnchor)) {
+                clearOriGramAlbumDrag();
+                clearSelectionMode();
+            } else if (oriGramHasPendingAlbumSelection() && selectedMessagesIds[0].indexOfKey(msgId) >= 0) {
+                clearOriGramAlbumDrag();
+                clearSelectionMode();
+            }
             MessageObject obj = messagesDict[0].get(msgId);
             if (obj == null) {
                 obj = findDetachedUnsentMessage(msgId);
