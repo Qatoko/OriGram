@@ -820,6 +820,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         private volatile boolean oriGramFinalGroupRequestStarted;
         // Keep upload indices stable until every file is ready.
         private ArrayList<Long> oriGramAlbumOrder;
+        private boolean oriGramReplacedSingleMedia;
         public boolean[] retriedToSendArray;
 
         public boolean getRetriedToSend(int index) {
@@ -911,7 +912,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
 
         public void sendDelayedRequests() {
-            if (requests == null || type != 4 && type != 0) {
+            if (requests == null || type != 4 && type != 0 && !oriGramReplacedSingleMedia) {
                 return;
             }
             int size = requests.size();
@@ -1100,7 +1101,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                 } else if (media.thumb == null && message.photoSize != null && message.photoSize.location != null && (message.obj == null || message.obj.videoEditedInfo == null || !message.obj.videoEditedInfo.isSticker)) {
                                     performSendDelayedMessage(message);
                                 } else {
-                                    performSendMessageRequest(message.sendRequest, message.obj, message.originalPath, null, message.parentObject, null, message.scheduled);
+                                    oriGramSendUploadedSingle(message, null);
                                 }
                             } else if (message.coverFile == null && message.coverPhotoSize != null) {
                                 message.coverFile = file;
@@ -1109,7 +1110,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             } else {
                                 media.thumb = file;
                                 media.flags |= 4;
-                                performSendMessageRequest(message.sendRequest, message.obj, message.originalPath, null, message.parentObject, null, message.scheduled);
+                                oriGramSendUploadedSingle(message, null);
                             }
                         } else if (message.type == 2) {
                             if (media.file == null) {
@@ -1117,16 +1118,16 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                 if (media.thumb == null && message.photoSize != null && message.photoSize.location != null) {
                                     performSendDelayedMessage(message);
                                 } else {
-                                    performSendMessageRequest(message.sendRequest, message.obj, message.originalPath, null, message.parentObject, null, message.scheduled);
+                                    oriGramSendUploadedSingle(message, null);
                                 }
                             } else {
                                 media.thumb = file;
                                 media.flags |= 4;
-                                performSendMessageRequest(message.sendRequest, message.obj, message.originalPath, null, message.parentObject, null, message.scheduled);
+                                oriGramSendUploadedSingle(message, null);
                             }
                         } else if (message.type == 3) {
                             media.file = file;
-                            performSendMessageRequest(message.sendRequest, message.obj, message.originalPath, null, message.parentObject, null, message.scheduled);
+                            oriGramSendUploadedSingle(message, null);
                         } else if (message.type == 4) {
                             if (media instanceof TLRPC.TL_inputMediaUploadedDocument) {
                                 if (media.file == null) {
@@ -6623,6 +6624,18 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
     }
 
+    // A photo may have queued later messages behind it before being
+    // replaced with a document. Keep that ordering barrier alive until dispatch.
+    private void oriGramSendUploadedSingle(DelayedMessage message, DelayedMessage nativeDelayed) {
+        if (message.oriGramReplacedSingleMedia) {
+            performSendMessageRequest(message.sendRequest, message.obj, message.originalPath, message, true,
+                    message, message.parentObject, message.obj.messageOwner.params, message.scheduled);
+        } else {
+            performSendMessageRequest(message.sendRequest, message.obj, message.originalPath, nativeDelayed,
+                    message.parentObject, null, message.scheduled);
+        }
+    }
+
     private void performSendDelayedMessage(final DelayedMessage message) {
         performSendDelayedMessage(message, -1);
     }
@@ -6840,7 +6853,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                     request.media = newMedia;
                                 }
 
-                                performSendMessageRequest(message.sendRequest, message.obj, message.originalPath, message, message.parentObject, null, message.scheduled);
+                                oriGramSendUploadedSingle(message, message);
                             } else {
                                 message.markAsError();
                             }
@@ -6873,7 +6886,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                 if (message.performMediaUpload && finalMedia.thumb == null && message.photoSize != null && message.photoSize.location != null && (message.obj == null || message.obj.videoEditedInfo == null || !message.obj.videoEditedInfo.isSticker)) {
                                     performSendDelayedMessage(message);
                                 } else {
-                                    performSendMessageRequest(message.sendRequest, message.obj, message.originalPath, message, message.parentObject, null, message.scheduled);
+                                    oriGramSendUploadedSingle(message, message);
                                 }
                             } else {
                                 message.markAsError();
@@ -7988,12 +8001,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         return oriGramFindReplaceableMedia(selected) != null;
     }
 
-    // Retain the former entry point until older UI callers are migrated.
-    public boolean oriGramCanReplaceUploadingPhoto(MessageObject selected) {
-        return selected != null && selected.type == MessageObject.TYPE_PHOTO
-                && oriGramCanReplaceUploadingMedia(selected);
-    }
-
     private boolean oriGramReplaceUploadingMedia(MessageObject selected, TLRPC.TL_photo photo,
             TLRPC.TL_document document, VideoEditedInfo videoInfo, String path, TLRPC.PhotoSize cover,
             HashMap<String, String> params, boolean spoiler, Object parent) {
@@ -8137,6 +8144,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (entities.isEmpty()) request.flags &= ~8;
         else request.flags |= 8;
         delayed.type = type;
+        delayed.oriGramReplacedSingleMedia = true;
         delayed.inputUploadMedia = upload;
         delayed.photoSize = thumb;
         delayed.locationParent = isPhoto ? photo : document;
@@ -8768,7 +8776,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             int size = messages.size();
             for (int a = 0; a < size; a++) {
                 DelayedMessage delayedMessage = messages.get(a);
-                if ((delayedMessage.type == 4 || delayedMessage.type == 0) && delayedMessage.peer == dialogId) {
+                if ((delayedMessage.type == 4 || delayedMessage.type == 0 || delayedMessage.oriGramReplacedSingleMedia) && delayedMessage.peer == dialogId) {
                     int mid = 0;
                     if (delayedMessage.obj != null) {
                         mid = delayedMessage.obj.getId();
