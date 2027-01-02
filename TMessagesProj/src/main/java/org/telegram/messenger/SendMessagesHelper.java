@@ -1036,6 +1036,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     oriGramStartArticleUpload(entry);
                 }
                 for (OriGramArticleEditEntry entry : new ArrayList<>(oriGramArticleEdits.values())) {
+                    entry.retryCount = 0;
                     oriGramStartArticleEdit(entry);
                 }
             }
@@ -1043,6 +1044,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             if (account == currentAccount && args.length >= 3 && !((Boolean) args[2])) {
                 final ArrayList<Integer> ids = (ArrayList<Integer>) args[0];
                 final long channelId = (Long) args[1];
+                for (OriGramArticleOutboxEntry entry : new ArrayList<>(oriGramArticleOutbox.values())) {
+                    final TLRPC.Message message = entry.object.messageOwner;
+                    final long channel = message.peer_id == null ? 0 : message.peer_id.channel_id;
+                    if (channel == channelId && ids.contains(message.id)) oriGramCancelArticleUpload(entry.object);
+                }
                 for (OriGramArticleEditEntry entry : new ArrayList<>(oriGramArticleEdits.values())) {
                     final long channel = entry.original.peer_id == null ? 0 : entry.original.peer_id.channel_id;
                     if (channel == channelId && (ids.contains(entry.currentId) || ids.contains(entry.initialId))) {
@@ -11156,8 +11162,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         TLGen_RichMessage resolved;
         OriGramArticleUploadPlan plan;
         long taskId;
-        int currentId, requestId;
-        boolean storageReady, verifying, resolving, savingResolved, resolvedStored, dispatching, cancelled;
+        int currentId, requestId, retryCount;
+        boolean storageReady, verifying, resolving, savingResolved, resolvedStored, dispatching, cancelled, conflicted, retryScheduled;
         MessageObject editRequestObject;
         OriGramPendingEdit originalSend;
 
@@ -11439,7 +11445,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
     private void oriGramStartArticleEdit(OriGramArticleEditEntry entry) {
         if (!oriGramArticleEditLive(entry) || !entry.storageReady || entry.verifying || entry.resolving
-                || entry.savingResolved || entry.dispatching || !oriGramArticleNetworkReady()) return;
+                || entry.savingResolved || entry.dispatching || entry.conflicted || entry.retryScheduled
+                || !oriGramArticleNetworkReady()) return;
         if (entry.resolved == null) {
             try {
                 final OriGramArticleUploadPlan plan = OriGramArticleUploadPlan.decode(currentAccount, entry.preview, entry.manifest);
@@ -11458,11 +11465,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         entry.plan = null;
                         // Keep the accepted journal and local media. Reconnect
                         // can retry; a user can cancel the edit in the chat.
-                        if (oriGramArticleNetworkReady()) oriGramShowArticleEditError();
+                        oriGramScheduleArticleEditRetry(entry);
                     }
                 });
             } catch (Exception e) {
                 FileLog.e(e);
+                oriGramShowArticleEditError();
             }
             return;
         }
@@ -11474,7 +11482,23 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         oriGramVerifyAndDispatchArticleEdit(entry);
     }
 
+    private void oriGramScheduleArticleEditRetry(OriGramArticleEditEntry entry) {
+        if (!oriGramArticleEditLive(entry) || entry.conflicted || entry.retryScheduled
+                || !oriGramArticleNetworkReady()) return;
+        if (entry.retryCount >= 3) {
+            oriGramShowArticleEditError();
+            return;
+        }
+        final int delay = 2000 << entry.retryCount++;
+        entry.retryScheduled = true;
+        AndroidUtilities.runOnUIThread(() -> {
+            entry.retryScheduled = false;
+            oriGramStartArticleEdit(entry);
+        }, delay);
+    }
+
     private void oriGramVerifyAndDispatchArticleEdit(OriGramArticleEditEntry entry) {
+        if (isSendingMessage(entry.currentId)) return;
         entry.verifying = true;
         final ArrayList<TLGen_InputMessage> ids = new ArrayList<>();
         ids.add(MessagesController.getInputMessage(entry.currentId));
@@ -11493,7 +11517,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             if (!oriGramArticleEditLive(entry)) return;
             entry.requestId = 0;
             entry.verifying = false;
-            if (error != null || !(response instanceof TLGen_messages_Messages)) return;
+            if (error != null || !(response instanceof TLGen_messages_Messages)) {
+                oriGramScheduleArticleEditRetry(entry);
+                return;
+            }
             final TLGen_messages_Messages result = (TLGen_messages_Messages) response;
             getMessagesController().putUsers(result.users, false);
             getMessagesController().putChats(result.chats, false);
@@ -11517,9 +11544,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 }
                 if (found.edit_date != entry.baselineDate || !java.util.Arrays.equals(revision, entry.baseline)) {
                     // The article changed on another device while this edit
-                    // was queued. Never overwrite that revision silently.
+                    // was queued. Never overwrite that revision silently or
+                    // throw away the user's accepted local edit. Leave its
+                    // preview/journal intact until explicitly cancelled.
+                    entry.conflicted = true;
                     oriGramShowArticleEditError();
-                    oriGramRetireArticleEdit(entry, true, false);
                     return;
                 }
                 final TLRPC.Message detached = oriGramCloneArticleMessage(found);
@@ -11539,7 +11568,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     }
                     // On failure leave the journal and staged attachments
                     // intact. Retry after reconnect or cancel explicitly.
-                    if (!success && oriGramArticleNetworkReady()) oriGramShowArticleEditError();
+                    if (!success) oriGramScheduleArticleEditRetry(entry);
                 });
                 if (entry.requestId == 0) {
                     entry.dispatching = false;
