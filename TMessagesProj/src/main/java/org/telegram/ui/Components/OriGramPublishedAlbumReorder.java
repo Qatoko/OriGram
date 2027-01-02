@@ -43,7 +43,8 @@ public final class OriGramPublishedAlbumReorder {
         if (msg == null || msg.messageOwner == null || msg.messageOwner.media == null
                 || msg.isLivePhoto() || msg.isEphemeral() || msg.isSecretMedia() || msg.isSponsored()
                 || msg.messageOwner.noforwards || msg.messageOwner.media.ttl_seconds != 0
-                || msg.messageOwner.media.video_cover != null || msg.messageOwner.media.video_timestamp != 0\n                || !msg.canEditMedia()) return 0;
+                || msg.messageOwner.media.video_cover != null || msg.messageOwner.media.video_timestamp != 0
+                || !msg.canEditMedia()) return 0;
         if (msg.messageOwner.media instanceof TLRPC.TL_messageMediaPhoto && msg.getPhoto() != null
                 && msg.getPhoto().access_hash != 0) return 1;
         if (!(msg.messageOwner.media instanceof TLRPC.TL_messageMediaDocument)
