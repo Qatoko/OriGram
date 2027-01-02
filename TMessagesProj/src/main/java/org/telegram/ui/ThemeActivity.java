@@ -645,7 +645,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int nextMediaTapRow, videoSeekIntervalRow;
     private final android.util.SparseArray<MessageOption> messageOptions = new android.util.SparseArray<>();
     private int textToolsHeaderRow, textToolsSectionRow;
-    private int predictiveBackStyleRow = -1;
+    private int predictiveBackStyleRow = -1, glassModeRow = -1;
     private int hidingHeaderRow, hidingSectionRow;
 
     private int displayHeaderRow, displaySectionRow, pollsHeaderRow, pollsSectionRow;
@@ -5360,7 +5360,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         rowCount = 0;
         messageOptions.clear();
         textToolsHeaderRow = textToolsSectionRow = -1;
-        predictiveBackStyleRow = -1;
+        predictiveBackStyleRow = glassModeRow = -1;
         hidingHeaderRow = hidingSectionRow = -1;
         displayHeaderRow = displaySectionRow = pollsHeaderRow = pollsSectionRow = -1;
         contactsReimportRow = -1;
@@ -5546,6 +5546,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             otherHeaderRow = rowCount++;
             directShareRow = rowCount++;
             distanceRow = rowCount++;
+            glassModeRow = rowCount++;
             if (Build.VERSION.SDK_INT >= 34) predictiveBackStyleRow = rowCount++;
             messageOptions.put(rowCount++, MessageOption.MANUAL_WIDGET_LAUNCH);
             otherSectionRow = rowCount++;
@@ -8115,18 +8116,34 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private final class LogicTransitionCell extends LogicCapsuleRow {
         final OriGramActionButton button;
+        private int boundPosition;
 
         LogicTransitionCell(Context context) {
             super(context);
             button = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.PANEL, "");
-            button.setOnClickListener(v -> org.telegram.ui.Components.OriGramTransitionPanel.show(ThemeActivity.this));
+            button.setOnClickListener(v -> {
+                if (boundPosition == glassModeRow) {
+                    org.telegram.ui.Components.OriGramGlassPanel.show(ThemeActivity.this, () -> {
+                        if (boundPosition == glassModeRow) bind(boundPosition);
+                    });
+                } else org.telegram.ui.Components.OriGramTransitionPanel.show(ThemeActivity.this);
+            });
             addView(button, new LinearLayout.LayoutParams(-1, -2));
         }
 
         void bind(int position) {
+            boundPosition = position;
             spacing(position);
-            button.setText(ogText("predictive_back_style"));
-            org.telegram.ui.Components.OriGramInlineLabelIcon.apply(button, R.drawable.msg_arrow_back);
+            if (position == glassModeRow) {
+                button.setText(OriGramSettingsCapsules.labelWithHint(
+                        org.telegram.ui.Components.OriGramGlassPanel.title(),
+                        org.telegram.ui.Components.OriGramGlassPanel.modeLabel(org.telegram.messenger.LiteMode.getOriGramGlassMode()),
+                        getResourceProvider()));
+                org.telegram.ui.Components.OriGramInlineLabelIcon.apply(button, R.drawable.msg_colors);
+            } else {
+                button.setText(ogText("predictive_back_style"));
+                org.telegram.ui.Components.OriGramInlineLabelIcon.apply(button, R.drawable.msg_arrow_back);
+            }
             button.updateColors();
         }
     }
@@ -9107,7 +9124,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (currentType == THEME_TYPE_LOGIC) {
                 if (position == messagesHeaderRow || position == otherHeaderRow || position == mediaSoundHeaderRow) return TYPE_LOGIC_HEADER;
                 if (position == messagesSectionRow || position == otherSectionRow || position == mediaSoundSectionRow || position == lastShadowRow) return TYPE_LOGIC_GAP;
-                if (position == predictiveBackStyleRow) return TYPE_LOGIC_TRANSITIONS;
+                if (position == predictiveBackStyleRow || position == glassModeRow) return TYPE_LOGIC_TRANSITIONS;
                 if (position == videoSeekIntervalRow) return TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL;
                 if (position == distanceRow || position == bluetoothScoRow) return TYPE_LOGIC_DROPDOWN;
                 if (position == browserRow) return TYPE_LOGIC_BROWSER;
