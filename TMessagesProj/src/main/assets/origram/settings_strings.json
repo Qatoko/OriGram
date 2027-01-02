@@ -1,5 +1,6 @@
 {
   "en": {
+    "article_media_separate": "Separate from album",
     "first_message": "First message",
     "download_pack": "Download pack (ZIP)",
     "pack_export_progress": "Downloading pack: %1$d / %2$d",
@@ -593,6 +594,7 @@
     "auto_delete_global_hint": "Applies to new chats you start."
   },
   "ru": {
+    "article_media_separate": "Вынести отдельно",
     "first_message": "Первое сообщение",
     "download_pack": "Скачать набор (ZIP)",
     "pack_export_progress": "Скачивание набора: %1$d / %2$d",
