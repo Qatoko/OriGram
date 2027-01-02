@@ -76,7 +76,7 @@ public final class OriGramSettingsCapsules {
     }
 
     /** Fixed capsule above the scroll viewport; the first row starts below it,
-     * but subsequent rows can pass behind the glass without an edge gradient. */
+     * content is clipped at the header edge with native protection below it. */
     public static final class FloatingSheetHeader extends android.widget.FrameLayout {
         private final ViewGroup scroll;
         private final TextView title;
@@ -100,6 +100,7 @@ public final class OriGramSettingsCapsules {
             params.setMargins(AndroidUtilities.dp(12), AndroidUtilities.dp(16), AndroidUtilities.dp(12), 0);
             addView(title, params);
             headerGlass = new OriGramPreviewEditor.FloatingHeaderGlass(this, scroll, provider);
+            headerGlass.setContentTop(this::headerBottom);
             headerGlass.addCapsule(title, provider);
         }
 
@@ -142,17 +143,17 @@ public final class OriGramSettingsCapsules {
             canvas.restoreToCount(save);
         }
 
+        private int headerBottom() {
+            return title.getBottom() + AndroidUtilities.dp(4);
+        }
+
         @Override protected boolean drawChild(android.graphics.Canvas canvas, View child, long drawingTime) {
             if (child != scroll) return super.drawChild(canvas, child, drawingTime);
-            boolean result;
-            if (scroll.getPaddingBottom() != 0) {
-                int save = canvas.save();
-                canvas.clipRect(0, 0, getWidth(), Math.max(0, scroll.getBottom() - scroll.getPaddingBottom()));
-                result = super.drawChild(canvas, child, drawingTime);
-                canvas.restoreToCount(save);
-            } else {
-                result = super.drawChild(canvas, child, drawingTime);
-            }
+            int save = canvas.save();
+            canvas.clipRect(0, headerBottom(), getWidth(), Math.max(headerBottom(), scroll.getBottom() - scroll.getPaddingBottom()));
+            boolean result = super.drawChild(canvas, child, drawingTime);
+            canvas.restoreToCount(save);
+            headerGlass.drawContentEdge(canvas, scroll, headerBottom());
             return result;
         }
     }
