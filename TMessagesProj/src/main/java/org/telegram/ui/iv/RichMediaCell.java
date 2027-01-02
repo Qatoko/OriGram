@@ -37,6 +37,10 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.ActionBar.ActionBarMenuItem;
+import org.telegram.ui.ActionBar.ActionBarPopupWindow;
+import org.telegram.ui.ActionBar.MenuOverlayHost;
+import org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
@@ -71,8 +75,6 @@ public class RichMediaCell extends RichBlockCell
         void onCancelUpload(BlockRow row, MediaUploadState media);
         default void onReplaceMedia(BlockRow row, MediaUploadState media) {}
         default void onDeleteMedia(BlockRow row, MediaUploadState media) {}
-        default boolean canSeparateMedia(BlockRow row, MediaUploadState media) { return false; }
-        default void onSeparateMedia(BlockRow row, MediaUploadState media) {}
         default void onToggleSpoiler(BlockRow row, MediaUploadState media) {}
         default ItemOptions makeMenu(View anchor) { return null; }
         TextSelectionHelper.ArticleTextSelectionHelper getSelectionHelper();
@@ -98,6 +100,7 @@ public class RichMediaCell extends RichBlockCell
 
     private final ArrayList<RichMediaItem> items = new ArrayList<>();
     private final ArrayList<ImageView> menuButtons = new ArrayList<>();
+    private MediaMenuHost activeMediaMenu;
     private final ArrayList<RectF> collageRects = new ArrayList<>();
     private final ArrayList<RectF> itemRects = new ArrayList<>();
 
@@ -264,6 +267,7 @@ public class RichMediaCell extends RichBlockCell
     }
 
     public void bind(BlockRow row, Delegate delegate) {
+        if (currentRow != row) releaseMediaMenu();
         resetMediaReorder();
         this.currentRow = row;
         this.delegate = delegate;
@@ -357,6 +361,7 @@ public class RichMediaCell extends RichBlockCell
         switchModeButton.bringToFront();
         while (menuButtons.size() > ms.size()) {
             final ImageView b = menuButtons.remove(menuButtons.size() - 1);
+            if (activeMediaMenu != null && activeMediaMenu.anchor == b) releaseMediaMenu();
             removeView(b);
             circleButtons.remove(b);
             circleButtonBg.remove(b);
@@ -380,33 +385,100 @@ public class RichMediaCell extends RichBlockCell
         final List<MediaUploadState> ms = medias();
         if (index < 0 || index >= ms.size() || index >= menuButtons.size()) return;
         final MediaUploadState media = ms.get(index);
-        final ItemOptions o = delegate.makeMenu(menuButtons.get(index));
-        if (o == null) return;
-        final BlockRow menuRow = currentRow;
         if (media == null || media.state == MediaUploadState.STATE_EMPTY) return;
-        o.add(R.drawable.msg_replace, LocaleController.getString(R.string.Replace),
-                () -> { if (isCurrentMedia(menuRow, media)) delegate.onReplaceMedia(menuRow, media); });
+        final ImageView anchor = menuButtons.get(index);
+        if (!(getParent() instanceof RichEditorListView)) return;
+        final SimpleActionBarMenuOverlay overlay = ((RichEditorListView) getParent()).getArticleMediaMenuOverlay();
+        if (overlay == null) return;
+        releaseMediaMenu();
+        final ItemOptions o = delegate.makeMenu(anchor);
+        if (o == null || !(o.getLayout() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout)) return;
+        final BlockRow menuRow = currentRow;
+        final MediaMenuHost host = new MediaMenuHost(anchor, overlay);
+        o.setDismissWithButtons(false);
+        o.add(R.drawable.msg_replace, LocaleController.getString(R.string.ReplaceAttachedPollMedia),
+                () -> performMediaMenuAction(host, menuRow, media, () -> delegate.onReplaceMedia(menuRow, media)));
         o.add(
             media.hasSpoiler ? R.drawable.msg_spoiler_off : R.drawable.msg_spoiler,
             LocaleController.getString(media.hasSpoiler ? R.string.DisablePhotoSpoiler : R.string.EnablePhotoSpoiler),
-            () -> { if (isCurrentMedia(menuRow, media)) delegate.onToggleSpoiler(menuRow, media); }
+            () -> performMediaMenuAction(host, menuRow, media, () -> delegate.onToggleSpoiler(menuRow, media))
         );
-        if (delegate.canSeparateMedia(menuRow, media)) {
-            o.add(R.drawable.msg_ungroup, org.telegram.messenger.OriGramSettingsStrings.ogText("article_media_separate"),
-                    () -> { if (isCurrentMedia(menuRow, media)) delegate.onSeparateMedia(menuRow, media); });
+        o.add(R.drawable.msg_delete, LocaleController.getString(R.string.Delete), true,
+                () -> performMediaMenuAction(host, menuRow, media, () -> delegate.onDeleteMedia(menuRow, media)));
+        o.setupSelectors();
+        overlay.open(host, (ActionBarPopupWindow.ActionBarPopupWindowLayout) o.getLayout());
+    }
+
+    private void performMediaMenuAction(MediaMenuHost host, BlockRow row, MediaUploadState media, Runnable action) {
+        if (activeMediaMenu != host || !host.overlay.isOpened()) return;
+        host.overlay.setOnClosed(() -> {
+            if (isAttachedToWindow() && isCurrentMedia(row, media)) action.run();
+        });
+        host.overlay.close(true);
+    }
+
+    private void releaseMediaMenu() {
+        final MediaMenuHost host = activeMediaMenu;
+        if (host == null) return;
+        host.overlay.setOnClosed(null);
+        host.overlay.releaseMenuHost(host);
+        activeMediaMenu = null;
+        invalidate();
+    }
+
+    // Reuse the header's native button-to-menu morph; the recycler cell supplies
+    // the anchor only, while the shared editor overlay owns the popup.
+    private final class MediaMenuHost implements MenuOverlayHost {
+        final ImageView anchor;
+        final SimpleActionBarMenuOverlay overlay;
+
+        MediaMenuHost(ImageView anchor, SimpleActionBarMenuOverlay overlay) {
+            this.anchor = anchor;
+            this.overlay = overlay;
         }
-        o.add(
-            R.drawable.msg_delete,
-            LocaleController.getString(R.string.Delete),
-            true,
-            () -> { if (isCurrentMedia(menuRow, media)) delegate.onDeleteMedia(menuRow, media); }
-        );
-        o.translate(0, -dp(38));
-        if (glass) {
-            o.setBlur(false, true);
-            o.setDimAlpha(0);
+
+        @Override public BlurredBackgroundDrawable createMenuGlass(View owner) { return null; }
+        @Override public BlurredBackgroundColorProvider getMenuGlassColorProvider() { return null; }
+        @Override public int getButtonsGlassBackgroundColor() { return getMenuAnchorTint(); }
+        @Override public boolean hasMenuGlassStroke() { return false; }
+        @Override public void setMenuGlassFrostedProgress(float progress) {}
+        @Override public boolean hasButtonGlass() { return false; }
+        @Override public int getMenuAnchorTint() {
+            return glass ? 0xCC303030 : Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
         }
-        o.show();
+        @Override public int getMenuDimAlpha() { return 0; }
+        @Override public boolean isMenuCentered() { return true; }
+        @Override public float getMenuAnchorCornerRadius() { return anchor.getWidth() / 2f; }
+        @Override public View getMenuHostView() { return anchor; }
+        @Override public View getMenuView() { return anchor; }
+        @Override public boolean getMenuItemGlassRect(ActionBarMenuItem item, RectF out) {
+            out.set(0, 0, anchor.getWidth(), anchor.getHeight());
+            return true;
+        }
+        @Override public void drawMenuAnchor(Canvas canvas, View view) {
+            final android.graphics.drawable.Drawable icon = anchor.getDrawable();
+            if (icon == null) return;
+            canvas.save();
+            canvas.translate(anchor.getPaddingLeft(), anchor.getPaddingTop());
+            canvas.concat(anchor.getImageMatrix());
+            icon.draw(canvas);
+            canvas.restore();
+        }
+        @Override public void setMenuOverlay(SimpleActionBarMenuOverlay value, ActionBarMenuItem item) {
+            if (value != null) {
+                activeMediaMenu = this;
+            } else if (activeMediaMenu == this) {
+                activeMediaMenu = null;
+                anchor.post(() -> {
+                    if (!overlay.isShown(this)) overlay.releaseMenuHost(this);
+                });
+            }
+            RichMediaCell.this.invalidate();
+        }
+        @Override public SimpleActionBarMenuOverlay getOpenMenuOverlay() {
+            return activeMediaMenu == this ? overlay : null;
+        }
+        @Override public Theme.ResourcesProvider getMenuResourcesProvider() { return resourcesProvider; }
     }
 
     private boolean isCurrentMedia(BlockRow row, MediaUploadState media) {
@@ -459,6 +531,7 @@ public class RichMediaCell extends RichBlockCell
 
     @Override
     protected void onDetachedFromWindow() {
+        releaseMediaMenu();
         resetMediaReorder();
         super.onDetachedFromWindow();
         attached = false;
@@ -732,7 +805,7 @@ public class RichMediaCell extends RichBlockCell
 
     @Override
     protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
-        if (hideReorderMenu(child)) return true;
+        if (hideReorderMenu(child) || activeMediaMenu != null && activeMediaMenu.anchor == child) return true;
         if (menuButtons.contains(child) && RichBlockChrome.quoteDepth(currentRow) > 0) {
             canvas.save();
             clipPath.rewind();
@@ -828,7 +901,7 @@ public class RichMediaCell extends RichBlockCell
     }
 
     private void drawGlassButton(Canvas canvas, ImageView b) {
-        if (b.getVisibility() != VISIBLE || hideReorderMenu(b)) return;
+        if (b.getVisibility() != VISIBLE || hideReorderMenu(b) || activeMediaMenu != null && activeMediaMenu.anchor == b) return;
         final BlurredBackgroundDrawable bg = circleButtonBg.get(b);
         if (bg == null) return;
         bg.setBounds(b.getLeft(), b.getTop(), b.getRight(), b.getBottom());
