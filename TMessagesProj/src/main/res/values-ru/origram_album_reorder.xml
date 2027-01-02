@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="OriGramPublishedAlbumReorder">Изменить порядок вложений</string>
+    <string name="OriGramPublishedAlbumReorderHint">Перетаскивайте за ручку и сохраните. Вложения и подписи перемещаются между существующими сообщениями, а ответы и реакции остаются привязанными к их исходным ID.</string>
+    <string name="OriGramPublishedAlbumReorderSaving">Сохранение порядка…</string>
+    <string name="OriGramPublishedAlbumReorderChanged">Альбом изменился или больше недоступен для редактирования. Откройте его заново.</string>
+    <string name="OriGramPublishedAlbumReorderFailed">Не удалось изменить порядок. Исходный порядок подтверждённых изменений восстановлен.</string>
+    <string name="OriGramPublishedAlbumReorderPartial">Не удалось завершить перестановку или полностью восстановить порядок. Проверьте альбом в чате перед повторной попыткой.</string>
+    <string name="OriGramPublishedAlbumReorderHandle">Перетащить для изменения порядка</string>
+    <string name="OriGramPublishedAlbumReorderConfirm">Применить новый порядок для всех участников чата?</string>
+</resources>
