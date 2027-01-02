@@ -3200,6 +3200,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final LinearLayout panel;
         final ScrollView settingsScroll;
         final OriGramPreviewEditor.TabStrip tabs;
+        private final OriGramPreviewEditor.HeaderTabScroll headerTabs;
         private static final int HEADER_TAB = 4, COMPOSER_TAB = 5, TAB_COUNT = 6;
         final int sourceRow;
         final boolean standaloneChatUi;
@@ -3542,14 +3543,17 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             for (int i = 0; i < tabLabels.length; i++) {
                 final int index = i;
                 ImageView label = panelIcon(context, tabIcons[i], tabTitle(i));
-                label.setOnClickListener(v -> selectEditorTab(index));
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1f);
+                LinearLayout tab = OriGramPreviewEditor.headerTab(label, tabTitle(i), () -> selectEditorTab(index));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -1, 1f);
                 if (i > 0) lp.leftMargin = dp(2);
-                tabs.addView(label, lp);
-                if (i >= HEADER_TAB) label.setVisibility(GONE);
+                tabs.addView(tab, lp);
+                if (i >= HEADER_TAB) tab.setVisibility(GONE);
                 tabLabels[i] = label;
             }
-            panel.addView(tabs, LayoutHelper.createLinear(-1, OriGramPreviewEditor.TAB_HEIGHT, 12, 0, 12, 6));
+            headerTabs = new OriGramPreviewEditor.HeaderTabScroll(tabs, getResourceProvider());
+            panelHeader.addView(headerTabs, 0, LayoutHelper.createFrame(-1, OriGramPreviewEditor.TAB_HEIGHT, Gravity.CENTER_VERTICAL, 0, 0, 0, 0));
+            headerTabs.setVisibility(standaloneChatUi ? GONE : VISIBLE);
+            panelTitle.setVisibility(standaloneChatUi ? VISIBLE : GONE);
             if (standaloneChatUi) tabs.setVisibility(GONE);
             editorContent = new FrameLayout(context) {
                 @Override protected void dispatchDraw(Canvas canvas) {
@@ -3655,10 +3659,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             colorsHost = new FrameLayout(context);
             colorsHost.setVisibility(GONE);
             editorContent.addView(colorsHost, LayoutHelper.createFrame(-1, -1, Gravity.TOP, 12, 0, 12, 0));
-            int headerOverlap = dp(OriGramPreviewLayout.HEADER_DP + (standaloneChatUi ? 0
-                    : OriGramPreviewEditor.TAB_HEIGHT + OriGramPreviewLayout.TAB_BOTTOM_DP));
-            ((OriGramPreviewEditor.Panel) panel).floatHeadersAboveBody(
-                    editorContent, settingsScroll, headerOverlap, panelHeader, tabs);
+            int headerOverlap = dp(OriGramPreviewLayout.HEADER_DP);
+            ((OriGramPreviewEditor.Panel) panel).floatHeaderAboveBody(
+                    panelHeader, editorContent, settingsScroll, headerOverlap);
             ((OriGramPreviewEditor.Panel) panel).installHeaderGlass(getResourceProvider());
             headerOverlap += dp(OriGramPreviewLayout.HANDLE_DP);
             // Embedded wallpaper and color pickers keep their original viewport.
@@ -4394,6 +4397,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             titleMotion.show(panelTitle, resetMode ? resetText("effects_reset_hint")
                     : tabTitle(target), resetMode ? 15 : 20, target,
                     new View[]{wallpaperSearchButton}, new boolean[]{target == 1});
+            if (!standaloneChatUi) {
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) headerTabs.getLayoutParams();
+                int margin = target == 1 ? dp(46) : 0;
+                if (lp.rightMargin != margin) {
+                    lp.rightMargin = margin;
+                    headerTabs.setLayoutParams(lp);
+                    headerTabs.revealSelected();
+                }
+                applyTabColorFrame();
+            }
             resetButton.setActive(resetMode);
         }
 
@@ -4904,7 +4917,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             final int normalText = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
             final int activeText = Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider());
             for (int i = 0; i < tabLabels.length; i++) {
-                tabLabels[i].setColorFilter(ColorUtils.blendARGB(normalText, activeText, tabFill[i]));
+                int color = ColorUtils.blendARGB(normalText, activeText, tabFill[i]);
+                tabLabels[i].setColorFilter(color);
+                int target = pendingTab >= 0 ? pendingTab : selectedTab;
+                OriGramPreviewEditor.setHeaderTabLabel(tabLabels[i],
+                        resetMode && target == i ? resetText("effects_reset_hint") : tabTitle(i), color);
             }
             tabs.invalidate();
         }
@@ -4924,7 +4941,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         private void updateTabSelectionColors() {
             if (!standaloneChatUi && !tabs.isLaidOut()) tabs.select(selectedTab, false);
-            OriGramPreviewEditor.styleHeaderCapsule(tabs, getResourceProvider());
+            OriGramPreviewEditor.styleHeaderCapsule(headerTabs, getResourceProvider());
             for (int i = 0; i < tabLabels.length; i++) {
                 ImageView label = tabLabels[i];
                 label.setSelected(i == selectedTab);
@@ -5068,7 +5085,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             int height = OriGramPreviewLayout.availableHeight(heightMeasureSpec, this);
             minimumPanelHeight = Math.min(height, standaloneChatUi
                     ? dp(OriGramPreviewLayout.HANDLE_DP + OriGramPreviewLayout.HEADER_DP) + panel.getPaddingBottom()
-                    : OriGramPreviewLayout.panelChrome(panel.getPaddingBottom()));
+                    : dp(OriGramPreviewLayout.HANDLE_DP + OriGramPreviewLayout.HEADER_DP) + panel.getPaddingBottom());
             // Fixed header/composer editors need only their actual sample height.
             int minimumBody = settingsScroll.getPaddingBottom() + dp(44);
             int previewHeight = standaloneChatUi
@@ -5080,8 +5097,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) panel.getLayoutParams();
             params.height = availablePanelHeight;
             maxSettingsHeight = Math.max(0, availablePanelHeight - minimumPanelHeight)
-                    + dp(OriGramPreviewLayout.HANDLE_DP + OriGramPreviewLayout.HEADER_DP + (standaloneChatUi ? 0
-                    : OriGramPreviewEditor.TAB_HEIGHT + OriGramPreviewLayout.TAB_BOTTOM_DP));
+                    + dp(OriGramPreviewLayout.HANDLE_DP + OriGramPreviewLayout.HEADER_DP);
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         }
 
