@@ -162,8 +162,12 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
                 super.onMeasure(widthSpec, heightSpec);
             }
         };
-        panel.setBackground(Theme.createRoundRectDrawable(dp(16), Theme.getColor(Theme.key_windowBackgroundWhite, provider)));
-        panel.setClipToOutline(true);
+        if (expanded) {
+            panel.setBackground(Theme.createRoundRectDrawable(dp(16), Theme.getColor(Theme.key_windowBackgroundWhite, provider)));
+            panel.setClipToOutline(true);
+        }
+        // The passive sample is already rounded by the common overview card.
+        // Leave the grid's equal native gaps intact and avoid a second outline.
         EmptyTextProgressView empty = new EmptyTextProgressView(context, null, provider);
         empty.setText(LocaleController.getString(R.string.NoPhotos));
         empty.setTextSize(16);
@@ -228,7 +232,7 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
                     };
                     tile.setGridSized();
                     tile.setGridHeightProvider(position -> mosaicGeometry == null ? 0 : mosaicGeometry.height(position));
-                    tile.setUnderColor(Theme.getColor(Theme.key_windowBackgroundWhite, provider));
+                    tile.setUnderColor(Theme.getColor(interactive ? Theme.key_windowBackgroundWhite : Theme.key_windowBackgroundGray, provider));
                     tile.setDelegate(cell -> {});
                     tile.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
                     return new RecyclerView.ViewHolder(tile) {};
