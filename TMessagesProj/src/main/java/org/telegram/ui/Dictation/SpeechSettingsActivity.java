@@ -21,6 +21,7 @@ import org.telegram.ui.Components.OriGramActionButton;
 import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.OriGramDropdown;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
+import org.telegram.ui.Components.OriGramInlineLabelIcon;
 import org.telegram.ui.ActionBar.ThemeBind;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -115,6 +116,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
     public View createView(Context context) {
         setHasOwnBackground(true);
         autoRow = new OriGramToggleButton(context, getResourceProvider(), LocaleController.getString(R.string.SpeechToTextAutoDetect));
+        autoRow.setLabelIcon(R.drawable.msg2_language);
         autoRow.setOnClickListener(v -> {
             DictationAsr.setAutoDetect(!DictationAsr.isAutoDetect());
             updateRows();
@@ -130,7 +132,8 @@ public class SpeechSettingsActivity extends UniversalFragment {
         createLanguageRows(context);
         fragmentView = super.createView(context);
         ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundGray);
-        listView.setSectionsDrawBackground(false);
+        OriGramSettingsCapsules.install(listView, getResourceProvider(),
+                type -> type == UniversalAdapter.VIEW_TYPE_CUSTOM);
         listView.setItemAnimator(null);
         listView.setDisableHighlightState(true);
         if (simpleActionBar != null) {
@@ -290,20 +293,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
     private String tr(String ru, String en) { return russian() ? ru : en; }
 
     private CharSequence label(CharSequence title, CharSequence hint) {
-        if (TextUtils.isEmpty(hint)) return title;
-        android.text.SpannableStringBuilder result = new android.text.SpannableStringBuilder(title);
-        result.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, result.length(),
-                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        result.append('\n');
-        int start = result.length();
-        result.append(hint);
-        result.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), start, result.length(),
-                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        result.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, result.length(),
-                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        result.setSpan(new android.text.style.ForegroundColorSpan(OriGramSettingsCapsules.secondaryTextColor(getResourceProvider())),
-                start, result.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        return result;
+        return OriGramSettingsCapsules.labelWithHint(title, hint, getResourceProvider());
     }
 
     private UItem custom(int id, View view, boolean tile) {
@@ -318,10 +308,16 @@ public class SpeechSettingsActivity extends UniversalFragment {
             ((android.view.ViewGroup) control.getParent()).removeView(control);
         }
         FrameLayout row = new FrameLayout(getContext());
-        int side = dp(OriGramSettingsCapsules.SECTION_SIDE_DP + OriGramSettingsCapsules.ROW_SIDE_DP);
-        row.setPadding(side, dp(4), side, dp(4));
+        // The shared section decorator supplies the outer horizontal inset.
+        OriGramSettingsCapsules.applyRowInsets(row, 3, 3);
         row.addView(control, new FrameLayout.LayoutParams(-1, -2));
         return custom(id, row, false);
+    }
+
+    private UItem sectionGap(int id) {
+        UItem item = UItem.asCustomShadow(id, new View(getContext()));
+        item.intValue = OriGramSettingsCapsules.SECTION_GAP_DP;
+        return item;
     }
 
     private void populateLanguageList() {
@@ -423,7 +419,10 @@ public class SpeechSettingsActivity extends UniversalFragment {
                 autoRow, languageExpand, languageScroll);
         populateLanguageList();
         setLanguagesExpanded(languagesExpanded, false);
-        return custom(ID_LANGUAGES_HEADER, outer, false);
+        // This composite already has its own common Group surface.
+        UItem item = UItem.asCustomShadow(ID_LANGUAGES_HEADER, outer);
+        item.intValue = LayoutHelper.WRAP_CONTENT;
+        return item;
     }
 
     private UItem toggle(int id, CharSequence title, CharSequence hint, boolean checked, int icon) {
@@ -448,6 +447,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
         OriGramActionButton button = new OriGramActionButton(getContext(), getResourceProvider(), OriGramActionButton.Kind.DESTRUCTIVE, title);
         button.setTypeface(AndroidUtilities.bold());
         button.setMaxLines(4);
+        OriGramInlineLabelIcon.apply(button, R.drawable.msg_delete);
         button.setOnClickListener(v -> performAction(id));
         return full(id, button);
     }
@@ -471,12 +471,11 @@ public class SpeechSettingsActivity extends UniversalFragment {
         if (autoRow != null) {
             autoRow.setChecked(DictationAsr.isAutoDetect());
             if (languagesItem == null) languagesItem = createLanguagesItem();
+            items.add(sectionGap(-1001));
             items.add(languagesItem);
         }
         deleteShown = showDelete();
-        if (deleteShown) items.add(deleteAction(ID_DELETE, LocaleController.getString(R.string.SpeechToTextDeleteModels)));
         final boolean beta = BuildVars.DEBUG_VERSION || BuildVars.isBetaApp();
-        if (beta) items.add(deleteAction(ID_DELETE_TRANSCRIPTIONS, LocaleController.getString(R.string.SpeechToTextDeleteTranscriptions)));
         if (whereDropdown == null) {
         OriGramDropdown where = new OriGramDropdown(getContext(), getResourceProvider(),
                 LocaleController.getString(R.string.SpeechToTextTranscriptionHeader),
@@ -485,6 +484,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
                 i -> DictationAsr.isLocalTranscription(currentAccount) == (i == 0),
                 i -> performAction(i == 0 ? ID_TRANSCRIBE_DEVICE : ID_TRANSCRIBE_CLOUD), false, null);
         where.setUniformSecondaryColor(true);
+        where.setLabelIcon(R.drawable.speech_row_captions);
         bindOverlay(where);
         whereDropdown = where;
         whereItem = full(ID_TRANSCRIBE_DEVICE, where);
@@ -497,6 +497,11 @@ public class SpeechSettingsActivity extends UniversalFragment {
         }
         items.add(toggle(ID_PARAGRAPHS, LocaleController.getString(R.string.SpeechToTextParagraphs),
                 LocaleController.getString(R.string.SpeechToTextParagraphsInfo), DictationAsr.isParagraphs(), R.drawable.speech_row_captions));
+        if (deleteShown || beta) {
+            items.add(sectionGap(-1002));
+            if (deleteShown) items.add(deleteAction(ID_DELETE, LocaleController.getString(R.string.SpeechToTextDeleteModels)));
+            if (beta) items.add(deleteAction(ID_DELETE_TRANSCRIPTIONS, LocaleController.getString(R.string.SpeechToTextDeleteTranscriptions)));
+        }
         updateRows();
     }
 
