@@ -100,7 +100,7 @@ public final class OriGramSettingsCapsules {
             params.setMargins(AndroidUtilities.dp(12), AndroidUtilities.dp(16), AndroidUtilities.dp(12), 0);
             addView(title, params);
             headerGlass = new OriGramPreviewEditor.FloatingHeaderGlass(this, scroll, provider);
-            headerGlass.setContentTop(this::headerBottom);
+            headerGlass.setContentTop(() -> headerGlass.capsuleTop(headerBottom()));
             headerGlass.addCapsule(title, provider);
         }
 
@@ -150,7 +150,8 @@ public final class OriGramSettingsCapsules {
         @Override protected boolean drawChild(android.graphics.Canvas canvas, View child, long drawingTime) {
             if (child != scroll) return super.drawChild(canvas, child, drawingTime);
             int save = canvas.save();
-            canvas.clipRect(0, headerBottom(), getWidth(), Math.max(headerBottom(), scroll.getBottom() - scroll.getPaddingBottom()));
+            headerGlass.clipBodyTop(canvas, headerBottom());
+            canvas.clipRect(0, 0, getWidth(), Math.max(headerBottom(), scroll.getBottom() - scroll.getPaddingBottom()));
             boolean result = super.drawChild(canvas, child, drawingTime);
             canvas.restoreToCount(save);
             headerGlass.drawContentEdge(canvas, scroll, headerBottom());
