@@ -579,7 +579,32 @@ public class LiteModeSettingsActivity extends BaseFragment {
             setOrientation(VERTICAL);
             org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, 8, 3);
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-            batteryIcon = new ImageView(context);
+            batteryIcon = new ImageView(context) {
+                private final android.graphics.Paint fillPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                private final android.graphics.RectF fillBounds = new android.graphics.RectF();
+
+                @Override protected void onDraw(Canvas canvas) {
+                    super.onDraw(canvas);
+                    final float level = Math.max(0f, Math.min(1f, LiteMode.getPowerSaverLevel() / 100f));
+                    Drawable outline = getDrawable();
+                    if (level <= 0f || outline == null) return;
+                    android.graphics.Rect bounds = outline.getBounds();
+                    if (bounds.isEmpty()) return;
+                    final int save = canvas.save();
+                    canvas.translate(getPaddingLeft(), getPaddingTop());
+                    canvas.concat(getImageMatrix());
+                    canvas.translate(bounds.left, bounds.top);
+                    canvas.scale(bounds.width() / 72f, bounds.height() / 72f);
+                    fillPaint.setColor(OriGramSettingsCapsules.selectionLabelColor(
+                            getResourceProvider(), LiteMode.isPowerSaverApplied()));
+                    // Match the existing vector outline and reveal the fill from left to right.
+                    fillBounds.set(16f, 25f, 49.8f, 47f);
+                    canvas.clipRect(fillBounds.left, fillBounds.top,
+                            fillBounds.left + fillBounds.width() * level, fillBounds.bottom);
+                    canvas.drawRoundRect(fillBounds, 3f, 3f, fillPaint);
+                    canvas.restoreToCount(save);
+                }
+            };
             batteryIcon.setImageResource(R.drawable.ori_settings_battery_outline);
             batteryIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             batteryIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -614,6 +639,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
             if (batteryIcon != null) {
                 batteryIcon.setColorFilter(OriGramSettingsCapsules.selectionLabelColor(
                         getResourceProvider(), LiteMode.isPowerSaverApplied()), PorterDuff.Mode.SRC_IN);
+                batteryIcon.invalidate();
             }
             if (slider != null) slider.updateColors();
         }
