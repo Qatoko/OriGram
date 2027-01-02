@@ -69,7 +69,7 @@ public final class GlassRimRenderer {
     public void draw(@NonNull Canvas canvas, float left, float top, float right, float bottom,
                      @NonNull float[] shapeRadii, @NonNull GlassRim rim, float alpha) {
         final float w = right - left, h = bottom - top;
-        if (w < 1 || h < 1 || alpha <= 0) {
+        if (!org.telegram.messenger.LiteMode.isOriGramGlassRimEnabled() || w < 1 || h < 1 || alpha <= 0) {
             return;
         }
         fitRadii(shapeRadii, w, h, radii);
@@ -94,7 +94,7 @@ public final class GlassRimRenderer {
     public void drawPath(@NonNull Canvas canvas, @NonNull Path shape, long shapeKey, float left, float top, float right, float bottom,
                          @NonNull GlassRim rim, float alpha) {
         final float w = right - left, h = bottom - top;
-        if (w < 1 || h < 1 || alpha <= 0) {
+        if (!org.telegram.messenger.LiteMode.isOriGramGlassRimEnabled() || w < 1 || h < 1 || alpha <= 0) {
             return;
         }
         if (rim.hasRing()) {
