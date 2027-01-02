@@ -889,7 +889,8 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
     boolean showSendOptions(View anchor) {
         if (!canSendForm() || !(parentAlert.baseFragment instanceof ChatActivity)) return false;
         final ChatActivity chatActivity = (ChatActivity) parentAlert.baseFragment;
-        if (chatActivity.isInScheduleMode() || chatActivity.isQuickRepliesOrWelcomeMessagesMode()) return false;
+        if (chatActivity.isInScheduleMode() || chatActivity.getChatMode() == ChatActivity.MODE_QUICK_REPLIES
+                || chatActivity.getChatMode() == ChatActivity.MODE_WELCOME_MESSAGES) return false;
         final TLGen_User user = chatActivity.getCurrentUser();
         final boolean self = UserObject.isUserSelf(user);
         final boolean canSchedule = chatActivity.canScheduleMessage();
