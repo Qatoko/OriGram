@@ -2971,7 +2971,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             walletButton = cornerButton(32, 0xFF659FCB, getString(R.string.WalletAttachMoney), true, false, openWallet);
             earningsButton = cornerButton(33, 0xFF659FCB, getString(R.string.GramEarnings), true, false, openEarnings);
             // Equal-width shortcuts share the same adaptive strip as System.
-            FrameLayout premiumGroup = withBottomActions(premiumTile, walletButton, earningsButton, gifts, starsButton);
+            FrameLayout premiumGroup = withBottomActions(premiumTile, gifts, walletButton, earningsButton, starsButton);
             premiumTile.setOnLongClickListener(v -> { openFreeFeatures.run(); return true; });
             addWeighted(row(PREMIUM_HEIGHT), premiumGroup, 1f, false);
 
