@@ -1996,12 +1996,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             this.overview = overview;
             setOrientation(VERTICAL);
             setGravity(Gravity.CENTER_HORIZONTAL);
-            // Overview sections already have their own capsules. Keep the
-            // common outer inset, without a second inset or a clipped plate.
-            if (!overview) {
-                setPadding(dp(6), dp(6), dp(6), dp(6));
-                setClipToOutline(true);
-            }
+            // The common overview card supplies the backing plate. Leave an
+            // even inset around the individual sample capsules, like the composer.
+            setPadding(dp(6), dp(6), dp(6), dp(6));
+            if (!overview) setClipToOutline(true);
 
             LinearLayout top = new LinearLayout(context);
             top.setGravity(Gravity.CENTER_VERTICAL);
@@ -2113,7 +2111,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private void updateSampleColors() {
             int surface = getThemedColor(Theme.key_windowBackgroundWhite);
             int text = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
-            int tile = getThemedColor(Theme.key_windowBackgroundGray);
+            // Match the native composer surface in the passive overview.
+            // Fullscreen asset editing retains its existing two-surface style.
+            int tile = getThemedColor(overview ? Theme.key_chat_messagePanelBackground : Theme.key_windowBackgroundGray);
             if (sampleColorsInitialized && sampleSurfaceColor == surface
                     && sampleInkColor == text && sampleTileColor == tile) return;
             // Do not fade an old theme over the new colors or recreate the
@@ -5157,18 +5157,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 // The outer section and its sample must be distinct surfaces.
                 // Wallpaper samples already supply their own background.
                 OriGramPreviewLayout.WallpaperCard card = new OriGramPreviewLayout.WallpaperCard(context);
-                if (preview instanceof AppearanceAssetsPreview) {
-                    // Each asset sample is a capsule. Do not mask its outer corners
-                    // or paint a competing background behind its individual tiles.
-                    viewport.setClipToOutline(false);
-                    viewport.addView(preview, new ScrollView.LayoutParams(-1, -2));
-                } else {
-                    if (!(preview instanceof ThemePreviewMessagesCell)) {
-                        card.setBackgroundColor(OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()));
-                    }
-                    card.addView(preview, new FrameLayout.LayoutParams(-1, -2));
-                    viewport.addView(card, new ScrollView.LayoutParams(-1, -2));
+                if (!(preview instanceof ThemePreviewMessagesCell)) {
+                    card.setBackgroundColor(OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()));
                 }
+                card.addView(preview, new FrameLayout.LayoutParams(-1, -2));
+                viewport.addView(card, new ScrollView.LayoutParams(-1, -2));
                 addView(viewport, OriGramPreviewLayout.wallpaperCardParams());
             }
         }
@@ -5245,10 +5238,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 input.refreshOptions();
                 return;
             }
-            setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
+            // Only the shared overview card paints the sample background.
+            // Native header colors must not obscure the common page surface.
+            setBackground(null);
             for (org.telegram.ui.Components.ChatAvatarContainer header : new org.telegram.ui.Components.ChatAvatarContainer[]{userHeader, channelHeader}) {
                 header.refreshOriGramTitleAppearance();
-                header.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
+                header.setBackground(null);
             }
             for (ImageView icon : menuIcons) icon.setColorFilter(getThemedColor(Theme.key_actionBarDefaultIcon));
             long age = Math.max(0, org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).getCurrentTime() - (long) sampleSeenTime);
