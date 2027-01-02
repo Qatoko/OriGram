@@ -990,6 +990,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             getNotificationCenter().addObserver(SendMessagesHelper.this, NotificationCenter.fileLoaded);
             getNotificationCenter().addObserver(SendMessagesHelper.this, NotificationCenter.fileLoadFailed);
             getNotificationCenter().addObserver(SendMessagesHelper.this, NotificationCenter.didUpdateConnectionState);
+            getNotificationCenter().addObserver(SendMessagesHelper.this, NotificationCenter.messagesDeleted);
         });
     }
 
@@ -998,6 +999,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             if (entry.plan != null) entry.plan.cancel();
         }
         oriGramArticleOutbox.clear();
+        for (OriGramArticleEditEntry entry : oriGramArticleEdits.values()) {
+            if (entry.plan != null) entry.plan.cancel();
+            if (entry.requestId != 0) getConnectionsManager().cancelRequest(entry.requestId, true);
+        }
+        oriGramArticleEdits.clear();
         for (OriGramPendingEdit state : oriGramPendingEdits.values()) state.cancelled = true;
         oriGramPendingEdits.clear();
         for (OriGramPendingEdit state : oriGramOpenedEdits.values()) {
@@ -1028,6 +1034,20 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             if (account == currentAccount && oriGramArticleNetworkReady()) {
                 for (OriGramArticleOutboxEntry entry : new ArrayList<>(oriGramArticleOutbox.values())) {
                     oriGramStartArticleUpload(entry);
+                }
+                for (OriGramArticleEditEntry entry : new ArrayList<>(oriGramArticleEdits.values())) {
+                    oriGramStartArticleEdit(entry);
+                }
+            }
+        } else if (id == NotificationCenter.messagesDeleted) {
+            if (account == currentAccount && args.length >= 3 && !((Boolean) args[2])) {
+                final ArrayList<Integer> ids = (ArrayList<Integer>) args[0];
+                final long channelId = (Long) args[1];
+                for (OriGramArticleEditEntry entry : new ArrayList<>(oriGramArticleEdits.values())) {
+                    final long channel = entry.original.peer_id == null ? 0 : entry.original.peer_id.channel_id;
+                    if (channel == channelId && (ids.contains(entry.currentId) || ids.contains(entry.initialId))) {
+                        oriGramRetireArticleEdit(entry, false, false);
+                    }
                 }
             }
         } else if (id == NotificationCenter.fileUploadProgressChanged) {
@@ -1601,6 +1621,15 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public void cancelSendingMessage(ArrayList<MessageObject> objects) {
+        if (objects.size() == 1) {
+            final MessageObject selected = objects.get(0);
+            final OriGramArticleEditEntry entry = oriGramFindArticleEdit(selected.getDialogId(), selected.getId(), selected.messageOwner.random_id);
+            if (entry != null && selected.getId() > 0) {
+                // Cancelling a queued edit must never delete the published article.
+                oriGramRetireArticleEdit(entry, true, true);
+                return;
+            }
+        }
         ArrayList<String> keysToRemove = new ArrayList<>();
         ArrayList<DelayedMessage> checkReadyToSendGroups = new ArrayList<>();
         ArrayList<Integer> messageIds = new ArrayList<>();
@@ -1618,6 +1647,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             if (object.isQuickReply()) {
                 topicId = object.getQuickReplyId();
             }
+            final OriGramArticleEditEntry articleEdit = oriGramFindArticleEdit(object.getDialogId(), object.getId(), object.messageOwner.random_id);
+            if (articleEdit != null) oriGramRetireArticleEdit(articleEdit, false, true);
             oriGramCancelPendingEdit(object.messageOwner.random_id);
             oriGramCancelArticleUpload(object);
             TLRPC.Message sendingMessage = removeFromSendingMessages(object.getId(), object.scheduled);
@@ -3714,6 +3745,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
     private int editRichMessage(MessageObject messageObject, TLGen_RichMessage rich, ArrayList<TLGen_InputUser> users,
             final BaseFragment fragment, boolean onlyCheckbox, long pendingEditTaskId) {
+        return editRichMessage(messageObject, rich, users, fragment, onlyCheckbox, pendingEditTaskId, null);
+    }
+
+    private int editRichMessage(MessageObject messageObject, TLGen_RichMessage rich, ArrayList<TLGen_InputUser> users,
+            final BaseFragment fragment, boolean onlyCheckbox, long pendingEditTaskId, Utilities.Callback<Boolean> completed) {
         if (messageObject == null || rich == null || messageObject.messageOwner == null) {
             return 0;
         }
@@ -3751,7 +3787,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
         messageObject.messageOwner.rich_message = rich;
         messageObject.messageOwner.send_state = MessageObject.MESSAGE_SEND_STATE_EDITING;
-        final int reqId = sendEditRichMessageRequest(req, messageObject, fragment, onlyCheckbox, pendingEditTaskId);
+        final int reqId = sendEditRichMessageRequest(req, messageObject, fragment, onlyCheckbox, pendingEditTaskId, completed);
         notifyRichMessageEditing(messageObject);
         return reqId;
     }
@@ -3774,22 +3810,32 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     private int sendEditRichMessageRequest(final TLMethod_messages_editMessage req, final MessageObject messageObject,
-            final BaseFragment fragment, final boolean onlyCheckbox, final long pendingEditTaskId) {
+            final BaseFragment fragment, final boolean onlyCheckbox, final long pendingEditTaskId,
+            final Utilities.Callback<Boolean> completed) {
         final int reqId = getConnectionsManager().sendRequest(req, (response, error) -> {
             if (error == null) {
                 if (onlyCheckbox && messageObject != null) {
                     messageObject.richCheckboxEcho = true;
                 }
                 getMessagesController().processUpdates((TLGen_Updates) response, false);
-                AndroidUtilities.runOnUIThread(() -> onRichEditFinished(messageObject, false));
+                AndroidUtilities.runOnUIThread(() -> {
+                    onRichEditFinished(messageObject, false);
+                    if (completed != null) completed.run(true);
+                });
                 if (pendingEditTaskId != 0) getMessagesStorage().removePendingTask(pendingEditTaskId);
-            } else if ("MESSAGE_NOT_MODIFIED".equals(error.text) && pendingEditTaskId != 0) {
-                getMessagesStorage().removePendingTask(pendingEditTaskId);
-                AndroidUtilities.runOnUIThread(() -> onRichEditFinished(messageObject, true));
-            } else if (FileRefController.isFileRefError(error.text) && requestRichMessageFileReference(messageObject, req, error.text, () -> sendEditRichMessageRequest(req, messageObject, fragment, onlyCheckbox, pendingEditTaskId))) {
+            } else if ("MESSAGE_NOT_MODIFIED".equals(error.text) && (pendingEditTaskId != 0 || completed != null)) {
+                if (pendingEditTaskId != 0) getMessagesStorage().removePendingTask(pendingEditTaskId);
+                AndroidUtilities.runOnUIThread(() -> {
+                    onRichEditFinished(messageObject, true);
+                    if (completed != null) completed.run(true);
+                });
+            } else if (FileRefController.isFileRefError(error.text) && requestRichMessageFileReference(messageObject, req, error.text, () -> sendEditRichMessageRequest(req, messageObject, fragment, onlyCheckbox, pendingEditTaskId, completed))) {
 
             } else {
-                AndroidUtilities.runOnUIThread(() -> onRichEditFinished(messageObject, true));
+                AndroidUtilities.runOnUIThread(() -> {
+                    onRichEditFinished(messageObject, true);
+                    if (completed != null) completed.run(false);
+                });
                 if (fragment != null) {
                     AndroidUtilities.runOnUIThread(() -> AlertsCreator.processError(currentAccount, error, fragment, req));
                 }
@@ -7922,6 +7968,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public MessageObject oriGramGetPendingEditPreview(MessageObject source, int localId, long randomId) {
+        if (source != null && source.messageOwner != null && source.currentAccount == currentAccount
+                && !source.isSendError() && Thread.currentThread() == ApplicationLoader.applicationHandler.getLooper().getThread()) {
+            final OriGramArticleEditEntry entry = oriGramFindArticleEdit(source.getDialogId(), localId, randomId);
+            if (entry != null && entry.storageReady) {
+                return oriGramBuildArticleEditPreview(entry, source);
+            }
+        }
         if (source == null || source.messageOwner == null || source.oriGramPendingEditPreview
                 || source.isSendError() || source.currentAccount != currentAccount
                 || Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) return null;
@@ -8567,6 +8620,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     private void oriGramConfirmPendingEdit(long randomId, TLRPC.Message confirmed) {
+        oriGramConfirmArticleEdit(randomId, confirmed);
         oriGramConfirmPendingEdit(oriGramPendingEdits.get(randomId), confirmed);
     }
 
@@ -11052,6 +11106,392 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
     // Local-first article outbox. The native negative message ID and random ID
     // are allocated once by sendMessage; only the network request is deferred.
+    // Durable edits with local article attachments. A confirmed message
+    // has a dialog/message key; a sending message keeps its random ID until
+    // the original send's acknowledgement. Neither key creates a new send.
+    private static final class OriGramArticleEditEntry {
+        final long dialogId, randomId;
+        final int initialId, baselineDate;
+        final byte[] baseline;
+        final String manifest;
+        TLRPC.Message original;
+        TLGen_RichMessage preview;
+        TLGen_RichMessage resolved;
+        OriGramArticleUploadPlan plan;
+        long taskId;
+        int currentId, requestId;
+        boolean storageReady, verifying, resolving, dispatching, cancelled;
+        MessageObject editRequestObject;
+        OriGramPendingEdit originalSend;
+
+        OriGramArticleEditEntry(long dialogId, long randomId, int initialId, TLRPC.Message original,
+                                int baselineDate, byte[] baseline, TLGen_RichMessage preview, String manifest) {
+            this.dialogId = dialogId;
+            this.randomId = randomId;
+            this.initialId = initialId;
+            this.currentId = original.id;
+            this.original = original;
+            this.baselineDate = baselineDate;
+            this.baseline = baseline;
+            this.preview = preview;
+            this.manifest = manifest;
+        }
+    }
+
+    private final HashMap<String, OriGramArticleEditEntry> oriGramArticleEdits = new HashMap<>();
+
+    private static String oriGramArticleEditKey(long dialogId, int id) {
+        return dialogId + ":" + id;
+    }
+
+    private OriGramArticleEditEntry oriGramFindArticleEdit(long dialogId, int id, long randomId) {
+        final OriGramArticleEditEntry direct = oriGramArticleEdits.get(oriGramArticleEditKey(dialogId, id));
+        if (direct != null && !direct.cancelled) return direct;
+        if (randomId != 0) for (OriGramArticleEditEntry entry : oriGramArticleEdits.values()) {
+            if (!entry.cancelled && entry.dialogId == dialogId && entry.randomId == randomId) return entry;
+        }
+        // A send acknowledgement can replace the visible ID before the
+        // storage-queue confirmation callback transfers ownership.
+        for (OriGramArticleEditEntry entry : oriGramArticleEdits.values()) {
+            if (!entry.cancelled && entry.dialogId == dialogId && entry.initialId == id) return entry;
+        }
+        return null;
+    }
+
+    private boolean oriGramArticleEditLive(OriGramArticleEditEntry entry) {
+        return !entry.cancelled && oriGramArticleEdits.get(oriGramArticleEditKey(entry.dialogId, entry.currentId)) == entry;
+    }
+
+    private static byte[] oriGramArticleRevision(TLGen_RichMessage rich) throws Exception {
+        if (rich == null || rich.blocks == null) throw new IllegalArgumentException("Missing article");
+        final SerializedData data = new SerializedData();
+        try {
+            // File references can legitimately change without a message edit.
+            // Compare the ordered blocks (including their media IDs), not
+            // the mutable transport metadata of photo/document references.
+            data.writeBool(rich.rtl);
+            data.writeInt32(rich.blocks.size());
+            for (TL_iv.PageBlock block : rich.blocks) block.serializeToStream(data);
+            return java.security.MessageDigest.getInstance("SHA-256").digest(data.toByteArray());
+        } finally {
+            data.cleanup();
+        }
+    }
+
+    private TLRPC.Message oriGramCloneArticleMessage(TLRPC.Message source) {
+        SerializedData data = null;
+        try {
+            data = new SerializedData(oriGramSerializeEditObject(source));
+            final TLRPC.Message copy = TLRPC.Message.TLdeserialize(data, data.readInt32(true), true);
+            if (copy == null) return null;
+            copy.random_id = source.random_id;
+            copy.dialog_id = MessageObject.getDialogId(source);
+            copy.local_id = source.local_id;
+            copy.send_state = source.send_state;
+            copy.unread = source.unread;
+            copy.attachPath = source.attachPath;
+            copy.params = source.params == null ? null : new HashMap<>(source.params);
+            return copy;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
+        } finally {
+            if (data != null) data.cleanup();
+        }
+    }
+
+    private MessageObject oriGramBuildArticleEditPreview(OriGramArticleEditEntry entry, MessageObject source) {
+        final TLRPC.Message copy = oriGramCloneArticleMessage(source.oriGramPendingEditPreview ? entry.original : source.messageOwner);
+        if (copy == null) return null;
+        copy.id = source.getId();
+        copy.rich_message = entry.resolved != null ? entry.resolved : entry.preview;
+        copy.flags2 |= TLObject.FLAG_13;
+        if (copy.id > 0) copy.send_state = MessageObject.MESSAGE_SEND_STATE_EDITING;
+        final MessageObject preview = new MessageObject(currentAccount, copy, source.replyMessageObject, true, true);
+        preview.oriGramPendingEditPreview = true;
+        preview.copyStableParams(source);
+        preview.forceUpdate = true;
+        return preview;
+    }
+
+    private void oriGramNotifyArticleEdit(OriGramArticleEditEntry entry) {
+        if (oriGramArticleEditLive(entry) && entry.storageReady) {
+            getNotificationCenter().postNotificationName(NotificationCenter.oriGramPendingEditPreviewChanged,
+                    entry.dialogId, entry.currentId, entry.randomId);
+        }
+    }
+
+    public boolean oriGramCanQueuePreparedArticleEdit(MessageObject selected) {
+        if (selected == null || selected.messageOwner == null || selected.currentAccount != currentAccount
+                || selected.messageOwner.rich_message == null || selected.oriGramPendingEditPreview
+                || selected.scheduled || selected.isEphemeral() || selected.isQuickReply() || selected.isWelcomeMessage()
+                || selected.isSecretMedia() || selected.isSendError() || selected.isEditing()
+                || !selected.isOutOwner() || DialogObject.isEncryptedDialog(selected.getDialogId())
+                || oriGramFindArticleEdit(selected.getDialogId(), selected.getId(), selected.messageOwner.random_id) != null) return false;
+        if (selected.getId() > 0) return true;
+        final OriGramPendingEdit state = oriGramFindPendingMediaEdit(selected);
+        return state != null && state.article && !state.cancelled && !state.submitted;
+    }
+
+    // True means ownership of the staged files was accepted for journal
+    // creation. The callback decides when the editor may actually close.
+    public boolean oriGramApplyPreparedArticleEdit(MessageObject selected, OriGramArticleUploadPlan plan,
+                                                    Utilities.Callback<Boolean> accepted) {
+        if (plan == null || !oriGramCanQueuePreparedArticleEdit(selected)) return false;
+        final OriGramPendingEdit pending = selected.getId() < 0 ? oriGramFindPendingMediaEdit(selected) : null;
+        final TLRPC.Message source = pending != null && pending.serverId > 0 ? pending.confirmedMessage : selected.messageOwner;
+        final TLRPC.Message original = oriGramCloneArticleMessage(source);
+        if (original == null) return false;
+        final long dialogId = selected.getDialogId();
+        final long randomId = pending != null ? pending.randomId : 0;
+        SerializedData data = null, payload = null;
+        NativeByteBuffer buffer = null;
+        OriGramArticleEditEntry entry = null;
+        try {
+            final int initialId = pending != null ? pending.localId : original.id;
+            final String manifest = plan.encode();
+            final byte[] revision = oriGramArticleRevision(original.rich_message);
+            entry = new OriGramArticleEditEntry(dialogId, randomId, initialId, original, original.edit_date,
+                    plan.rich, manifest);
+            entry.originalSend = pending;
+            final OriGramArticleEditEntry queued = entry;
+            payload = new SerializedData();
+            payload.writeInt32(entry.baselineDate);
+            payload.writeByteArray(revision);
+            plan.rich.serializeToStream(payload);
+            payload.writeString(manifest);
+            data = new SerializedData();
+            data.writeInt32(ORIGRAM_PENDING_CAPTION_TASK);
+            data.writeInt32(3);
+            data.writeInt64(dialogId);
+            data.writeInt64(randomId);
+            data.writeInt32(initialId);
+            data.writeByteArray(payload.toByteArray());
+            final byte[] bytes = data.toByteArray();
+            buffer = new NativeByteBuffer(bytes.length);
+            buffer.writeBytes(bytes);
+            oriGramArticleEdits.put(oriGramArticleEditKey(dialogId, entry.currentId), entry);
+            if (pending != null) pending.submitted = true;
+            entry.taskId = getMessagesStorage().oriGramCreateDurablePendingTask(buffer, written -> {
+                if (!oriGramArticleEditLive(queued)) {
+                    if (written) getMessagesStorage().removePendingTask(queued.taskId);
+                    accepted.run(false);
+                    return;
+                }
+                if (!written) {
+                    oriGramArticleEdits.remove(oriGramArticleEditKey(queued.dialogId, queued.currentId));
+                    if (queued.originalSend != null) queued.originalSend.submitted = false;
+                    accepted.run(false);
+                    return;
+                }
+                queued.storageReady = true;
+                oriGramNotifyArticleEdit(queued);
+                accepted.run(true);
+                oriGramStartArticleEdit(queued);
+            });
+            if (entry.taskId != 0) {
+                buffer = null;
+                return true;
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        } finally {
+            if (data != null) data.cleanup();
+            if (payload != null) payload.cleanup();
+            if (buffer != null) buffer.reuse();
+        }
+        if (entry != null) oriGramArticleEdits.remove(oriGramArticleEditKey(dialogId, entry.currentId));
+        if (pending != null) pending.submitted = false;
+        return false;
+    }
+
+    void oriGramRestoreArticleUploadEdit(long taskId, long dialogId, long randomId, int initialId,
+                                          byte[] payload, TLRPC.Message message) {
+        if (message == null || message.rich_message == null || MessageObject.getDialogId(message) != dialogId
+                || message.id == 0 || message.id < 0 && (randomId == 0 || message.random_id != randomId)
+                || oriGramFindArticleEdit(dialogId, message.id, randomId) != null) return;
+        final SerializedData data = new SerializedData(payload);
+        try {
+            final int baselineDate = data.readInt32(true);
+            final byte[] baseline = data.readByteArray(true);
+            final TLGen_RichMessage preview = TLGen_RichMessage.TLdeserialize(data, data.readInt32(true), true);
+            final String manifest = data.readString(true);
+            if (preview == null || baseline.length != 32) return;
+            final OriGramArticleUploadPlan plan = OriGramArticleUploadPlan.decode(currentAccount, preview, manifest);
+            final TLRPC.Message original = oriGramCloneArticleMessage(message);
+            if (original == null) return;
+            final OriGramArticleEditEntry entry = new OriGramArticleEditEntry(dialogId, randomId, initialId, original,
+                    baselineDate, baseline, preview, manifest);
+            entry.taskId = taskId;
+            entry.storageReady = true;
+            oriGramArticleEdits.put(oriGramArticleEditKey(dialogId, message.id), entry);
+            final OriGramPendingEdit pending = oriGramPendingEdits.get(randomId);
+            if (message.id < 0 && pending != null && pending.article && !pending.cancelled) {
+                entry.originalSend = pending;
+                pending.submitted = true;
+            }
+            oriGramNotifyArticleEdit(entry);
+            oriGramStartArticleEdit(entry);
+        } catch (Exception e) {
+            FileLog.e(e);
+        } finally {
+            data.cleanup();
+        }
+    }
+
+    private void oriGramConfirmArticleEdit(long randomId, TLRPC.Message confirmed) {
+        if (randomId == 0 || confirmed == null || confirmed.id <= 0) return;
+        final long dialogId = MessageObject.getDialogId(confirmed);
+        final OriGramArticleEditEntry entry = oriGramFindArticleEdit(dialogId, confirmed.id, randomId);
+        if (entry == null || entry.randomId != randomId || entry.currentId > 0) return;
+        final TLRPC.Message original = oriGramCloneArticleMessage(confirmed);
+        if (original == null) return;
+        oriGramArticleEdits.remove(oriGramArticleEditKey(dialogId, entry.currentId));
+        entry.currentId = confirmed.id;
+        entry.original = original;
+        oriGramArticleEdits.put(oriGramArticleEditKey(dialogId, entry.currentId), entry);
+        oriGramNotifyArticleEdit(entry);
+        oriGramStartArticleEdit(entry);
+    }
+
+    private void oriGramStartArticleEdit(OriGramArticleEditEntry entry) {
+        if (!oriGramArticleEditLive(entry) || !entry.storageReady || entry.verifying || entry.resolving
+                || entry.dispatching || !oriGramArticleNetworkReady()) return;
+        if (entry.resolved == null) {
+            try {
+                final OriGramArticleUploadPlan plan = OriGramArticleUploadPlan.decode(currentAccount, entry.preview, entry.manifest);
+                entry.plan = plan;
+                entry.resolving = true;
+                plan.resolve(new OriGramArticleUploadPlan.Listener() {
+                    @Override public void onResolved(TLGen_RichMessage rich, ArrayList<TLGen_InputUser> users) {
+                        if (!oriGramArticleEditLive(entry) || entry.plan != plan) return;
+                        entry.resolving = false;
+                        entry.resolved = rich;
+                        oriGramStartArticleEdit(entry);
+                    }
+                    @Override public void onError() {
+                        if (!oriGramArticleEditLive(entry) || entry.plan != plan) return;
+                        entry.resolving = false;
+                        entry.plan = null;
+                        // Keep the accepted journal and local media. Reconnect
+                        // can retry; a user can cancel the edit in the chat.
+                    }
+                });
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+            return;
+        }
+        if (entry.currentId <= 0) return; // the original send still owns the ID
+        oriGramVerifyAndDispatchArticleEdit(entry);
+    }
+
+    private void oriGramVerifyAndDispatchArticleEdit(OriGramArticleEditEntry entry) {
+        entry.verifying = true;
+        final ArrayList<TLGen_InputMessage> ids = new ArrayList<>();
+        ids.add(MessagesController.getInputMessage(entry.currentId));
+        final TLMethod<?> request;
+        if (entry.original.peer_id != null && entry.original.peer_id.channel_id != 0) {
+            final TLMethod_channels_getMessages req = new TLMethod_channels_getMessages();
+            req.channel = getMessagesController().getInputChannel(entry.original.peer_id.channel_id);
+            req.id = ids;
+            request = req;
+        } else {
+            final TLMethod_messages_getMessages req = new TLMethod_messages_getMessages();
+            req.id = ids;
+            request = req;
+        }
+        entry.requestId = getConnectionsManager().sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (!oriGramArticleEditLive(entry)) return;
+            entry.requestId = 0;
+            entry.verifying = false;
+            if (error != null || !(response instanceof TLGen_messages_Messages)) return;
+            final TLGen_messages_Messages result = (TLGen_messages_Messages) response;
+            getMessagesController().putUsers(result.users, false);
+            getMessagesController().putChats(result.chats, false);
+            TLRPC.Message found = null;
+            for (TLRPC.Message message : result.messages) {
+                if (message.id == entry.currentId && MessageObject.getDialogId(message) == entry.dialogId
+                        && !(message instanceof TLRPC.TL_messageEmpty)) { found = message; break; }
+            }
+            if (found == null || found.rich_message == null) {
+                oriGramRetireArticleEdit(entry, false, false);
+                return;
+            }
+            found.send_state = MessageObject.MESSAGE_SEND_STATE_SENT;
+            found.random_id = entry.randomId;
+            entry.original = found;
+            try {
+                final byte[] revision = oriGramArticleRevision(found.rich_message);
+                if (java.util.Arrays.equals(revision, oriGramArticleRevision(entry.resolved))) {
+                    oriGramRetireArticleEdit(entry, true, false);
+                    return;
+                }
+                if (found.edit_date != entry.baselineDate || !java.util.Arrays.equals(revision, entry.baseline)) {
+                    // The article changed on another device while this edit
+                    // was queued. Never overwrite that revision silently.
+                    oriGramRetireArticleEdit(entry, true, false);
+                    return;
+                }
+                final TLRPC.Message detached = oriGramCloneArticleMessage(found);
+                if (detached == null) return;
+                final MessageObject edit = new MessageObject(currentAccount, detached, true, true);
+                entry.editRequestObject = edit;
+                entry.dispatching = true;
+                entry.requestId = editRichMessage(edit, entry.resolved, entry.plan.getUsers(), null, false, 0, success -> {
+                    if (!oriGramArticleEditLive(entry)) return;
+                    entry.requestId = 0;
+                    entry.dispatching = false;
+                    entry.editRequestObject = null;
+                    if (success) {
+                        entry.original = edit.messageOwner;
+                        entry.original.send_state = MessageObject.MESSAGE_SEND_STATE_SENT;
+                        oriGramRetireArticleEdit(entry, true, false);
+                    }
+                    // On failure leave the journal and staged attachments
+                    // intact. Retry after reconnect or cancel explicitly.
+                });
+                if (entry.requestId == 0) {
+                    entry.dispatching = false;
+                    entry.editRequestObject = null;
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+                entry.dispatching = false;
+                entry.editRequestObject = null;
+            }
+        }));
+    }
+
+    private void oriGramRetireArticleEdit(OriGramArticleEditEntry entry, boolean restoreRow, boolean cancelRequest) {
+        if (!oriGramArticleEditLive(entry)) return;
+        oriGramArticleEdits.remove(oriGramArticleEditKey(entry.dialogId, entry.currentId));
+        entry.cancelled = true;
+        if (entry.originalSend != null) entry.originalSend.submitted = false;
+        if (entry.plan != null) entry.plan.cancel();
+        if (cancelRequest) {
+            final int reqId = entry.editRequestObject != null ? entry.editRequestObject.messageOwner.reqId : entry.requestId;
+            if (reqId != 0) getConnectionsManager().cancelRequest(reqId, true);
+        }
+        if (entry.taskId != 0) {
+            final long taskId = entry.taskId;
+            getMessagesStorage().removePendingTask(taskId);
+            // Retire the durable journal before removing its owned files.
+            getMessagesStorage().getStorageQueue().postRunnable(() -> {
+                try {
+                    final OriGramArticleUploadPlan plan = OriGramArticleUploadPlan.decode(currentAccount, entry.preview, entry.manifest);
+                    Utilities.globalQueue.postRunnable(plan::deleteStagedFiles);
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+            });
+        }
+        if (restoreRow && entry.original != null) {
+            final MessageObject actual = new MessageObject(currentAccount, entry.original, true, true);
+            notifyRichMessageEditing(actual);
+        }
+    }
+
     private static final class OriGramArticleOutboxEntry {
         final MessageObject object;
         final long randomId;
