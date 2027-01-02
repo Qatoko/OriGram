@@ -11634,7 +11634,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 || getMessagesController().getSendPaidMessagesStars(peer) > 0
                 || DialogObject.getMessagesStarsPrice(getMessagesController().isUserContactBlocked(peer)) > 0
                 || arguments != null && (arguments.welcomeMessageChatId != 0
-                || arguments.quickReplyShortcut != null || arguments.quickReplyShortcutId != 0)) return false;
+                || arguments.quickReplyShortcut != null || arguments.quickReplyShortcutId != 0)) {
+            FileLog.e("OriGramArticle: unsupported outgoing article target");
+            return false;
+        }
         try {
             final HashMap<String, String> local = new HashMap<>();
             local.put(OriGramArticleUploadPlan.PARAM, plan.encode());

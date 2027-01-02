@@ -5067,6 +5067,25 @@ public class RichEditorListView extends UniversalRecyclerView {
         android.widget.Toast.makeText(getContext(), getString(R.string.AccessError), android.widget.Toast.LENGTH_SHORT).show();
     }
 
+    private void showArticleQueueNotice(String ru, String en) {
+        android.widget.Toast.makeText(getContext(),
+                "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language()) ? ru : en,
+                android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    void showArticleLocalPreparation() {
+        showArticleQueueNotice("Подготавливаются локальные файлы", "Preparing local files");
+    }
+
+    void showArticleQueueUnavailable() {
+        showArticleQueueNotice("В этом режиме нужно завершить загрузку вложений", "Attachments must finish uploading in this mode");
+    }
+
+    void showArticleQueueError(boolean enqueue) {
+        if (enqueue) showArticleQueueNotice("Не удалось добавить статью в очередь отправки", "Could not enqueue article");
+        else showArticleQueueNotice("Не удалось сохранить статью и её вложения локально", "Could not save article and its attachments locally");
+    }
+
     private void openExternalDocuments(BaseFragment host, ChatAttachAlert alert) {
         if (externalDocumentCopying || externalDocumentAwaiting || host.getParentActivity() == null || host.getParentLayout() == null) return;
         final int limit = remainingArticleMedia();
@@ -5236,6 +5255,10 @@ public class RichEditorListView extends UniversalRecyclerView {
 
     private void startDocumentUpload(BlockRow row, String path, TLRPC.Document localDoc) {
         final MediaUploadState media = row.media;
+        if (!org.telegram.messenger.ApplicationLoader.isNetworkOnline()) {
+            retainArticleUploadForOutbox(media);
+            return;
+        }
         final RichMediaUploader old = uploaders.remove(media);
         if (old != null) old.cancel();
         final RichMediaUploader uploader = RichMediaUploader.forDocument(currentAccount, path, localDoc, new RichMediaUploader.Listener() {
@@ -5349,6 +5372,10 @@ public class RichEditorListView extends UniversalRecyclerView {
 
     private void startAudioUpload(BlockRow row, String path, TLRPC.Document localDoc) {
         final MediaUploadState media = row.media;
+        if (!org.telegram.messenger.ApplicationLoader.isNetworkOnline()) {
+            retainArticleUploadForOutbox(media);
+            return;
+        }
         RichMediaUploader existing = uploaders.remove(media);
         if (existing != null) existing.cancel();
         RichMediaUploader uploader = RichMediaUploader.forAudio(currentAccount, path, localDoc, new RichMediaUploader.Listener() {
@@ -5935,6 +5962,10 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     private void startMediaUpload(BlockRow row, MediaUploadState media, String path, boolean isVideo, int w, int h, int durationSec) {
+        if (!org.telegram.messenger.ApplicationLoader.isNetworkOnline()) {
+            retainArticleUploadForOutbox(media);
+            return;
+        }
         RichMediaUploader existing = uploaders.remove(media);
         if (existing != null) existing.cancel();
         RichMediaUploader uploader = new RichMediaUploader(currentAccount, path, isVideo, w, h, durationSec, new RichMediaUploader.Listener() {
@@ -7260,7 +7291,7 @@ public class RichEditorListView extends UniversalRecyclerView {
      * resolver must replace before constructing a server request.
      */
     OriGramArticleUploadPlan capturePendingArticle() {
-        if (externalDocumentCopying || !converters.isEmpty() || !hasPendingUploads()) return null;
+        if (hasLocalArticlePreparation()) return null;
         final TLGen_RichMessage rich = new TLGen_RichMessage();
         final ArrayList<OriGramArticleUploadPlan.Asset> assets = new ArrayList<>();
         final ArrayList<BlockRow> snapshot = new ArrayList<>(rows.size());
@@ -7293,11 +7324,13 @@ public class RichEditorListView extends UniversalRecyclerView {
                         final MediaUploadState media = pendingReplacements.containsKey(previous)
                                 ? pendingReplacements.get(previous) : previous;
                         if (media == null || media.state == MediaUploadState.STATE_EMPTY) continue;
-                        if (media.state == MediaUploadState.STATE_ERROR) return null;
+                        final boolean local = media.isPending() || media.state == MediaUploadState.STATE_ERROR
+                                && isReadableArticleFile(media.localPath);
+                        if (!local && !media.isReady()) return null;
                         final TL_iv.PageBlock previousBlock = gallery ? galleryItems(original.block).get(i) : original.block;
                         TL_iv.PageBlock item = previousBlock;
                         MediaUploadState frozen = media;
-                        if (media.isPending()) {
+                        if (local) {
                             if (!isReadableArticleFile(media.localPath)) return null;
                             long id = Long.MIN_VALUE + 1 + assets.size();
                             while (occupied.contains(id)) id++;
@@ -7385,7 +7418,6 @@ public class RichEditorListView extends UniversalRecyclerView {
                 }
                 snapshot.add(row);
             }
-            if (assets.isEmpty()) return null;
             rich.blocks = flattenRange(snapshot, quoteAuthors, 0, snapshot.size(), false, 0);
             if (rich.blocks.isEmpty()) return null;
             final AppGlobalConfig config = MessagesController.getInstance(currentAccount).config;

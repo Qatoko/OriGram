@@ -143,7 +143,7 @@ public final class OriGramArticleUploadPlan {
      * On failure, the editor still owns its original files.
      */
     public OriGramArticleUploadPlan stage() throws IOException {
-        if (folder != null || assets.isEmpty() || assets.size() > MAX_ASSETS) throw new IOException("Invalid article plan");
+        if (folder != null || assets.size() > MAX_ASSETS) throw new IOException("Invalid article plan");
         final String token = UUID.randomUUID().toString();
         final File dir = ownedFolder(account, token);
         if (!dir.mkdirs()) throw new IOException("Cannot create article outbox");
@@ -172,11 +172,18 @@ public final class OriGramArticleUploadPlan {
                 if (asset.kind == PHOTO) {
                     // Native local photo sizes make the outgoing chat bubble
                     // render the picture even before the network is available.
-                    TLRPC.TL_photo photo = AccountInstance.getInstance(account).getSendMessagesHelper()
-                            .generatePhotoSizes(destination.getAbsolutePath(), null);
-                    if (photo == null) throw new IOException("Cannot prepare article photo");
-                    photo.id = asset.id;
-                    replacePhoto(preview, asset.id, photo);
+                    // An unavailable thumbnail is not a reason to reject the
+                    // original attachment. The staged source remains authoritative.
+                    try {
+                        TLRPC.TL_photo photo = AccountInstance.getInstance(account).getSendMessagesHelper()
+                                .generatePhotoSizes(destination.getAbsolutePath(), null);
+                        if (photo != null) {
+                            photo.id = asset.id;
+                            replacePhoto(preview, asset.id, photo);
+                        } else FileLog.e("OriGramArticle: local photo preview unavailable");
+                    } catch (RuntimeException e) {
+                        FileLog.e(e);
+                    }
                 }
             }
             final OriGramArticleUploadPlan plan = new OriGramArticleUploadPlan(account, preview, staged, users, token);
@@ -232,7 +239,7 @@ public final class OriGramArticleUploadPlan {
             final String folder = data.readString(true);
             final File dir = ownedFolder(account, folder);
             final int count = data.readInt32(true);
-            if (count < 1 || count > MAX_ASSETS) throw new IOException("Invalid article attachment count");
+            if (count < 0 || count > MAX_ASSETS) throw new IOException("Invalid article attachment count");
             final HashSet<Long> ids = new HashSet<>();
             final ArrayList<Asset> assets = new ArrayList<>();
             for (int i = 0; i < count; i++) {

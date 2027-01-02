@@ -986,6 +986,8 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         sendButton.setOnClickListener(v -> sendMessage());
         sendButton.setOnLongClickListener(this::onSendLongClick);
         updateSendButtonLock();
+        updateSendButtonLoading();
+        updateSendButtonEnabled();
 
         container.setPadding(0, AndroidUtilities.statusBarHeight, 0, 0);
         checkUI_listViewPadding();
@@ -1801,6 +1803,12 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         return args == null || args.welcomeMessageChatId == 0 && args.quickReplyShortcut == null && args.quickReplyShortcutId == 0;
     }
 
+    private boolean oriGramArticleOffline() {
+        final int state = ConnectionsManager.getInstance(currentAccount).getConnectionState();
+        return !org.telegram.messenger.ApplicationLoader.isNetworkOnline()
+                || state != ConnectionsManager.ConnectionStateConnected && state != ConnectionsManager.ConnectionStateUpdating;
+    }
+
     private boolean oriGramCanQueueArticle() {
         if (editingMessageObject == null) return oriGramCanQueueNewArticle();
         return AccountInstance.getInstance(currentAccount).getSendMessagesHelper()
@@ -1877,10 +1885,20 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         if (chatActivity == null || oriGramArticlePreparing) return;
         if (!listView.hasAnyText()) return;
         if (!listView.isWithinLimits()) { updateSendButtonEnabled(); return; }
-        if (listView.hasPendingUploads()) {
-            if (scheduleDate == 0 && oriGramCanQueueArticle() && !listView.hasLocalArticlePreparation()) {
-                oriGramStageArticle(notify);
+        // A normal article can always be accepted locally while disconnected,
+        // even if it contains only text or already uploaded media.
+        final boolean pendingUploads = listView.hasPendingUploads();
+        if (scheduleDate == 0 && oriGramCanQueueArticle()
+                && (pendingUploads || oriGramArticleOffline())) {
+            if (listView.hasLocalArticlePreparation()) {
+                listView.showArticleLocalPreparation();
+                return;
             }
+            oriGramStageArticle(notify);
+            return;
+        }
+        if (pendingUploads) {
+            listView.showArticleQueueUnavailable();
             return;
         }
         if (editingMessageObject == null && !MessagesController.getInstance(currentAccount).richEditorAllowed()) {
@@ -1951,7 +1969,8 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
     private void oriGramStageArticle(boolean notify) {
         final OriGramArticleUploadPlan snapshot = listView.capturePendingArticle();
         if (snapshot == null) {
-            listView.showArticleAttachmentError();
+            FileLog.e("OriGramArticle: unable to snapshot editor content");
+            listView.showArticleQueueError(false);
             return;
         }
         final int generation = ++oriGramArticlePrepareGeneration;
@@ -1988,7 +2007,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
                 if (result == null) {
                     oriGramArticlePreparing = false;
                     updateSendButtonLoading();
-                    listView.showArticleAttachmentError();
+                    listView.showArticleQueueError(false);
                     return;
                 }
                 final SendMessagesHelper sender = AccountInstance.getInstance(currentAccount).getSendMessagesHelper();
@@ -2022,7 +2041,8 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
                 final boolean accepted = sender.oriGramSendPreparedArticle(result, dialogId, replyToMsg, replyToTopMsg, quote, notify, arguments);
                 if (!accepted) {
                     Utilities.globalQueue.postRunnable(result::deleteStagedFiles);
-                    listView.showArticleAttachmentError();
+                    FileLog.e("OriGramArticle: outgoing message rejected by send pipeline");
+                    listView.showArticleQueueError(true);
                     return;
                 }
                 sent = true;
