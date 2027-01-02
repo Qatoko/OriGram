@@ -2059,14 +2059,17 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
     private MessageSendPreview messageSendPreview;
 
     private boolean onSendLongClick(View view) {
-        if (chatActivity == null || editingMessageObject != null) return false;
-        if (chatActivity.isInScheduleMode()) return false;
+        if (chatActivity == null || editingMessageObject != null || sent || oriGramArticlePreparing) return false;
+        if (chatActivity.isInScheduleMode() || chatActivity.getChatMode() == ChatActivity.MODE_QUICK_REPLIES
+                || chatActivity.getChatMode() == ChatActivity.MODE_WELCOME_MESSAGES) return false;
         if (!listView.hasAnyText()) return false;
-        if (listView.hasPendingUploads()) return false;
         if (!listView.isWithinLimits()) { updateSendButtonEnabled(); return false; }
 
+        // Local attachments do not yet have stable Telegram media IDs for a preview.
+        // The native send menu must remain accessible while they are being uploaded.
+        if (listView.hasPendingUploads()) return showArticleSendOptionsWithoutPreview();
         final ArrayList<TL_iv.PageBlock> previewBlocks = listView.flattenRowsToBlocks();
-        if (previewBlocks.isEmpty()) return false;
+        if (previewBlocks.isEmpty()) return showArticleSendOptionsWithoutPreview();
 
         if (messageSendPreview != null) {
             messageSendPreview.dismiss(false);
@@ -2121,12 +2124,36 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
             messageSendPreview.setSendButtonWidth(dp(44));
         }
 
-        ItemOptions options = ItemOptions.makeOptions(this, sendButton);
+        ItemOptions options = buildArticleSendOptions(dialogId);
+        options.setupSelectors();
+        messageSendPreview.setItemOptions(options);
+
+        messageSendPreview.show();
+
+        try {
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        } catch (Exception ignore) {}
+
+        return true;
+    }
+
+    private boolean showArticleSendOptionsWithoutPreview() {
+        if (UserObject.isUserSelf(chatActivity.getCurrentUser()) && !chatActivity.canScheduleMessage()) return false;
+        buildArticleSendOptions(chatActivity.getDialogId()).dontFocus().show();
+        return true;
+    }
+
+    private ItemOptions buildArticleSendOptions(long dialogId) {
+        final ItemOptions options = ItemOptions.makeOptions(this, sendButton);
 
         final boolean self = UserObject.isUserSelf(chatActivity.getCurrentUser());
         final boolean scheduleButtonValue = chatActivity.canScheduleMessage();
         if (scheduleButtonValue) {
             options.add(R.drawable.msg_calendar2, getString(self ? R.string.SetReminder : R.string.ScheduleMessage), () -> {
+                if (listView.hasPendingUploads()) {
+                    listView.showArticleQueueUnavailable();
+                    return;
+                }
                 AlertsCreator.createScheduleDatePickerDialog(getParentActivity(), dialogId, new AlertsCreator.ScheduleDatePickerDelegate() {
                     @Override
                     public void didSelectDate(boolean notify, int scheduleDate, int scheduleRepeatPeriod) {
@@ -2139,8 +2166,18 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
                 }, getResourceProvider());
             });
 
-            if (!self && dialogId > 0) {
+            final TLGen_User user = chatActivity.getCurrentUser();
+            if (!self && dialogId > 0 && user != null && !user.bot
+                    && user.status != null && !(user.status instanceof TLGen_UserStatus_userStatusEmpty)
+                    && !(user.status instanceof TLGen_UserStatus_userStatusOnline)
+                    && !(user.status instanceof TLGen_UserStatus_userStatusRecently)
+                    && !(user.status instanceof TLGen_UserStatus_userStatusLastMonth)
+                    && !(user.status instanceof TLGen_UserStatus_userStatusLastWeek)) {
                 options.add(R.drawable.msg_online, getString(R.string.SendWhenOnline), () -> {
+                    if (listView.hasPendingUploads()) {
+                        listView.showArticleQueueUnavailable();
+                        return;
+                    }
                     sendMessage(true, 0x7FFFFFFE, 0);
                     if (messageSendPreview != null) {
                         messageSendPreview.dismiss(false);
@@ -2159,16 +2196,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
                 }
             });
         }
-        options.setupSelectors();
-        messageSendPreview.setItemOptions(options);
-
-        messageSendPreview.show();
-
-        try {
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-        } catch (Exception ignore) {}
-
-        return true;
+        return options;
     }
 
     private void saveDraftWithBulletin() {
