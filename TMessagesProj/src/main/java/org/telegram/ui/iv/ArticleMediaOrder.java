@@ -5,10 +5,10 @@ import java.util.HashSet;
 import java.util.List;
 
 /** Stable media order, independent of the order in which the user selected the tiles. */
-final class ArticleMediaOrder {
+public final class ArticleMediaOrder {
     private ArticleMediaOrder() {}
 
-    static <T> ArrayList<T> orderedSubset(List<T> original, List<T> selected) {
+    public static <T> ArrayList<T> orderedSubset(List<T> original, List<T> selected) {
         if (selected == null || selected.isEmpty()) return null;
         final HashSet<T> keys = new HashSet<>(selected);
         if (keys.size() != selected.size() || keys.contains(null)) return null;
@@ -19,7 +19,7 @@ final class ArticleMediaOrder {
         return result.size() == keys.size() ? result : null;
     }
 
-    static <T> ArrayList<T> reorder(List<T> original, List<T> selected, T anchor, int targetIndex) {
+    public static <T> ArrayList<T> reorder(List<T> original, List<T> selected, T anchor, int targetIndex) {
         final ArrayList<T> moving = orderedSubset(original, selected);
         if (moving == null || !moving.contains(anchor) || targetIndex < 0 || targetIndex >= original.size()) return null;
         final T target = original.get(targetIndex);
