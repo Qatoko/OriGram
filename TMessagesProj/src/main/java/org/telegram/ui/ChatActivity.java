@@ -23084,7 +23084,9 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private boolean oriGramHasPendingAlbumSelection() {
-        return selectedMessagesIds[0].size() != 0 && selectedMessagesIds[0].keyAt(0) < 0;
+        if (chatMode != MODE_DEFAULT || currentEncryptedChat != null || selectedMessagesIds[0].size() == 0) return false;
+        final MessageObject first = selectedMessagesIds[0].valueAt(0);
+        return first != null && first.getId() < 0 && first.getGroupId() != 0 && first.isOut();
     }
 
     private boolean oriGramAlbumDragPending;
@@ -23422,8 +23424,9 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void addToSelectedMessages(MessageObject messageObject, boolean outside, boolean last) {
-        // Do not mix temporary IDs with published messages in native actions.
-        if (messageObject != null) {
+        // Only ordinary outgoing albums use temporary selection. Secret
+        // chats and other native modes have their own negative-ID semantics.
+        if (messageObject != null && chatMode == MODE_DEFAULT && currentEncryptedChat == null) {
             if (oriGramHasPendingAlbumSelection()) {
                 final MessageObject selected = selectedMessagesIds[0].valueAt(0);
                 if (messageObject.getId() >= 0 || messageObject.getGroupId() != selected.getGroupId()) return;
@@ -23484,7 +23487,7 @@ public class ChatActivity extends BaseFragment implements
                         cantDeleteMessagesCount--;
                     }
                     boolean noforwards = isPeerNoForwards();
-                    if (messageObject.getId() < 0 || chatMode == MODE_SCHEDULED || !messageObject.canForwardMessage() || noforwards) {
+                    if (oriGramHasPendingAlbumSelection() || chatMode == MODE_SCHEDULED || !messageObject.canForwardMessage() || noforwards) {
                         cantForwardMessagesCount--;
                     } else {
                         canForwardMessagesCount--;
@@ -23521,7 +23524,7 @@ public class ChatActivity extends BaseFragment implements
                         cantDeleteMessagesCount++;
                     }
                     boolean noforwards = isPeerNoForwards();
-                    if (messageObject.getId() < 0 || chatMode == MODE_SCHEDULED || !messageObject.canForwardMessage() || noforwards) {
+                    if (oriGramHasPendingAlbumSelection() || chatMode == MODE_SCHEDULED || !messageObject.canForwardMessage() || noforwards) {
                         cantForwardMessagesCount++;
                     } else {
                         canForwardMessagesCount++;
@@ -39348,9 +39351,7 @@ public class ChatActivity extends BaseFragment implements
                 if (selectedObject.isEditing() || selectedObject.isSending() && selectedObjectGroup == null) {
                     getSendMessagesHelper().cancelSendingMessage(selectedObject);
                 } else if (selectedObject.isSending() && selectedObjectGroup != null) {
-                    for (int a = 0; a < selectedObjectGroup.messages.size(); a++) {
-                        getSendMessagesHelper().cancelSendingMessage(new ArrayList<>(selectedObjectGroup.messages));
-                    }
+                    getSendMessagesHelper().cancelSendingMessage(new ArrayList<>(selectedObjectGroup.messages));
                 }
                 break;
             }
