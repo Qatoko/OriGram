@@ -3192,6 +3192,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             super.dispatchDraw(canvas);
             View overlay = textSelectionHelper.getOverlayView(windowView.getContext());
             overlay.draw(canvas);
+            drawHoldSpeed(canvas);
         }
 
         @Override
@@ -11056,6 +11057,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void releasePlayer(boolean onClose) {
+        finishHoldSpeed(false);
+        holdSpeedLockedUntil = 0;
         playerCaptionsQualityUri = null;
         AndroidUtilities.cancelRunOnUIThread(retryPlayerCaptionsVideo);
         if (playerCaptions != null) {
@@ -15848,6 +15851,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void setImageIndex(int index, boolean init, boolean animateCaption, boolean force) {
+        finishHoldSpeed(false);
+        holdSpeedLockedUntil = 0;
         stopOriGramViewerFollow();
         if (!force && currentIndex == index || placeProvider == null) {
             return;
@@ -18317,6 +18322,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     public void closePhoto(boolean animated, boolean fromEditMode) {
+        finishHoldSpeed(false);
+        holdSpeedLockedUntil = 0;
         stopOriGramViewerFollow();
         if (stickerMakerView != null) {
             stickerMakerView.isThanosInProgress = false;
@@ -19050,6 +19057,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     public void onConfigurationChanged(Configuration newConfig) {}
 
     public void onPause() {
+        finishHoldSpeed(false);
+        holdSpeedLockedUntil = 0;
         if (currentAnimation != null) {
             closePhoto(false, false);
             return;
@@ -19214,11 +19223,37 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     float lastX;
-    float longPressX;
+    float longPressX, longPressY;
     Runnable longPressRunnable = this::onLongPress;
+    private VideoPlayer holdSpeedPlayer;
+    private float holdSpeed, holdSpeedStep, holdSpeedDy;
+    private int holdSpeedIndex;
+    private boolean holdSpeedLock;
+    private long holdSpeedLockedUntil;
+    private final Paint holdSpeedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF holdSpeedRect = new RectF();
+    private final Path holdSpeedPath = new Path();
+    private static final float[] HOLD_SPEEDS = {2f, 1.75f, 1.5f, 1.25f, 1f, .75f, .5f, .25f};
 
     private boolean onTouchEvent(MotionEvent ev) {
         lastX = ev.getX();
+        if (holdSpeedPlayer != null) {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_MOVE:
+                    updateHoldSpeed(ev.getX(), ev.getY());
+                    break;
+                case MotionEvent.ACTION_UP:
+                    updateHoldSpeed(ev.getX(), ev.getY());
+                    finishHoldSpeed(holdSpeedLock);
+                    break;
+                case MotionEvent.ACTION_CANCEL:
+                case MotionEvent.ACTION_POINTER_DOWN:
+                case MotionEvent.ACTION_POINTER_UP:
+                    finishHoldSpeed(false);
+                    break;
+            }
+            return true;
+        }
         if (currentEditMode == EDIT_MODE_PAINT && animationStartTime != 0 && (ev.getActionMasked() == MotionEvent.ACTION_DOWN || ev.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN)) {
             if (ev.getPointerCount() >= 2) {
                 cancelMoveZoomAnimation();
@@ -19351,12 +19386,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
             if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
                 longPressX = ev.getX();
+                longPressY = ev.getY();
                 AndroidUtilities.runOnUIThread(longPressRunnable, 300);
             } else {
                 AndroidUtilities.cancelRunOnUIThread(longPressRunnable);
             }
         } else if (ev.getActionMasked() == MotionEvent.ACTION_MOVE) {
-            if (Math.abs(longPressX - lastX) > AndroidUtilities.touchSlop) {
+            if (Math.hypot(longPressX - lastX, longPressY - ev.getY()) > AndroidUtilities.touchSlop) {
                 AndroidUtilities.cancelRunOnUIThread(longPressRunnable);
             }
 
@@ -21090,29 +21126,122 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     public void onLongPress() {
-        if (videoPlayer != null && scale <= 1.35f) {
-            long current = videoPlayer.getCurrentPosition();
-            long total = videoPlayer.getDuration();
-            if (current == C.TIME_UNSET || total < 8 * 1000) {
-                return;
-            }
-            float x = longPressX;
-            int width = getContainerViewWidth();
-            if (total > 180 * 1000) {
-                boolean forward;
-                if (x >= width / 3 * 2) {
-                    forward = true;
-                } else if (x < width / 3) {
-                    forward = false;
-                } else {
-                    return;
-                }
-                longVideoPlayerRewinder.startRewind(videoPlayer, forward, currentVideoSpeed);
-            } else {
-                final boolean forward = x > width / 3;
-                videoPlayerRewinder.startRewind(videoPlayer, forward, longPressX, currentVideoSpeed, seekSpeedDrawable);
+        if (videoPlayer == null || !videoPlayer.isPlaying() || currentEditMode != EDIT_MODE_NONE
+                || scale > 1.35f || draggingDown || moving || zooming || changingPage) return;
+        long duration = videoPlayer.getDuration();
+        if (duration == C.TIME_UNSET || duration <= 0) return;
+        holdSpeedPlayer = videoPlayer;
+        holdSpeedIndex = 0;
+        holdSpeed = HOLD_SPEEDS[0];
+        holdSpeedDy = 0f;
+        holdSpeedLock = false;
+        holdSpeedLockedUntil = 0;
+        float room = Math.max(longPressX, getContainerViewWidth() - longPressX);
+        holdSpeedStep = Math.max(dp(16), Math.min(dp(32), (room - dp(48)) / 6f));
+        discardTap = true;
+        canDragDown = false;
+        hidePressedDrawables();
+        long now = SystemClock.uptimeMillis();
+        MotionEvent cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, longPressX, longPressY, 0);
+        gestureDetector.onTouchEvent(cancel);
+        cancel.recycle();
+        holdSpeedPlayer.setPlaybackSpeed(holdSpeed);
+        containerView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+        containerView.invalidate();
+    }
+
+    private void updateHoldSpeed(float x, float y) {
+        if (holdSpeedPlayer == null) return;
+        float dx = Math.abs(x - longPressX);
+        holdSpeedDy = y - longPressY;
+        boolean wasLocked = holdSpeedLock;
+        holdSpeedLock = holdSpeedDy >= dp(wasLocked ? 78 : 96);
+        // Freeze the selected speed during the downward lock gesture. A wide
+        // dead zone and hysteresis protect 2x against accidental thumb motion.
+        if (holdSpeedDy < dp(30)) {
+            int next = holdSpeedIndex;
+            while (next < HOLD_SPEEDS.length - 1 && dx >= dp(48) + next * holdSpeedStep) next++;
+            while (next > 0 && dx < dp(48) + (next - 1) * holdSpeedStep - dp(9)) next--;
+            if (next != holdSpeedIndex) {
+                holdSpeedIndex = next;
+                holdSpeed = HOLD_SPEEDS[next];
+                holdSpeedPlayer.setPlaybackSpeed(holdSpeed);
+                containerView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
             }
         }
+        if (wasLocked != holdSpeedLock) containerView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+        containerView.invalidate();
+    }
+
+    private void finishHoldSpeed(boolean keep) {
+        AndroidUtilities.cancelRunOnUIThread(longPressRunnable);
+        VideoPlayer player = holdSpeedPlayer;
+        if (player == null) return;
+        holdSpeedPlayer = null;
+        holdSpeedLock = false;
+        holdSpeedDy = 0f;
+        if (player == videoPlayer) {
+            if (keep) {
+                chooseSpeed(holdSpeed, true, false);
+                player.setPlaybackSpeed(currentVideoSpeed);
+                holdSpeedLockedUntil = SystemClock.uptimeMillis() + 1200;
+                if (containerView != null) containerView.postInvalidateDelayed(1200);
+            } else {
+                player.setPlaybackSpeed(currentVideoSpeed);
+                holdSpeedLockedUntil = 0;
+            }
+        }
+        if (containerView != null) containerView.invalidate();
+    }
+
+    private void drawHoldSpeed(Canvas canvas) {
+        boolean active = holdSpeedPlayer != null;
+        boolean locked = !active && SystemClock.uptimeMillis() < holdSpeedLockedUntil;
+        if (!active && !locked) return;
+        float cx = containerView.getWidth() / 2f;
+        if (active) {
+            float top = Math.max(AndroidUtilities.statusBarHeight, insets.top)
+                    + dp(isActionBarVisible ? 64 : 12);
+            drawHoldSpeedPill(canvas, cx, top, false, false);
+        }
+        if (locked || holdSpeedDy > dp(28)) {
+            float bottom = containerView.getHeight() - Math.max(insets.bottom, AndroidUtilities.navigationBarHeight)
+                    - dp(isActionBarVisible ? 120 : 56);
+            drawHoldSpeedPill(canvas, cx, bottom - dp(36), true, locked || holdSpeedLock);
+        }
+    }
+
+    private void drawHoldSpeedPill(Canvas canvas, float cx, float top, boolean lock, boolean filled) {
+        String label = "×" + SpeedIconDrawable.formatNumber(holdSpeed);
+        Paint p = holdSpeedPaint;
+        p.setTypeface(AndroidUtilities.bold());
+        p.setTextSize(dp(14));
+        p.setStyle(Paint.Style.FILL);
+        float w = p.measureText(label) + dp(58), h = dp(36);
+        float left = cx - w / 2f, cy = top + h / 2f, iconX = left + dp(19);
+        p.setColor(filled ? 0xe6327763 : 0xe6222222);
+        canvas.drawRoundRect(left, top, left + w, top + h, h / 2f, h / 2f, p);
+        p.setColor(Color.WHITE);
+        if (lock) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(dp(1.7f));
+            holdSpeedRect.set(iconX - dp(4), cy - dp(8), iconX + dp(4), cy + dp(2));
+            canvas.drawArc(holdSpeedRect, 180, 180, false, p);
+            p.setStyle(filled ? Paint.Style.FILL : Paint.Style.STROKE);
+            canvas.drawRoundRect(iconX - dp(6), cy - dp(2), iconX + dp(6), cy + dp(7), dp(2), dp(2), p);
+        } else {
+            holdSpeedPath.rewind();
+            for (int i = 0; i < 2; i++) {
+                float ix = iconX - dp(7) + i * dp(7);
+                holdSpeedPath.moveTo(ix, cy - dp(5));
+                holdSpeedPath.lineTo(ix + dp(7), cy);
+                holdSpeedPath.lineTo(ix, cy + dp(5));
+                holdSpeedPath.close();
+            }
+            canvas.drawPath(holdSpeedPath, p);
+        }
+        p.setStyle(Paint.Style.FILL);
+        canvas.drawText(label, left + dp(34), cy - (p.ascent() + p.descent()) / 2f, p);
     }
 
     public VideoPlayerRewinder getVideoPlayerRewinder() {
