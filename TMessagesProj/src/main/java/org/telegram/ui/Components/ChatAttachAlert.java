@@ -7127,6 +7127,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     public static final int EDITMEDIA_TYPE_PHOTOVIDEO = 0;
     public static final int EDITMEDIA_TYPE_FILE = 1;
     public static final int EDITMEDIA_TYPE_MUSIC = 2;
+    public static final int EDITMEDIA_TYPE_ORIGRAM_PENDING_PHOTO = 3;
 
     public void setEditingMessageObject(int type, MessageObject messageObject) {
         if (messageObject != null) {
@@ -13846,7 +13847,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (!(baseFragment instanceof ChatActivity && avatarPicker != 2)) {
             commentTextView.setVisibility(allowEnterCaption ? View.VISIBLE : View.INVISIBLE);
         }
-        photoLayout.onInit(videosEnabled, photosEnabled, documentsEnabled);
+        final boolean pendingPhotoOnly = editingMessageObject != null && editType == EDITMEDIA_TYPE_ORIGRAM_PENDING_PHOTO;
+        photoLayout.onInit(!pendingPhotoOnly && videosEnabled, photosEnabled, !pendingPhotoOnly && documentsEnabled);
         commentTextView.hidePopup(true);
         topCommentTextView.hidePopup(true);
         enterCommentEventSent = false;
@@ -14583,7 +14585,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     documentButton = buttonsCount++;
                     musicButton = buttonsCount++;
                 } else {
-                    if (editType == EDITMEDIA_TYPE_PHOTOVIDEO) {
+                    if (editType == EDITMEDIA_TYPE_PHOTOVIDEO || editType == EDITMEDIA_TYPE_ORIGRAM_PENDING_PHOTO) {
                         galleryButton = buttonsCount++;
                     }
                     if (editType == EDITMEDIA_TYPE_FILE) {
