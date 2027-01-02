@@ -8113,7 +8113,19 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     private void oriGramRestoreEditState(OriGramPendingEdit state, TLRPC.Message message) {
-        if (oriGramPendingEdits.containsKey(state.randomId)) return;
+        final OriGramPendingEdit existing = oriGramPendingEdits.get(state.randomId);
+        if (existing != null) {
+            // Startup may already have registered a retry of the original
+            // message. Adopt its saved edit, but never replace a live editor.
+            if (existing.editorExposed || existing.submitted || existing.cancelled
+                    || existing.dialogId != state.dialogId) return;
+            final MessageObject live = existing.source.get();
+            if (live != null) {
+                state.source = new java.lang.ref.WeakReference<>(live);
+                oriGramOpenedEdits.put(live, state);
+            }
+            oriGramPendingEdits.remove(state.randomId);
+        }
         state.editorExposed = true;
         state.submitted = true;
         if (message.id > 0) {
@@ -8167,13 +8179,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
     void oriGramRestorePendingAssets(long taskId, long dialogId, long randomId, byte[] payload,
             TLRPC.Message message) {
-        if (!oriGramRestoredEditTargetMatches(message, dialogId, randomId)
-                || oriGramPendingEdits.containsKey(randomId)) return;
-        // The native edit retry queue already owns a locally committed edit.
-        if (message.id > 0 && message.send_state == MessageObject.MESSAGE_SEND_STATE_EDITING) {
-            getMessagesStorage().removePendingTask(taskId);
-            return;
-        }
+        if (!oriGramRestoredEditTargetMatches(message, dialogId, randomId)) return;
+        // A native edit may already be in progress. Do not replay or delete
+        // a saved replacement until its identity is known to match.
+        if (message.id > 0 && (message.send_state == MessageObject.MESSAGE_SEND_STATE_EDITING
+                || isSendingMessage(message.id))) return;
         if (message.id > 0 && message.send_state != MessageObject.MESSAGE_SEND_STATE_SENT) return;
         final MessageObject selected = new MessageObject(currentAccount, message, true, true);
         if (!selected.isOutOwner() || selected.isEphemeral() || selected.isQuickReply()
@@ -8346,20 +8356,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 || object.type != MessageObject.TYPE_TEXT && object.type != MessageObject.TYPE_PHOTO
                     && object.type != MessageObject.TYPE_VIDEO && object.type != MessageObject.TYPE_FILE
                     && object.type != MessageObject.TYPE_MUSIC) return;
-        if (oriGramPendingEdits.containsKey(randomId)) return;
+        if (message.id > 0 && isSendingMessage(message.id)) return;
         final OriGramPendingEdit state = new OriGramPendingEdit(object, noWebpage);
         state.captionTaskId = taskId;
-        state.editorExposed = true;
-        state.submitted = true;
         state.editedText = caption;
         state.editedEntities = entities;
-        if (message.id > 0) {
-            state.serverId = message.id;
-            state.confirmedMessage = message;
-            oriGramDispatchPendingEdit(state);
-        } else {
-            oriGramPendingEdits.put(randomId, state);
-        }
+        oriGramRestoreEditState(state, message);
     }
 
     private void oriGramCancelPendingEdit(long randomId) {
@@ -9579,7 +9581,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                             for (TLRPC.Message item : sentMessages) {
                                                 if (item.id == newMsgObj.id) { confirmed = item; break; }
                                             }
-                                            oriGramConfirmPendingEdit(oriGramPendingSingle, confirmed);
+                                            oriGramConfirmPendingEdit(oriGramPendingSingle.randomId, confirmed);
                                         }
                                     });
                                 });
