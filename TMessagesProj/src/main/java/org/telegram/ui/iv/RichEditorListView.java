@@ -87,8 +87,8 @@ import java.util.Map;
 import java.util.Set;
 
 public class RichEditorListView extends UniversalRecyclerView {
-    private final org.telegram.ui.Components.OriGramGestureFollow articleFollowX = new org.telegram.ui.Components.OriGramGestureFollow(0f, .5f, value -> invalidate());
-    private final org.telegram.ui.Components.OriGramGestureFollow articleFollowY = new org.telegram.ui.Components.OriGramGestureFollow(0f, .5f, value -> invalidate());
+    private final org.telegram.ui.Components.OriGramGestureFollow articleFollowX = new org.telegram.ui.Components.OriGramGestureFollow(0f, .5f, value -> invalidateArticleDragLayer());
+    private final org.telegram.ui.Components.OriGramGestureFollow articleFollowY = new org.telegram.ui.Components.OriGramGestureFollow(0f, .5f, value -> invalidateArticleDragLayer());
 
     public interface Delegate {
         ItemOptions makeMenu(View anchor);
@@ -3015,12 +3015,6 @@ public class RichEditorListView extends UniversalRecyclerView {
         @Override public void onDeleteMedia(BlockRow row, MediaUploadState media) {
             if (rows.contains(row) && mediasOf(row).contains(media)) cancelMediaUpload(row, media);
         }
-        @Override public boolean canSeparateMedia(BlockRow row, MediaUploadState media) {
-            return canSeparateArticleMedia(row, media);
-        }
-        @Override public void onSeparateMedia(BlockRow row, MediaUploadState media) {
-            separateArticleMedia(row, media);
-        }
         @Override public void onToggleSpoiler(BlockRow row, MediaUploadState media) { toggleMediaSpoiler(row, media); }
         @Override public ItemOptions makeMenu(View anchor) { return delegate.makeMenu(anchor); }
         @Override public TextSelectionHelper.ArticleTextSelectionHelper getSelectionHelper() { return getTextSelectionHelper(); }
@@ -3089,18 +3083,26 @@ public class RichEditorListView extends UniversalRecyclerView {
         return true;
     }
 
-    private void separateArticleMedia(BlockRow row, MediaUploadState media) {
-        if (!canSeparateArticleMedia(row, media)) return;
+    private void separateArticleMedia(BlockRow row, MediaUploadState media, int insertion) {
+        if (!canSeparateArticleMedia(row, media) || insertion < 0 || insertion > rows.size()) return;
         if (history != null) history.flush();
         final int index = row.medias.indexOf(media);
-        final TL_iv.PageBlock block = galleryItems(row.block).get(index);
+        final ArrayList<TL_iv.PageBlock> blocks = galleryItems(row.block);
+        final TL_iv.PageBlock block = blocks.remove(index);
         final BlockRow separate = new BlockRow(block, row.level, row.num);
-        separate.media = media;
+        separate.media = row.medias.remove(index);
         separate.path.addAll(row.path);
         separate.quoteIds.addAll(row.quoteIds);
-        final int rowIndex = rows.indexOf(row);
-        removeMediaFromRow(row, media);
-        rows.add(rowIndex + 1, separate);
+        // Keep the remaining album's caption when it collapses into a single item.
+        if (row.medias.size() == 1) {
+            final TLGen_PageCaption caption = row.block.caption;
+            row.block = blocks.get(0);
+            if (hasMediaCaption(caption) || !hasMediaCaption(row.block.caption)) row.block.caption = caption;
+            row.media = row.medias.get(0);
+            row.medias = null;
+        }
+        rows.add(insertion, separate);
+        renumberAllRuns();
         adapter.update(true);
         refreshMediaCell(row);
         if (history != null) history.record();
@@ -4075,7 +4077,7 @@ public class RichEditorListView extends UniversalRecyclerView {
     protected void dispatchDraw(Canvas canvas) {
         drawQuoteBars(canvas);
         super.dispatchDraw(canvas);
-        drawArticleMediaDrag(canvas);
+        drawArticleMediaDropTarget(canvas);
     }
 
     // The touch stream belongs to the editor, not to the recyclable source cell.
@@ -4140,7 +4142,12 @@ public class RichEditorListView extends UniversalRecyclerView {
     private void invalidateArticleDragSource(BlockRow source) {
         final View view = findViewByItemObject(source);
         if (view != null) view.invalidate();
+        invalidateArticleDragLayer();
+    }
+
+    private void invalidateArticleDragLayer() {
         invalidate();
+        if (getParent() instanceof View) ((View) getParent()).invalidate();
     }
 
     boolean ownsArticleMediaDragTouch(MotionEvent event) {
@@ -4187,7 +4194,7 @@ public class RichEditorListView extends UniversalRecyclerView {
     private void scheduleArticleDragFrame() {
         removeCallbacks(articleDragFrame);
         if (articleDrag != null) postOnAnimation(articleDragFrame);
-        invalidate();
+        invalidateArticleDragLayer();
     }
 
     private boolean articleDragValid(ArticleMediaDrag drag) {
@@ -4218,7 +4225,7 @@ public class RichEditorListView extends UniversalRecyclerView {
             scrollBy(0, dy);
             if (articleDrag == drag && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
         }
-        invalidate();
+        invalidateArticleDragLayer();
         if (articleDrag == drag && (velocity != 0f || now - drag.started < 170)) postOnAnimation(articleDragFrame);
     }
 
@@ -4227,25 +4234,74 @@ public class RichEditorListView extends UniversalRecyclerView {
         final float scale = 1f - .28f * (1f - (float) Math.pow(1f - t, 3));
         final float cx = drag.startBounds.centerX() + articleFollowX.get() - drag.downX;
         final float cy = drag.startBounds.centerY() + articleFollowY.get() - drag.downY;
-        final float hw = drag.startBounds.width() * scale / 2f, hh = drag.startBounds.height() * scale / 2f;
-        articleDragBounds.set(cx - hw, cy - hh, cx + hw, cy + hh);
+        final float fit = Math.min(scale, Math.min(getWidth() / Math.max(1f, drag.startBounds.width()),
+                getHeight() / Math.max(1f, drag.startBounds.height())));
+        final float hw = drag.startBounds.width() * fit / 2f, hh = drag.startBounds.height() * fit / 2f;
+        final float x = Math.max(hw, Math.min(getWidth() - hw, cx));
+        final float y = Math.max(hh, Math.min(getHeight() - hh, cy));
+        articleDragBounds.set(x - hw, y - hh, x + hw, y + hh);
         return articleDragBounds;
     }
 
-    private void drawArticleMediaDrag(Canvas canvas) {
+    private static final class ArticleRowDrop {
+        final int insertion;
+        final float y;
+        ArticleRowDrop(int insertion, float y) {
+            this.insertion = insertion;
+            this.y = y;
+        }
+    }
+
+    private ArticleRowDrop articleRowDrop(ArticleMediaDrag drag) {
+        if (!canSeparateArticleMedia(drag.source, drag.anchor)
+                || drag.y < getPaddingTop() || drag.y > getHeight() - getPaddingBottom()) return null;
+        ArticleRowDrop best = null;
+        float distance = dp(14);
+        for (int i = 0; i < getChildCount(); i++) {
+            final View child = getChildAt(i);
+            final BlockRow row = rowOfChild(child);
+            if (row == null || !row.path.isEmpty() || !row.quoteIds.equals(drag.source.quoteIds)) continue;
+            final int index = rows.indexOf(row);
+            if (index < 0) continue;
+            final float top = child.getY(), bottom = top + child.getHeight();
+            if (top >= getPaddingTop() && Math.abs(drag.y - top) < distance) {
+                distance = Math.abs(drag.y - top);
+                best = new ArticleRowDrop(index, top);
+            }
+            if (bottom <= getHeight() - getPaddingBottom() && Math.abs(drag.y - bottom) < distance) {
+                distance = Math.abs(drag.y - bottom);
+                best = new ArticleRowDrop(index + 1, bottom);
+            }
+        }
+        return best;
+    }
+
+    private void drawArticleMediaDropTarget(Canvas canvas) {
         final ArticleMediaDrag drag = articleDrag;
         if (drag == null) return;
-        final RichMediaCell target = mediaCellAt(drag.x, drag.y, null);
-        final int targetIndex = target == null ? -1 : target.mediaDropIndex(drag.x - target.getX(), drag.y - target.getY());
-        final RectF bounds = articleDragBounds(drag);
         canvas.save();
         canvas.clipRect(0, getPaddingTop(), getWidth(), getHeight() - getPaddingBottom());
-        if (target != null && canExchangeArticleMedia(drag.source, drag.anchor, target.getRow(), targetIndex)) {
-            target.drawDropTarget(canvas, targetIndex);
+        final ArticleRowDrop rowDrop = articleRowDrop(drag);
+        if (rowDrop != null) {
+            articleDragPaint.setColor(Theme.getColor(Theme.key_checkbox, resourcesProvider));
+            canvas.drawRoundRect(dp(8), rowDrop.y - dp(1), getWidth() - dp(8), rowDrop.y + dp(1), dp(1), dp(1), articleDragPaint);
+        } else {
+            final RichMediaCell target = mediaCellAt(drag.x, drag.y, null);
+            final int targetIndex = target == null ? -1 : target.mediaDropIndex(drag.x - target.getX(), drag.y - target.getY());
+            if (target != null && canExchangeArticleMedia(drag.source, drag.anchor, target.getRow(), targetIndex)) {
+                target.drawDropTarget(canvas, targetIndex);
+            }
         }
         canvas.restore();
+    }
+
+    // Draw the held thumbnail above the editor's header and toolbar, not inside the list's padded viewport.
+    void drawArticleMediaDragOverlay(Canvas canvas) {
+        final ArticleMediaDrag drag = articleDrag;
+        if (drag == null) return;
         canvas.save();
-        canvas.clipRect(0, getPaddingTop(), getWidth(), getHeight() - getPaddingBottom());
+        canvas.translate(getX(), getY());
+        final RectF bounds = articleDragBounds(drag);
         articleDragClip.rewind();
         articleDragClip.addRoundRect(bounds, dp(8), dp(8), android.graphics.Path.Direction.CW);
         canvas.clipPath(articleDragClip);
@@ -4274,6 +4330,12 @@ public class RichEditorListView extends UniversalRecyclerView {
         final ArticleMediaDrag drag = articleDrag;
         if (!articleDragValid(drag) || drag.y < getPaddingTop() || drag.y >= getHeight() - getPaddingBottom()) {
             cancelArticleMediaDrag();
+            return;
+        }
+        final ArticleRowDrop rowDrop = articleRowDrop(drag);
+        if (rowDrop != null) {
+            cancelArticleMediaDrag();
+            separateArticleMedia(drag.source, drag.anchor, rowDrop.insertion);
             return;
         }
         final RichMediaCell target = mediaCellAt(drag.x, drag.y, null);
