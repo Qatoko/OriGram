@@ -965,7 +965,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             }
             previewLabel = label;
             refreshPreviewDraft();
-            View.OnLongClickListener hold = v -> {
+            java.util.function.BooleanSupplier startDrag = () -> {
                 if (drag == null || lifted != null || destroyed || editorPaused() || list == null
                         || !list.isAttachedToWindow() || !list.hasWindowFocus()
                         || holder.getAdapterPosition() == RecyclerView.NO_POSITION) return false;
@@ -973,8 +973,9 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                 return lifted == holder;
             };
             if (e.blockKey != null || OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT) {
-                label.setOnClickListener(v -> {
-                    if (lifted != null || destroyed || holder.getAdapterPosition() == RecyclerView.NO_POSITION) return;
+                label.setOnLongClickListener(v -> {
+                    if (lifted != null || destroyed || editorPaused()
+                            || holder.getAdapterPosition() == RecyclerView.NO_POSITION) return false;
                     ItemOptions options = ItemOptions.makeOptions(menuOwner(), v);
                     if (e.blockKey != null) {
                         for (int limit : new int[]{3, 5, 10}) {
@@ -1006,21 +1007,22 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                         }
                     }
                     options.show();
+                    return true;
                 });
+            } else {
+                label.setOnLongClickListener(null);
+                label.setLongClickable(false);
             }
-            label.setOnLongClickListener(hold);
             label.setFocusable(true);
-            setOnLongClickListener(hold);
+            setOnLongClickListener(null);
+            setLongClickable(false);
             content.addView(label, compact ? new LinearLayout.LayoutParams(-1, 0, 1f)
                     : new LinearLayout.LayoutParams(0, -1, 1f));
-            ImageView remove = new ImageView(getContext());
-            remove.setImageResource(R.drawable.origram_menu_close);
-            remove.setColorFilter(Theme.getColor(Theme.key_text_RedRegular, getResourceProvider()));
-            remove.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            remove.setPadding(dp(5), dp(5), dp(5), dp(5));
-            remove.setContentDescription(getString(R.string.OriGramDrawerHideAction) + ": " + label.getContentDescription());
-            remove.setOnClickListener(v -> {
-                if (lifted != null || destroyed) return;
+            // A normal tap hides an item; long press is reserved for its options.
+            // The independent handle starts a drag without activating either.
+            label.setOnClickListener(v -> {
+                if (lifted != null || destroyed || editorPaused()
+                        || holder.getAdapterPosition() == RecyclerView.NO_POSITION) return;
                 if (e.blockKey != null) {
                     animateChange(e.key(), () -> {
                         OriGramDrawerLayout.setBlockLimit(currentAccount, e.blockKey, 0);
@@ -1034,26 +1036,20 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                     rebuild();
                 });
             });
-            remove.setFocusable(true);
             ImageView grip = new ImageView(getContext());
             grip.setPadding(dp(5), dp(5), dp(5), dp(5));
             OriGramReorderFollow.bindHandle(grip,
                     Theme.getColor(Theme.key_dialogTextGray2, getResourceProvider()),
                     "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language())
                             ? "Изменить порядок" : "Reorder",
-                    () -> hold.onLongClick(grip));
+                    startDrag);
             if (compact) {
-                LinearLayout footer = new LinearLayout(getContext());
-                footer.setOrientation(LinearLayout.HORIZONTAL);
-                footer.setGravity(Gravity.CENTER);
-                footer.addView(grip, new LinearLayout.LayoutParams(0, -1, 1f));
-                footer.addView(remove, new LinearLayout.LayoutParams(0, -1, 1f));
+                // Keep the centered icon and caption clear in narrow groups.
+                FrameLayout footer = new FrameLayout(getContext());
+                footer.addView(grip, new FrameLayout.LayoutParams(dp(32), -1, Gravity.RIGHT));
                 content.addView(footer, new LinearLayout.LayoutParams(-1, dp(28)));
             } else {
-                // Keep the action's original leading icon. Editing affordances
-                // occupy their own trailing area and never overlay the label.
-                content.addView(grip, new LinearLayout.LayoutParams(dp(32), -1));
-                content.addView(remove, new LinearLayout.LayoutParams(dp(36), -1));
+                content.addView(grip, new LinearLayout.LayoutParams(dp(36), -1));
             }
             ViewGroup.LayoutParams lp = getLayoutParams();
             int height = dp(OriGramDrawerContent.cellHeightDp(compact) + (compact ? 32 : 4));
