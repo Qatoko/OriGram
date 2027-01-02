@@ -1525,6 +1525,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         addSelector(context,panel,"fireworks_frequency",
                 new String[]{text("storm_rare"),text("fireworks_medium"),text("storm_frequent")},
                 OriGramFireworksEngine::getFrequency,OriGramFireworksEngine::setFrequency);
+        addWeatherAudioToggle(context,panel,"weather_audio_fireworks");
         addColorSelector(context,panel,"fireworks_palette",OriGramDecorColors.FIREWORKS,3,3,v -> OriGramFireworksEngine.setValue(5,v));
     }
 
@@ -2024,7 +2025,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             {"weather_leaves","leaf_accumulate","leaf_interact","weather_over_media","leaf_motion","leaf_types","leaf_palette","leaf_density","leaf_size","leaf_opacity","weather_audio_leaves","weather_haptic_leaves"},
             {"weather_fog","fog_touch","fog_scroll","weather_over_media","fog_banks","fog_density","fog_speed","fog_restore","weather_wipe_area","fog_style","fog_shake_time","weather_audio_fog","weather_haptic_fog"},
             {"weather_audio_volume","snow_frame_rate","weather_audio_underwater"},
-            {"fireworks_enabled","weather_placement","native_fireworks_placement","fireworks_frequency","fireworks_palette","native_holiday_fireworks"},
+            {"fireworks_enabled","weather_placement","native_fireworks_placement","fireworks_frequency","fireworks_palette","weather_audio_fireworks","native_holiday_fireworks"},
             {"garland_enabled","garland_palette","garland_density","garland_placement","pine_enabled","pine_placement","pine_palette","pine_density","pine_wrap","garland_wrap","native_holiday_hat","native_holiday_drawer_newyear","native_holiday_drawer_valentine","native_holiday_drawer_halloween"}
         };
         if (kind < 0 || kind >= keys.length) return;

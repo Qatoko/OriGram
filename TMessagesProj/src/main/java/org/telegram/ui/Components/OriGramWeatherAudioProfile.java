@@ -64,7 +64,8 @@ final class OriGramWeatherAudioProfile {
     }
     static boolean isShort(String file) {
         return file.startsWith("water_tap_")||file.startsWith("water_splash_")||file.startsWith("ice_crack_")
-                ||file.startsWith("leaf_touch_")||file.startsWith("snow_fall_")||file.startsWith("duck_squeak_");
+                ||file.startsWith("leaf_touch_")||file.startsWith("snow_fall_")||file.startsWith("duck_squeak_")
+                ||file.startsWith("firework_");
     }
     private static boolean isLoop(String file) {
         return file.startsWith("rain_loop_")||file.startsWith("water_motion_")

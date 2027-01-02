@@ -21,13 +21,14 @@ import java.util.Random;
 /** Weather audio owned by one dedicated Looper. UI supplies snapshots and coalesced targets.
  * Missing optional assets fail quietly; effects never intercept gestures or request audio focus. */
 public final class OriGramWeatherAudio {
+    private static final String FIREWORKS = "weather_audio_fireworks";
     private static final String DIR = "origram/";
     private static final String RAIN = "weather_audio_rain", WATER = "weather_audio_water",
             SNOW = "weather_audio_snow", THUNDER = "weather_audio_thunder",
             LEAVES = "weather_audio_leaves", ICE = "weather_audio_ice", FOG = "weather_audio_fog", DUCK = "weather_audio_duck";
-    private static final String[] NEAR = {"near_breadmanelex", "near_loganzsound", "near_littlerainyseasons"};
-    private static final String[] FAR = {"distant_lilmati", "distant_timgormly", "distant_vialgames", "distant_vonz", "distant_csengeri"};
-    private static final String[] SPLASH = {"water_splash_qubodup", "water_splash_freqman"};
+    private static final String[] NEAR = {"near_ori_01", "near_ori_02", "near_ori_03"};
+    private static final String[] FAR = {"distant_ori_01", "distant_ori_02", "distant_ori_03", "distant_ori_04", "distant_ori_05"};
+    private static final String[] SPLASH = {"water_splash_ori_01", "water_splash_ori_02"};
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
     private static final class AudioThread {
         static final Handler handler;
@@ -46,16 +47,16 @@ public final class OriGramWeatherAudio {
     }
     // All visual engine and View reads stay on the main thread.
     private static final class UiState {
-        final boolean camera, recording, rain, water, liquid, snow, thunder, leaf, fog, frost, duck;
+        final boolean camera, recording, rain, water, liquid, snow, thunder, leaf, fog, frost, duck, fireworks;
         final float frostCoverage;
         UiState(boolean camera,boolean recording,boolean rain,boolean water,boolean liquid,
-                boolean snow,boolean thunder,boolean leaf,boolean fog,boolean frost,boolean duck,float frostCoverage){
+                boolean snow,boolean thunder,boolean leaf,boolean fog,boolean frost,boolean duck,boolean fireworks,float frostCoverage){
             this.camera=camera;this.recording=recording;this.rain=rain;this.water=water;this.liquid=liquid;
-            this.snow=snow;this.thunder=thunder;this.leaf=leaf;this.fog=fog;this.frost=frost;this.duck=duck;
+            this.snow=snow;this.thunder=thunder;this.leaf=leaf;this.fog=fog;this.frost=frost;this.duck=duck;this.fireworks=fireworks;
             this.frostCoverage=frostCoverage;
         }
     }
-    private static volatile UiState ui=new UiState(false,false,false,false,false,false,false,false,false,false,false,0f);
+    private static volatile UiState ui=new UiState(false,false,false,false,false,false,false,false,false,false,false,false,0f);
     private static long lastUiSnapshot,lastUiWarm,lastUiThunder;
     private static boolean uiHostInactive;
     private static volatile boolean pollUi;
@@ -77,7 +78,7 @@ public final class OriGramWeatherAudio {
                 OriGramSnowEngine.capsEnabled()||OriGramSnowEngine.postsEnabled()||OriGramSnowEngine.messagesEnabled(),
                 OriGramStormEngine.enabled(),OriGramLeafEngine.enabled(),OriGramFogEngine.enabled(),OriGramFrostEngine.enabled(),
                 OriGramFloodEngine.getOption(7)&&OriGramFloodEngine.getWaterPercent()>=5,
-                OriGramFrostEngine.acousticCoverage());
+                OriGramFireworksEngine.enabled(),OriGramFrostEngine.acousticCoverage());
     }
     private static void setUiPolling(boolean enabled){
         if(pollUi==enabled)return;
@@ -178,11 +179,13 @@ public final class OriGramWeatherAudio {
     }
     private static final VariantBag nearBag = new VariantBag(NEAR), farBag = new VariantBag(FAR),
             splashBag = new VariantBag(SPLASH),
-            tapBag = new VariantBag("water_tap_vibe_crc_", 10),
-            leafBag = new VariantBag("leaf_touch_klinkenstecker_", 8),
-            iceBag = new VariantBag("ice_crack_reflektwave_", 10),
-            snowBag = new VariantBag("snow_fall_nox_sound_", 6),
-            duckBag = new VariantBag("duck_squeak_", 3);
+            tapBag = new VariantBag("water_tap_ori_", 10),
+            leafBag = new VariantBag("leaf_touch_ori_", 8),
+            iceBag = new VariantBag("ice_crack_ori_", 10),
+            snowBag = new VariantBag("snow_fall_ori_", 6),
+            duckBag = new VariantBag("duck_squeak_ori_", 3),
+            riseBag = new VariantBag("firework_rise_ori_", 2),
+            bloomBag = new VariantBag("firework_bloom_ori_", 3);
     private static final ArrayList<Clip> active = new ArrayList<>();
     private static final java.util.HashSet<String> missing = new java.util.HashSet<>();
     private static final java.util.HashSet<String> rejectedLoopCache = new java.util.HashSet<>();
@@ -191,10 +194,10 @@ public final class OriGramWeatherAudio {
     private static Clip rain;
     private static boolean keepRainWarm;
     private static long rainRetryAt;
-    private static final MotionLayer waterMotion = new MotionLayer("water_motion_reflektwave", WATER);
-    private static final MotionLayer leafMotion = new MotionLayer("leaf_motion_jacobus0987", LEAVES);
-    private static final MotionLayer fogMotion = new MotionLayer("fog_motion_thisusernameis", FOG);
-    private static final MotionLayer frostMotion = new MotionLayer("frost_motion_aidansamuel", ICE);
+    private static final MotionLayer waterMotion = new MotionLayer("water_motion_ori", WATER);
+    private static final MotionLayer leafMotion = new MotionLayer("leaf_motion_ori", LEAVES);
+    private static final MotionLayer fogMotion = new MotionLayer("fog_motion_ori", FOG);
+    private static final MotionLayer frostMotion = new MotionLayer("frost_motion_ori", ICE);
     private static final MotionLayer[] motionLayers = {waterMotion, leafMotion, fogMotion, frostMotion};
     private static boolean hasMotion() {
         for (MotionLayer layer : motionLayers) if (layer.clip != null) return true;
@@ -221,8 +224,8 @@ public final class OriGramWeatherAudio {
         MotionLayer layer = motionLayer(c);
         return layer == null ? rainGain : layer.gain;
     }
-    private static final VariantBag[] variantBags = {tapBag, splashBag, iceBag, leafBag, snowBag, nearBag, farBag, duckBag};
-    private static final String[] variantKeys = {WATER, WATER, ICE, LEAVES, SNOW, THUNDER, THUNDER, DUCK};
+    private static final VariantBag[] variantBags = {tapBag, splashBag, iceBag, leafBag, snowBag, nearBag, farBag, duckBag, riseBag, bloomBag};
+    private static final String[] variantKeys = {WATER, WATER, ICE, LEAVES, SNOW, THUNDER, THUNDER, DUCK, FIREWORKS, FIREWORKS};
     private static long lastWarmCheck, lastThunderWarm;
     private static int thunderGeneration;
     private static final int MAX_THUNDER_RETRIES = 2;
@@ -901,9 +904,9 @@ public final class OriGramWeatherAudio {
         if(layer.clip!=null)ensureTick();
     }
     private static void prepareRain(long now){
-        if(rain!=null||now<rainRetryAt||!allowed()||missing.contains("rain_loop_giddster"))return;
+        if(rain!=null||now<rainRetryAt||!allowed()||missing.contains("rain_loop_ori"))return;
         rainRetryAt=now+750L;
-        rain=create("rain_loop_giddster",RAIN,1f,.5f,true);
+        rain=create("rain_loop_ori",RAIN,1f,.5f,true);
         if(rain!=null)ensureTick();
     }
     private static void motion(MotionLayer layer, float strength,long at) {
@@ -992,6 +995,33 @@ public final class OriGramWeatherAudio {
             if (clip.loopPlaying) gain(clip, layer.gain);
         }
     }
+    private static volatile int fireworksEpoch;
+    // Invalidate queued events immediately when a hosting surface closes.
+    static void stopFireworks() {
+        fireworksEpoch++;
+        if (isMuted() || !getOption(FIREWORKS)) return;
+        dispatch(() -> {
+            for (int i = active.size() - 1; i >= 0; --i) {
+                Clip c = active.get(i);
+                if (FIREWORKS.equals(c.key)) release(c);
+            }
+            for (int i = shortVoices.size() - 1; i >= 0; --i) {
+                if (!FIREWORKS.equals(shortVoices.get(i).key)) continue;
+                if (shortPool != null) shortPool.stop(shortVoices.get(i).id);
+                shortVoices.remove(i);
+            }
+        });
+    }
+    static void firework(boolean bloom, float pan, float scale) {
+        if (isMuted() || !getOption(FIREWORKS)) return;
+        final int epoch = fireworksEpoch;
+        final float strength = (bloom ? .48f : .16f) * (.65f + .35f * clamp(scale));
+        postEvent(() -> {
+            if (epoch == fireworksEpoch) {
+                playVariant(bloom ? bloomBag : riseBag, FIREWORKS, strength, pan);
+            }
+        }, 155L);
+    }
     public static void snow(float force) {
         if (getOption(HAPTIC_SNOW)) OriGramWeatherHaptics.snow(force);
         if (!getOption(SNOW)) return;
@@ -1047,7 +1077,7 @@ public final class OriGramWeatherAudio {
         UiState state=ui;
         boolean water=state.water;
         boolean[] wanted = {water, water, state.frost, state.leaf,
-                state.snow, state.thunder, state.thunder, water&&state.duck};
+                state.snow, state.thunder, state.thunder, water&&state.duck, state.fireworks, state.fireworks};
         // Queue the next variant in every enabled family before the rest,
         // so the first interaction is ready as early as possible.
         for (int i = 0; i < variantBags.length; i++) {
@@ -1252,7 +1282,7 @@ public final class OriGramWeatherAudio {
                 releaseIdleWeather();
             }
             if(hostInactive&&hostReuseUntil==0L&&shortVoices.isEmpty()&&shortPool!=null)releaseShortPool();
-            boolean pending = targetRain > .0008f && !missing.contains("rain_loop_giddster");
+            boolean pending = targetRain > .0008f && !missing.contains("rain_loop_ori");
             for (MotionLayer layer : motionLayers)
                 pending |= layer.target > 0f && !missing.contains(layer.file);
             if (rain != null || hasMotion() || pending || hostReuseUntil!=0L || !active.isEmpty() || !shortVoices.isEmpty()) ensureTick();

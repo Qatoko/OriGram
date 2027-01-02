@@ -1,3 +1,9 @@
+# OriGram weather audio
+
+Version 0.3.312 uses a new set of 57 Ogg Vorbis effects. The sounds were generated for OriGram with OpenAI Sound. Edits include cutting individual events, pitch variation, level adjustments, filtering distant thunder, crossfading ambience loops and layering the firework bursts. No recordings from the prior weather set are included.
+
+## Historical attribution for previous releases
+
 Files excluded from this integration: SGAK (underlying sample rights not verified), mokasza (underlying service rights not verified).
 
 # OriGram weather audio — v4

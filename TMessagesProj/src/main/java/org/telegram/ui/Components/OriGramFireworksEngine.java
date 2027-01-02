@@ -88,7 +88,11 @@ public final class OriGramFireworksEngine {
     }
     public static void resetOption(int i){setOption(i,DEFAULTS[i]);}
     public static void resetValue(int i){setValue(i,DEFAULT_VALUES[i]);}
-    static void pause(){for(Burst b:bursts)b.start=0;nextAuto=0;}
+    static void pause(){
+        if(nextAuto!=0) OriGramWeatherAudio.stopFireworks();
+        for(Burst b:bursts)b.start=0;
+        nextAuto=0;
+    }
     private static float range(float min,float max){return min+random.nextFloat()*(max-min);}
     private static float clamp(float v,float min,float max){return Math.max(min,Math.min(max,v));}
 
@@ -96,7 +100,8 @@ public final class OriGramFireworksEngine {
         long start, flight, life;
         float x,y,origin,scale,opacity,stretch,gravity,hue,tone;
         int naturalColor,count,cachedBase,cachedMode,ink,colorSeed;
-        boolean colorsReady;
+        boolean colorsReady, riseSent, bloomSent;
+        int form;
         final float[] dx=new float[PARTICLES],dy=new float[PARTICLES],radius=new float[PARTICLES],
                 brightness=new float[PARTICLES],delay=new float[PARTICLES],decay=new float[PARTICLES],
                 shimmer=new float[PARTICLES],sparkStart=new float[PARTICLES],
@@ -113,7 +118,9 @@ public final class OriGramFireworksEngine {
             hue=range(-9,9);tone=range(-.12f,.18f);
             naturalColor=NATURAL_COLORS[random.nextInt(NATURAL_COLORS.length)];colorSeed=random.nextInt();
             count=Math.min(PARTICLES,Math.round(20+scale*24+range(-5,9)));
-            int form=random.nextInt(3);
+            riseSent=bloomSent=false;
+            form=random.nextInt(5);
+            if(form==4){gravity=.76f;life+=360;stretch=1.04f;}
             float rotation=range(0,6.283185f);
             colorsReady=false;
             for(int i=0;i<count;i++){
@@ -121,12 +128,20 @@ public final class OriGramFireworksEngine {
                 float speed;
                 if(form==0) speed=range(.2f,1f); // dense core with loose outer sparks
                 else if(form==1) speed=i%4==0?range(.24f,.55f):range(.70f,1f);
-                else speed=range(.34f,1.16f);
+                else if(form==3){
+                    // Two concentric rings, with the smaller one opening later.
+                    angle=rotation+4*Math.PI*(i/2)/count;
+                    speed=(i&1)==0?.96f:.53f;
+                }else if(form==4){
+                    // Golden willow. Individual trails fan out and sink under gravity.
+                    angle=rotation+i*2.399963229728653;
+                    speed=range(.68f,1.01f);
+                }else speed=range(.34f,1.16f);
                 dx[i]=(float)Math.cos(angle)*speed*stretch;
                 dy[i]=(float)Math.sin(angle)*speed/stretch;
                 radius[i]=range(.72f,1.56f);
                 brightness[i]=range(.55f,1f);
-                delay[i]=i%5==0?range(0,.045f):0;
+                delay[i]=form==3 && (i&1)!=0?.105f:(i%5==0?range(0,.045f):0);
                 decay[i]=range(.65f,1f);
                 shimmer[i]=range(0,6.283185f);
                 // A sparse second layer outlives the fading teardrops. Seed it once
@@ -237,6 +252,16 @@ public final class OriGramFireworksEngine {
         for(Burst b:bursts){
             long age=now-b.start;
             if(b.start==0||age<0||age>=b.total())continue;
+            // A burst is shared by the foreground and background hosts.
+            // Send each cue once, skipping expired phases after a pause.
+            if(!b.riseSent){
+                b.riseSent=true;
+                if(age<175) OriGramWeatherAudio.firework(false,b.origin,b.scale);
+            }
+            if(age>=b.flight && !b.bloomSent){
+                b.bloomSent=true;
+                if(age-b.flight<175) OriGramWeatherAudio.firework(true,b.x,b.scale);
+            }
             float x=b.x*screen.x,y=b.y*screen.y,size=baseSize*b.scale;
             b.updateColors(mode==OriGramDecorColors.DEFAULT?b.naturalColor:OriGramDecorColors.color(OriGramDecorColors.FIREWORKS,b.colorSeed),mode);
             if(age<b.flight){
@@ -292,6 +317,18 @@ public final class OriGramFireworksEngine {
                         paint.setAlpha(Math.round(255*b.opacity*b.brightness[i]*fade*flicker));
                         float vx=b.dx[i]*rate,vy=b.dy[i]*rate+2*b.gravity*p;
                         float r=AndroidUtilities.dpf2(b.radius[i])*(1f-.45f*p);
+                        if(b.form==4 && (i&1)==0 && p>.04f){
+                            int alpha=paint.getAlpha();
+                            for(int j=1;j<=3;j++){
+                                float past=p-.013f*j;
+                                float extent=1f-(float)Math.exp(-3.1f*past);
+                                paint.setAlpha(Math.round(alpha*(.62f-j*.15f)));
+                                canvas.drawCircle(x+b.dx[i]*size*extent,
+                                        y+b.dy[i]*size*extent+size*b.gravity*past*past,
+                                        r*(1f-j*.18f),paint);
+                            }
+                            paint.setAlpha(alpha);
+                        }
                         drawDrop(canvas,px,py,vx,vy,r,r*(2f+1.6f*(1f-p)));
                     }
                     if(afterglow)drawAfterglow(canvas,b,i,elapsed,px,py,size);
