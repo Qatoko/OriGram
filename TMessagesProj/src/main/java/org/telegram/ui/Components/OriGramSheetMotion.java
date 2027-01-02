@@ -636,7 +636,7 @@ public final class OriGramSheetMotion {
 
         private void draw(Canvas canvas, float left, float top, float right,
                           float radius, int surfaceColor, float opacity, boolean nativeShape) {
-            if (opacity <= .001f || right <= left) return;
+            if (!org.telegram.messenger.LiteMode.isOriGramGlassRimEnabled() || opacity <= .001f || right <= left) return;
             final float stroke = Math.max(1f, AndroidUtilities.dpf2(.9f));
             final float width = right - left;
             final float r = Math.max(stroke, Math.min(radius, width / 2f));
