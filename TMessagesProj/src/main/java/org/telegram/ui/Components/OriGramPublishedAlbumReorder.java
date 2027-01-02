@@ -1,84 +1,49 @@
 package org.telegram.ui.Components;
 
-import android.text.TextUtils;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tlgen.*;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
+import java.util.HashSet;
+import java.util.Arrays;
 
-/** Server transaction for a published album. No UI and no delete/resend. */
+/** Two-slot media exchange, following SlopGram PublishedAlbumSwap.
+ * Captions, entities, replies and reactions stay on their original messages.
+ * Every edit is followed by a server read before deciding on recovery. */
 public final class OriGramPublishedAlbumReorder {
+    private static final HashSet<String> activeAlbums = new HashSet<>();
     private final int account;
-    private final long dialogId;
+    private final long dialogId, groupId;
     private final TLGen_Chat chat;
     private final MessagesController controller;
-    private final ArrayList<Slot> slots = new ArrayList<>(), order = new ArrayList<>();
-    private final ArrayList<Integer> applied = new ArrayList<>();
-    private final ArrayList<Payload> original = new ArrayList<>(), desired = new ArrayList<>();
+    private final Item a, b;
+    private Item originalA, originalB;
+    private final ArrayList<Integer> ids;
+    private final ArrayList<TLGen_Updates> updates = new ArrayList<>();
     private final Completion completion;
-    private boolean rollbackFailed, completed;
-    private static final java.util.HashSet<String> activeAlbums = new java.util.HashSet<>();
-    private final String albumKey;
-    private final ArrayList<TLGen_Updates> pendingUpdates = new ArrayList<>();
-
-    private static String key(int account, long did, long groupId) {
-        return account + ":" + did + ":" + groupId;
-    }
-
-    public static boolean isBusy(int account, long did, long groupId) {
-        synchronized (activeAlbums) {
-            return activeAlbums.contains(key(account, did, groupId));
-        }
-    }
+    private final String key;
+    private boolean done, edited;
 
     public interface Completion { void complete(int errorString); }
+    private interface PairResult { void complete(Item left, Item right); }
+    private enum Phase { FIRST, SECOND, SECOND_RETRY, ROLLBACK, ROLLBACK_RETRY, FINAL }
 
-    public static boolean apply(int account, long did, TLGen_Chat chat, MessageObject.GroupedMessages group,
-                                List<MessageObject> reordered, Completion completion) {
-        if (!canReorder(group, chat, did) || reordered == null
-                || reordered.size() != group.messages.size()
-                || !group.messages.containsAll(reordered)
-                || new java.util.HashSet<>(reordered).size() != reordered.size()) return false;
-        final OriGramPublishedAlbumReorder tx = new OriGramPublishedAlbumReorder(account, did, chat, group, reordered, completion);
-        if (tx.order.equals(tx.slots)) return false;
-        synchronized (activeAlbums) {
-            if (!activeAlbums.add(tx.albumKey)) return false;
-        }
-        tx.startSave();
-        return true;
-    }
-
-    private OriGramPublishedAlbumReorder(int account, long did, TLGen_Chat chat,
-            MessageObject.GroupedMessages group, List<MessageObject> reordered, Completion completion) {
-        this.account = account;
-        this.dialogId = did;
-        this.chat = chat;
-        this.completion = completion;
-        albumKey = key(account, did, group.messages.get(0).getGroupId());
-        controller = MessagesController.getInstance(account);
-        final HashMap<MessageObject, Slot> mapping = new HashMap<>();
-        for (MessageObject msg : group.messages) {
-            Slot slot = new Slot(msg);
-            slots.add(slot);
-            mapping.put(msg, slot);
-        }
-        Collections.sort(slots, (a, b) -> Integer.compare(a.id, b.id));
-        for (MessageObject msg : reordered) order.add(mapping.get(msg));
+    private static String key(int account, long did, long group) { return account + ":" + did + ":" + group; }
+    public static boolean isBusy(int account, long did, long group) {
+        synchronized (activeAlbums) { return activeAlbums.contains(key(account, did, group)); }
     }
 
     private static int kind(MessageObject msg) {
         if (msg == null || msg.messageOwner == null || msg.messageOwner.media == null
                 || msg.isLivePhoto() || msg.isEphemeral() || msg.isSecretMedia() || msg.isSponsored()
                 || msg.messageOwner.noforwards || msg.messageOwner.media.ttl_seconds != 0
-                || !msg.canEditMedia()) return 0;
+                || msg.messageOwner.media.video_cover != null || msg.messageOwner.media.video_timestamp != 0\n                || !msg.canEditMedia()) return 0;
         if (msg.messageOwner.media instanceof TLRPC.TL_messageMediaPhoto && msg.getPhoto() != null
                 && msg.getPhoto().access_hash != 0) return 1;
         if (!(msg.messageOwner.media instanceof TLRPC.TL_messageMediaDocument)
@@ -106,46 +71,60 @@ public final class OriGramPublishedAlbumReorder {
         return true;
     }
 
-    private static long mediaId(TLRPC.Message msg) {
-        if (msg == null || msg.media == null) return 0;
-        if (msg.media instanceof TLRPC.TL_messageMediaPhoto && msg.media.photo != null) return msg.media.photo.id;
-        if (msg.media instanceof TLRPC.TL_messageMediaDocument && msg.media.document != null) return msg.media.document.id;
-        return 0;
-    }
 
-    private static final class Slot {
-        final MessageObject preview;
-        final int id, editDate;
-        final long groupId, mediaId;
-        final String caption;
-        final int mediaKind;
-        Slot(MessageObject msg) {
-            preview = msg;
-            id = msg.getId();
-            editDate = msg.messageOwner.edit_date;
-            groupId = msg.messageOwner.grouped_id;
-            mediaId = mediaId(msg.messageOwner);
-            caption = msg.messageOwner.message;
-            mediaKind = kind(msg);
+    private static final class Item {
+        final int id, type;
+        final long mediaId;
+        final boolean spoiler;
+        final TLRPC.InputMedia input;
+        Item(TLRPC.Message msg, boolean prepare) {
+            id = msg.id;
+            TLRPC.MessageMedia m = msg.media;
+            if (m == null || m.ttl_seconds != 0 || m.live_photo || m.video_cover != null || m.video_timestamp != 0)
+                throw new IllegalArgumentException("unsupported media");
+            if (m instanceof TLRPC.TL_messageMediaPhoto && m.photo != null) {
+                type = 1; mediaId = m.photo.id;
+            } else if (m instanceof TLRPC.TL_messageMediaDocument && m.document != null) {
+                type = 2; mediaId = m.document.id;
+            } else throw new IllegalArgumentException("unsupported media");
+            spoiler = m.spoiler;
+            input = prepare ? payload(msg) : null;
+            if (prepare && input == null) throw new IllegalArgumentException("file reference");
         }
-        boolean matches(TLRPC.Message fresh) {
-            return fresh != null && fresh.id == id && fresh.grouped_id == groupId
-                    && fresh.edit_date == editDate && mediaId(fresh) == mediaId
-                    && TextUtils.equals(caption, fresh.message);
+        boolean same(Item other) {
+            return other != null && type == other.type && mediaId == other.mediaId && spoiler == other.spoiler;
         }
     }
 
-    private static final class Payload {
-        final TLRPC.InputMedia media;
-        final String caption;
-        final ArrayList<TLRPC.MessageEntity> entities;
-        final boolean invert;
-        Payload(TLRPC.InputMedia media, TLRPC.Message msg) {
-            this.media = media;
-            caption = msg.message == null ? "" : msg.message;
-            entities = msg.entities == null ? new ArrayList<>() : new ArrayList<>(msg.entities);
-            invert = msg.invert_media;
-        }
+    public static boolean exchange(int account, long did, TLGen_Chat chat, MessageObject.GroupedMessages group,
+                                   MessageObject first, MessageObject second, Completion completion) {
+        if (!canReorder(group, chat, did) || first == null || second == null || first == second
+                || !group.messages.contains(first) || !group.messages.contains(second)) return false;
+        final OriGramPublishedAlbumReorder tx;
+        try { tx = new OriGramPublishedAlbumReorder(account, did, chat, first, second, completion); }
+        catch (RuntimeException e) { return false; }
+        synchronized (activeAlbums) { if (!activeAlbums.add(tx.key)) return false; }
+        tx.fetch(true, (left, right) -> {
+            if (left == null || !left.same(tx.a) || !right.same(tx.b)) {
+                tx.finish(R.string.OriGramPublishedAlbumReorderChanged);
+            } else if (left.same(right)) {
+                tx.finish(0);
+            } else {
+                tx.originalA = left; tx.originalB = right;
+                tx.edit(left, right, Phase.FIRST);
+            }
+        });
+        return true;
+    }
+
+    private OriGramPublishedAlbumReorder(int account, long did, TLGen_Chat chat, MessageObject first,
+                                         MessageObject second, Completion completion) {
+        this.account = account; dialogId = did; this.chat = chat; this.completion = completion;
+        groupId = first.messageOwner.grouped_id;
+        key = key(account, did, first.getGroupId());
+        controller = MessagesController.getInstance(account);
+        a = new Item(first.messageOwner, false); b = new Item(second.messageOwner, false);
+        ids = new ArrayList<>(Arrays.asList(a.id, b.id));
     }
 
     private static TLGen_InputPhoto inputPhoto(TLRPC.Photo photo) {
@@ -157,7 +136,7 @@ public final class OriGramPublishedAlbumReorder {
         return input;
     }
 
-    private static Payload payload(TLRPC.Message msg) {
+    private static TLRPC.InputMedia payload(TLRPC.Message msg) {
         final TLRPC.MessageMedia m = msg.media;
         if (m instanceof TLRPC.TL_messageMediaPhoto) {
             final TLGen_InputPhoto photo = inputPhoto(m.photo);
@@ -165,7 +144,7 @@ public final class OriGramPublishedAlbumReorder {
             final TLRPC.TL_inputMediaPhoto media = new TLRPC.TL_inputMediaPhoto();
             media.id = photo;
             media.spoiler = m.spoiler;
-            return new Payload(media, msg);
+            return media;
         }
         if (m instanceof TLRPC.TL_messageMediaDocument && m.document != null) {
             final TLRPC.Document doc = m.document;
@@ -185,138 +164,103 @@ public final class OriGramPublishedAlbumReorder {
                 media.video_timestamp = m.video_timestamp;
                 media.flags |= 16;
             }
-            return new Payload(media, msg);
+            return media;
         }
         return null;
     }
 
-    private void startSave() {
-        final ArrayList<Integer> ids = new ArrayList<>();
-        for (Slot slot : slots) ids.add(slot.id);
-        final org.telegram.tgnet.TLMethod<?> request;
-        if (ChatObject.isChannel(chat)) {
-            TLMethod_channels_getMessages req = new TLMethod_channels_getMessages();
-            req.channel = MessagesController.getInputChannel(chat);
-            req.id = MessagesController.getInputMessages(ids);
-            request = req;
-        } else {
-            TLMethod_messages_getMessages req = new TLMethod_messages_getMessages();
-            req.id = MessagesController.getInputMessages(ids);
-            request = req;
-        }
-        // Both methods return messages.Messages; use their common TLMethod type.
-        ConnectionsManager.getInstance(account).sendRequest(request, (response, error) ->
+
+    private void fetch(boolean prepare, PairResult callback) {
+        try {
+            final org.telegram.tgnet.TLMethod<?> request;
+            if (ChatObject.isChannel(chat)) {
+                TLMethod_channels_getMessages req = new TLMethod_channels_getMessages();
+                req.channel = MessagesController.getInputChannel(chat);
+                req.id = MessagesController.getInputMessages(ids); request = req;
+            } else {
+                TLMethod_messages_getMessages req = new TLMethod_messages_getMessages();
+                req.id = MessagesController.getInputMessages(ids); request = req;
+            }
+            ConnectionsManager.getInstance(account).sendRequest(request, (response, error) ->
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (error != null || !(response instanceof TLGen_messages_Messages)) {
-                        finishFailure(R.string.OriGramPublishedAlbumReorderChanged);
-                        return;
-                    }
-                    final HashMap<Integer, TLRPC.Message> fetched = new HashMap<>();
-                    for (TLRPC.Message msg : ((TLGen_messages_Messages) response).messages) fetched.put(msg.id, msg);
-                    final HashMap<Slot, Payload> bySlot = new HashMap<>();
-                    original.clear();
-                    desired.clear();
-                    for (Slot slot : slots) {
-                        TLRPC.Message fresh = fetched.get(slot.id);
-                        if (!slot.matches(fresh) || !MessageObject.canEditMessage(account, fresh, chat, false)) {
-                            finishFailure(R.string.OriGramPublishedAlbumReorderChanged);
-                            return;
+                    if (done) return;
+                    Item left = null, right = null;
+                    try {
+                        if (error == null && response instanceof TLGen_messages_Messages) {
+                            for (TLRPC.Message msg : ((TLGen_messages_Messages) response).messages) {
+                                if (msg.grouped_id != groupId || MessageObject.getDialogId(msg) != dialogId
+                                        || prepare && !MessageObject.canEditMessage(account, msg, chat, false)) continue;
+                                if (msg.id == a.id) left = new Item(msg, prepare);
+                                if (msg.id == b.id) right = new Item(msg, prepare);
+                            }
                         }
-                        Payload data = payload(fresh);
-                        if (data == null) {
-                            finishFailure(R.string.OriGramPublishedAlbumReorderChanged);
-                            return;
-                        }
-                        bySlot.put(slot, data);
-                        original.add(data);
-                    }
-                    for (Slot slot : order) desired.add(bySlot.get(slot));
-                    applied.clear();
-                    rollbackFailed = false;
-                    applyNext(0);
+                    } catch (RuntimeException ignored) { left = right = null; }
+                    callback.complete(left != null && right != null ? left : null, right);
                 }), ConnectionsManager.RequestFlagFailOnServerErrors);
+        } catch (RuntimeException e) { callback.complete(null, null); }
     }
 
-    private void applyNext(int index) {
-        while (index < slots.size() && order.get(index) == slots.get(index)) index++;
-        if (index >= slots.size()) {
-            finish(0);
-            return;
-        }
-        final int i = index;
-        sendEdit(i, desired.get(i), (ok, changed) -> {
-            if (ok) {
-                if (changed) applied.add(i);
-                applyNext(i + 1);
-            } else {
-                rollback(applied.size() - 1);
+    private void edit(Item slot, Item media, Phase next) {
+        edited = true;
+        try {
+            TLMethod_messages_editMessage req = new TLMethod_messages_editMessage();
+            req.peer = controller.getInputPeer(dialogId);
+            req.id = slot.id;
+            req.media = media.input;
+            req.flags |= 16384;
+            ConnectionsManager.getInstance(account).sendRequest(req, (response, error) ->
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (done) return;
+                    if (error == null && response instanceof TLGen_Updates) updates.add((TLGen_Updates) response);
+                    verify(next, 0);
+                }), ConnectionsManager.RequestFlagFailOnServerErrors);
+        } catch (RuntimeException e) { verify(next, 0); }
+    }
+
+    private void verify(Phase phase, int attempt) {
+        fetch(false, (left, right) -> {
+            if (left == null) {
+                if (attempt == 0) AndroidUtilities.runOnUIThread(() -> verify(phase, 1), 800);
+                else finish(R.string.OriGramPublishedAlbumReorderPartial);
+                return;
+            }
+            if (left.same(originalB) && right.same(originalA)) { finish(0); return; }
+            if (left.same(originalA) && right.same(originalB)) {
+                finish(R.string.OriGramPublishedAlbumReorderFailed); return;
+            }
+            boolean duplicateA = left.same(originalA) && right.same(originalA);
+            boolean duplicateB = left.same(originalB) && right.same(originalB);
+            if (!duplicateA && !duplicateB) { finish(R.string.OriGramPublishedAlbumReorderPartial); return; }
+            switch (phase) {
+                case FIRST:
+                case SECOND:
+                    edit(duplicateA ? originalA : originalB, duplicateA ? originalB : originalA,
+                            phase == Phase.FIRST ? Phase.SECOND : Phase.SECOND_RETRY);
+                    break;
+                case SECOND_RETRY:
+                case ROLLBACK_RETRY:
+                    edit(duplicateA ? originalB : originalA, duplicateA ? originalB : originalA,
+                            phase == Phase.SECOND_RETRY ? Phase.ROLLBACK : Phase.FINAL);
+                    break;
+                case ROLLBACK:
+                    AndroidUtilities.runOnUIThread(() -> verify(Phase.ROLLBACK_RETRY, 0), 800);
+                    break;
+                default: finish(R.string.OriGramPublishedAlbumReorderPartial);
             }
         });
     }
 
-    private void rollback(int index) {
-        if (index < 0) {
-            finishFailure(rollbackFailed ? R.string.OriGramPublishedAlbumReorderPartial : R.string.OriGramPublishedAlbumReorderFailed);
-            return;
-        }
-        final int slot = applied.get(index);
-        sendEdit(slot, original.get(slot), (ok, changed) -> {
-            if (!ok) rollbackFailed = true;
-            rollback(index - 1);
-        });
-    }
-
-    private interface EditResult { void complete(boolean ok, boolean changed); }
-
-    private void sendEdit(int i, Payload data, EditResult done) {
-        final TLMethod_messages_editMessage req = new TLMethod_messages_editMessage();
-        req.peer = controller.getInputPeer(dialogId);
-        if (req.peer == null) {
-            done.complete(false, false);
-            return;
-        }
-        req.id = slots.get(i).id;
-        req.media = data.media;
-        req.message = data.caption;
-        req.entities = data.entities;
-        req.invert_media = data.invert;
-        req.flags |= 16384 | 2048 | 8;
-        ConnectionsManager.getInstance(account).sendRequest(req, (response, error) ->
+    private void finish(int error) {
+        if (done) return;
+        done = true;
+        Utilities.stageQueue.postRunnable(() -> {
+            try { for (TLGen_Updates update : updates) controller.processUpdates(update, false); }
+            finally {
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (error == null && response instanceof TLGen_Updates) {
-                        // Do not render the intermediate permutation (it may contain
-                        // two copies of a media item). Preserve the server's update order.
-                        pendingUpdates.add((TLGen_Updates) response);
-                        done.complete(true, true);
-                    } else if (error != null && "MESSAGE_NOT_MODIFIED".equals(error.text)) {
-                        done.complete(true, false);
-                    } else {
-                        // A transport/server failure may be ambiguous: do not claim a
-                        // complete restoration if the server could have applied the edit.
-                        if (error == null || error.code < 0 || error.code >= 500) rollbackFailed = true;
-                        done.complete(false, false);
-                    }
-                }), ConnectionsManager.RequestFlagFailOnServerErrors);
-    }
-
-    private void finishFailure(int resId) {
-        finish(resId);
-    }
-
-    private void finish(int errorString) {
-        if (completed) return;
-        completed = true;
-        final ArrayList<TLGen_Updates> updates = new ArrayList<>(pendingUpdates);
-        pendingUpdates.clear();
-        // Keep pts ordering and the standard update pipeline. Submit the responses
-        // together only after the last edit or rollback has been acknowledged.
-        org.telegram.messenger.Utilities.stageQueue.postRunnable(() -> {
-            try {
-                for (TLGen_Updates update : updates) controller.processUpdates(update, false);
-            } finally {
-                AndroidUtilities.runOnUIThread(() -> {
-                    synchronized (activeAlbums) { activeAlbums.remove(albumKey); }
-                    completion.complete(errorString);
+                    if (edited || error == R.string.OriGramPublishedAlbumReorderChanged)
+                        controller.reloadMessages(ids, dialogId, 0);
+                    synchronized (activeAlbums) { activeAlbums.remove(key); }
+                    completion.complete(error);
                 });
             }
         });
