@@ -491,6 +491,16 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                                               float dx, float dy, int state, boolean active) {
                 super.onChildDraw(canvas, recycler, holder, dx, dy, state, active);
                 follow.draw(recycler, holder, dx, dy, state, active);
+                if (active && holder == lifted && !cancelled) {
+                    Drop next = findDrop();
+                    if (candidate == null ? next != null : next == null
+                            || !java.util.Objects.equals(candidate.target, next.target)
+                            || candidate.join != next.join || candidate.before != next.before
+                            || candidate.panel != next.panel) {
+                        candidate = next;
+                        invalidateTargets();
+                    }
+                }
             }
 
             @Override public void clearView(@NonNull RecyclerView recycler, @NonNull RecyclerView.ViewHolder holder) {
@@ -1025,8 +1035,26 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                 });
             });
             remove.setFocusable(true);
-            content.addView(remove, compact ? new LinearLayout.LayoutParams(-1, dp(28))
-                    : new LinearLayout.LayoutParams(dp(36), -1));
+            ImageView grip = new ImageView(getContext());
+            grip.setPadding(dp(5), dp(5), dp(5), dp(5));
+            OriGramReorderFollow.bindHandle(grip,
+                    Theme.getColor(Theme.key_dialogTextGray2, getResourceProvider()),
+                    "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language())
+                            ? "Изменить порядок" : "Reorder",
+                    () -> hold.onLongClick(grip));
+            if (compact) {
+                LinearLayout footer = new LinearLayout(getContext());
+                footer.setOrientation(LinearLayout.HORIZONTAL);
+                footer.setGravity(Gravity.CENTER);
+                footer.addView(grip, new LinearLayout.LayoutParams(0, -1, 1f));
+                footer.addView(remove, new LinearLayout.LayoutParams(0, -1, 1f));
+                content.addView(footer, new LinearLayout.LayoutParams(-1, dp(28)));
+            } else {
+                // Keep the action's original leading icon. Editing affordances
+                // occupy their own trailing area and never overlay the label.
+                content.addView(grip, new LinearLayout.LayoutParams(dp(32), -1));
+                content.addView(remove, new LinearLayout.LayoutParams(dp(36), -1));
+            }
             ViewGroup.LayoutParams lp = getLayoutParams();
             int height = dp(OriGramDrawerContent.cellHeightDp(compact) + (compact ? 32 : 4));
             if (lp.height != height) {

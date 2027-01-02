@@ -161,30 +161,25 @@ public final class OriGramInlineLabelIcon {
     // These are known line icons even when a caption, small symbol, or
     // intersecting lines make their alpha coverage unusually high.
     private static boolean isDetailedOutline(int resource) {
-        switch (resource) {
-            case R.drawable.msg_photos:
-            case R.drawable.msg_gif:
-            case R.drawable.msg_sticker:
-            case R.drawable.msg_emoji_smiles:
-            case R.drawable.msg2_language:
-            case R.drawable.msg_log:
-            case R.drawable.msg2_folder:
-            case R.drawable.msg2_devices:
-            case R.drawable.msg_voice_speaker:
-            case R.drawable.menu_gift:
-            case R.drawable.msg_fave:
-            case R.drawable.msg_notifications:
-            case R.drawable.msg_block:
-            case R.drawable.msg_customize:
-            case R.drawable.msg2_ask_question:
-            case R.drawable.ori_settings_outline_playlist:
-            case R.drawable.ori_settings_outline_fun:
-            case R.drawable.ori_settings_outline_wallet:
-            case R.drawable.ori_settings_outline_earnings:
-                return true;
-            default:
-                return false;
-        }
+        return resource == R.drawable.msg_photos
+                || resource == R.drawable.msg_gif
+                || resource == R.drawable.msg_sticker
+                || resource == R.drawable.msg_emoji_smiles
+                || resource == R.drawable.msg2_language
+                || resource == R.drawable.msg_log
+                || resource == R.drawable.msg2_folder
+                || resource == R.drawable.msg2_devices
+                || resource == R.drawable.msg_voice_speaker
+                || resource == R.drawable.menu_gift
+                || resource == R.drawable.msg_fave
+                || resource == R.drawable.msg_notifications
+                || resource == R.drawable.msg_block
+                || resource == R.drawable.msg_customize
+                || resource == R.drawable.msg2_ask_question
+                || resource == R.drawable.ori_settings_outline_playlist
+                || resource == R.drawable.ori_settings_outline_fun
+                || resource == R.drawable.ori_settings_outline_wallet
+                || resource == R.drawable.ori_settings_outline_earnings;
     }
 
     private static Bitmap normalizeWeight(Drawable source, int resource) {

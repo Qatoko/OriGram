@@ -1055,11 +1055,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             action.setFlatMenuStyle(true);
             row.addView(action, new FrameLayout.LayoutParams(-1, -1));
             ImageView grip = new ImageView(context);
-            grip.setImageResource(R.drawable.origram_menu_reorder);
-            grip.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             grip.setPadding(dp(6), dp(6), dp(6), dp(6));
-            grip.setColorFilter(Theme.getColor(Theme.key_dialogTextGray2, provider));
-            grip.setContentDescription(localized("Изменить порядок", "Reorder"));
             row.addView(grip, new FrameLayout.LayoutParams(dp(32), -1, Gravity.LEFT));
             ImageView kind = new ImageView(context);
             kind.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
@@ -1067,9 +1063,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
             kind.setColorFilter(Theme.getColor(Theme.key_dialogTextGray2, provider));
             row.addView(kind, new FrameLayout.LayoutParams(dp(32), -1, Gravity.RIGHT));
             CompactMenuHolder holder = new CompactMenuHolder(row, action, grip, kind);
-            grip.setOnTouchListener((v, event) -> {
-                if (event.getActionMasked() != MotionEvent.ACTION_DOWN || lifted != null || drag == null
-                        || holder.getAdapterPosition() < 0 || holder.getAdapterPosition() >= activeCount) return false;
+            OriGramReorderFollow.bindHandle(grip, Theme.getColor(Theme.key_dialogTextGray2, provider),
+                    localized("Изменить порядок", "Reorder"), () -> {
+                if (lifted != null || drag == null || holder.getAdapterPosition() < 0
+                        || holder.getAdapterPosition() >= activeCount) return false;
                 drag.startDrag(holder);
                 return lifted == holder;
             });

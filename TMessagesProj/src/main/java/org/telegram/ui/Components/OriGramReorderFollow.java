@@ -36,6 +36,28 @@ public final class OriGramReorderFollow implements View.OnAttachStateChangeListe
         paint.setStyle(android.graphics.Paint.Style.FILL);
     }
 
+    /** Shared immediate drag handle, independent of the action icon and label. */
+    public static void bindHandle(android.widget.ImageView handle, int color, CharSequence description,
+                                  java.util.function.BooleanSupplier startDrag) {
+        handle.setImageResource(org.telegram.messenger.R.drawable.origram_menu_reorder);
+        handle.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+        handle.setColorFilter(color);
+        handle.setContentDescription(description);
+        final boolean[] grabbed = {false};
+        handle.setOnTouchListener((v, event) -> {
+            int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN) {
+                grabbed[0] = startDrag.getAsBoolean();
+                return grabbed[0];
+            }
+            boolean consume = grabbed[0];
+            if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
+                grabbed[0] = false;
+            }
+            return consume;
+        });
+    }
+
     private void redraw() {
         if (list != null && list.isAttachedToWindow()) list.invalidate();
     }
