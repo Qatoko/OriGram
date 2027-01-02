@@ -1220,12 +1220,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void addAccountFromCarousel() {
-        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            if (!UserConfig.getInstance(a).isClientActivated()) {
-                presentFragment(new LoginActivity(a));
-                return;
-            }
-        }
+        final int slot = UserConfig.findFreeAccountSlot();
+        if (slot >= 0) presentFragment(new LoginActivity(slot));
     }
 
     private final class AccountCarousel extends FrameLayout {
@@ -1298,7 +1294,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 int second = savedOrder.indexOf(Long.toString(UserConfig.getInstance(b).getClientUserId()));
                 return Integer.compare(first < 0 ? Integer.MAX_VALUE : first, second < 0 ? Integer.MAX_VALUE : second);
             });
-            if (accounts.equals(next)) {
+            final boolean canAdd = UserConfig.canAddAccount();
+            if (accounts.equals(next) && (addAccountButton != null) == canAdd) {
                 if (!dragging && !settling) updateImages();
                 return;
             }
@@ -1338,7 +1335,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 addView(avatar, LayoutHelper.createFrame(106, 120, Gravity.CENTER));
             }
             addAccountButton = null;
-            if (accounts.size() < UserConfig.MAX_ACCOUNT_COUNT) {
+            if (canAdd) {
                 addAccountButton = new View(getContext()) {
                     private final Paint plusPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
