@@ -2118,7 +2118,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                     super.onMeasure(widthMeasureSpec, heightMeasureSpec);
                     if (multipleLinesTitle) {
-                        int topOffset = getMeasuredHeight();
+                        int topOffset = getMeasuredHeight() + (oriGramDragHandle ? dp(8) : 0);
                         if (customView != null) {
                             ((ViewGroup.MarginLayoutParams) customView.getLayoutParams()).topMargin = topOffset;
                         } else if (containerView != null) {
@@ -2155,7 +2155,18 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 titleView.setEllipsize(TextUtils.TruncateAt.MIDDLE);
             }
             titleView.setGravity(Gravity.CENTER_VERTICAL);
-            containerView.addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, multipleLinesTitle ? ViewGroup.LayoutParams.WRAP_CONTENT : height));
+            if (oriGramDragHandle) {
+                titleView.setGravity(Gravity.CENTER);
+                titleView.setTypeface(AndroidUtilities.bold());
+                titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+                titleView.setPadding(dp(12), multipleLinesTitle ? dp(8) : 0, dp(12), multipleLinesTitle ? dp(8) : 0);
+                ThemeBind.textColor(titleView, Theme.key_dialogTextBlack, resourcesProvider);
+                org.telegram.ui.Components.OriGramPreviewEditor.styleHeaderCapsule(titleView, resourcesProvider);
+                containerView.addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT,
+                        multipleLinesTitle ? ViewGroup.LayoutParams.WRAP_CONTENT : 40, Gravity.TOP, 12, 0, 12, 8));
+            } else {
+                containerView.addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, multipleLinesTitle ? ViewGroup.LayoutParams.WRAP_CONTENT : height));
+            }
             titleView.setOnTouchListener((v, event) -> true);
             topOffset += height;
         }
