@@ -2011,6 +2011,8 @@ public class MessageObject {
     public RichMessageLayout richLayout;
     /** A widget message laid out as a rich one (WidgetMedia#richMessage); messageOwner.rich_message stays null. */
     private TLGen_RichMessage widgetRichMessage;
+    // Detached chat-only model of an accepted edit; never a send/retry payload.
+    public boolean oriGramPendingEditPreview;
     public boolean richCheckboxEcho; // next edit-echo for this message is our own checkbox toggle -> reuse layout, skip relayout
     public ArrayList<TextLayoutBlock> textLayoutBlocks;
     public boolean hasCode;
