@@ -654,7 +654,7 @@ public class LimitReachedBottomSheet extends BottomSheetWithRecyclerListView imp
                 dismiss();
                 return;
             }
-            if (UserConfig.getInstance(currentAccount).isPremium() || MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() || isVeryLargeFile) {
+            if (type == TYPE_ACCOUNTS || UserConfig.getInstance(currentAccount).isPremium() || MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() || isVeryLargeFile) {
                 dismiss();
                 return;
             }
@@ -962,7 +962,7 @@ public class LimitReachedBottomSheet extends BottomSheetWithRecyclerListView imp
             spannableStringBuilder.setSpan(new ColoredImageSpan(R.drawable.msg_copy_filled), 0, 1, 0);
             spannableStringBuilder.append(getString(R.string.CopyLink));
             premiumButtonView.buttonTextView.setText(spannableStringBuilder);
-        } else if (UserConfig.getInstance(currentAccount).isPremium() || MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() || isVeryLargeFile) {
+        } else if (type == TYPE_ACCOUNTS || UserConfig.getInstance(currentAccount).isPremium() || MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() || isVeryLargeFile) {
             premiumButtonView.buttonTextView.setText(getString(R.string.OK));
             premiumButtonView.hideIcon();
         } else {
@@ -1822,20 +1822,16 @@ public class LimitReachedBottomSheet extends BottomSheetWithRecyclerListView imp
                 currentValue = pinnedCount;
             }
 
-            if (UserConfig.getInstance(currentAccount).isPremium() || isVeryLargeFile) {
+            if (type == TYPE_ACCOUNTS) {
+                position = Math.max(0f, Math.min(1f, currentValue / (float) UserConfig.getMaxAccountCount()));
+            } else if (UserConfig.getInstance(currentAccount).isPremium() || isVeryLargeFile) {
                 currentValue = premiumLimit;
                 position = 1f;
             } else {
                 if (currentValue < 0) {
                     currentValue = defaultLimit;
                 }
-                if (type == TYPE_ACCOUNTS) {
-                    if (currentValue > defaultLimit) {
-                        position = (float) (currentValue - defaultLimit) / (float) (premiumLimit - defaultLimit);
-                    }
-                } else {
-                    position = currentValue / (float) premiumLimit;
-                }
+                position = currentValue / (float) premiumLimit;
             }
 
             percent = defaultLimit / (float) premiumLimit;
@@ -1989,7 +1985,7 @@ public class LimitReachedBottomSheet extends BottomSheetWithRecyclerListView imp
 
                 updatePremiumButtonText();
                 return;
-            } else if (type != TYPE_FEATURES && type != TYPE_CALL_RESTRICTED) {
+            } else if (type != TYPE_FEATURES && type != TYPE_CALL_RESTRICTED && type != TYPE_ACCOUNTS) {
                 limitPreviewView = new LimitPreviewView(context, icon, currentValue, premiumLimit, percent, resourcesProvider) {
                     @Override
                     public void invalidate() {
@@ -2471,12 +2467,12 @@ public class LimitReachedBottomSheet extends BottomSheetWithRecyclerListView imp
             limitParams.descriptionStrPremium = LocaleController.formatString("LimitReachedFileSizePremium", R.string.LimitReachedFileSizePremium, "4 GB");
             limitParams.descriptionStrLocked = LocaleController.formatString("LimitReachedFileSizeLocked", R.string.LimitReachedFileSizeLocked, "2 GB");
         } else if (type == TYPE_ACCOUNTS) {
-            limitParams.defaultLimit = 3;
-            limitParams.premiumLimit = 4;
+            limitParams.defaultLimit = UserConfig.getMaxAccountCount();
+            limitParams.premiumLimit = limitParams.defaultLimit;
             limitParams.icon = R.drawable.msg_limit_accounts;
-            limitParams.descriptionStr = LocaleController.formatString("LimitReachedAccounts", R.string.LimitReachedAccounts, limitParams.defaultLimit, limitParams.premiumLimit);
-            limitParams.descriptionStrPremium = LocaleController.formatString("LimitReachedAccountsPremium", R.string.LimitReachedAccountsPremium, limitParams.premiumLimit);
-            limitParams.descriptionStrLocked = LocaleController.formatString("LimitReachedAccountsPremium", R.string.LimitReachedAccountsPremium, limitParams.defaultLimit);
+            limitParams.descriptionStr = LocaleController.formatString("LimitReachedAccountsPremium", R.string.LimitReachedAccountsPremium, limitParams.defaultLimit);
+            limitParams.descriptionStrPremium = limitParams.descriptionStr;
+            limitParams.descriptionStrLocked = limitParams.descriptionStr;
         } else if (type == TYPE_ADD_MEMBERS_RESTRICTED) {
             limitParams.defaultLimit = 0;
             limitParams.premiumLimit = 0;
