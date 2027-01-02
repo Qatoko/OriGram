@@ -504,10 +504,12 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
         if (from == null || to == null) return;
         float bottomMargin = 0.0f;
         if (to instanceof JoinToSendSettingsView) bottomMargin = ((JoinToSendSettingsView) to).getBottomInfoMargin();
+        // The opaque section column and animated sections already use these
+        // bounds. Do not let an inset carousel narrow the stationary background.
         backgroundRect.set(
-                from.getLeft(),
+                parent.getPaddingLeft() + padding,
                 Math.max(parent.applyPaddingToSections ? parent.getPaddingTop() : -radius - parent.getSectionsOverscanTop(), RecyclerListView.top(from) - (hasAbove ? radius : 0.0f)),
-                from.getRight(),
+                parent.getWidth() - parent.getPaddingRight() - padding,
                 Math.min(parent.getHeight() - (parent.applyPaddingToSections ? parent.getPaddingBottom() : -radius), RecyclerListView.bottom(to) + (hasBelow ? radius : 0.0f) - bottomMargin)
         );
         if (backgroundRect.bottom < backgroundRect.top) return;
