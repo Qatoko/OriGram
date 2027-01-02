@@ -260,7 +260,8 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                 final RecyclerView.ViewHolder holder = child != null ? listView.findContainingViewHolder(child) : null;
                 preSearchPosition = holder != null ? holder.getAdapterPosition() : RecyclerView.NO_POSITION;
                 preSearchOffset = child != null ? child.getTop() - listView.getPaddingTop() : 0;
-                sortItem.setVisibility(View.GONE);
+                updateHeaderSortPlacement();
+                parentAlert.invalidateHeaderSpec();
                 if (usesOriGramDocumentSheet()) {
                     searchAnchorPending = true;
                     listView.stopScroll();
@@ -275,7 +276,8 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                 searching = false;
                 searchAnchorPending = false;
                 if (usesOriGramDocumentSheet()) listView.setClipToPadding(false);
-                sortItem.setVisibility(headerOwned ? View.VISIBLE : View.GONE);
+                updateHeaderSortPlacement();
+                parentAlert.invalidateHeaderSpec();
                 if (listView.getAdapter() != listAdapter) {
                     listView.setAdapter(listAdapter);
                     // the sheet comes back to where it was before the search (the half state, mostly), if that item is there
@@ -778,7 +780,8 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
             sortRecentItems();
             sortFileItems();
             listAdapter.notifyDataSetChanged();
-            sortItem.setIcon(sortByName ? R.drawable.msg_contacts_time : R.drawable.msg_contacts_name);
+            sortItem.setIcon(getSortIcon());
+            parentAlert.invalidateHeaderSpec();
         }
     }
 
@@ -803,6 +806,22 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         return usesOriGramDocumentSheet() && listAdapter != null && !listAdapter.history.isEmpty();
     }
 
+    boolean usesLeftHeaderSort() {
+        return usesOriGramDocumentSheet() && !searching && !hasSharedFolderBack();
+    }
+
+    int getSortIcon() {
+        return sortByName ? R.drawable.msg_contacts_time : R.drawable.msg_contacts_name;
+    }
+
+    void toggleHeaderSort() {
+        onMenuItemClick(sort_button);
+    }
+
+    private void updateHeaderSortPlacement() {
+        sortItem.setVisibility(headerOwned && !searching && !usesLeftHeaderSort() ? VISIBLE : GONE);
+    }
+
     ActionBarMenuItem getHeaderSortItem() {
         return sortItem;
     }
@@ -810,6 +829,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     @Override
     public ChatAttachAlert.HeaderSpec getHeaderSpec() {
         final ChatAttachAlert.HeaderSpec spec = super.getHeaderSpec();
+        updateHeaderSortPlacement();
         if (usesOriGramDocumentSheet()) spec.halfTitle = spec.title;
         if (canOriGramReorderFiles()) {
             spec.title = spec.halfTitle = OriGramAttachmentOrderDialog.headerTitle(getSelectedItemsCount());
@@ -1729,7 +1749,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     @Override
     protected void onHeaderOwned(boolean owned) {
         headerOwned = owned;
-        sortItem.setVisibility(owned ? VISIBLE : GONE);
+        updateHeaderSortPlacement();
         if (owned) {
             updateSearchButton();
         } else {
