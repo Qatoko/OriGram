@@ -138,6 +138,8 @@ public final class OriGramInlineLabelIcon {
         source = source.mutate();
         if (resolved == R.drawable.ori_settings_battery_outline
                 || resolved == R.drawable.ori_settings_outline_qr
+                || resolved == R.drawable.ori_settings_outline_wallet
+                || resolved == R.drawable.ori_settings_outline_earnings
                 || resolved == R.drawable.origram_icon_sky_foreground
                 || source.isStateful() || source instanceof android.graphics.drawable.Animatable) {
             return source;
