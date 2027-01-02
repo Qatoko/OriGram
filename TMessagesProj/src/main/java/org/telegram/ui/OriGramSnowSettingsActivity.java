@@ -205,20 +205,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         final boolean leaves = kind == 4;
         final boolean fog = kind == 5;
         final String label = text(EFFECT_LABELS[kind]);
-        LinearLayout button = new LinearLayout(context);
-        button.setOrientation(LinearLayout.HORIZONTAL);
-        button.setGravity(Gravity.CENTER);
-        button.setPadding(dp(4), 0, dp(10), 0);
-        button.setClickable(true);
-        button.setFocusable(true);
-        button.setContentDescription(label);
         final int[] icons = {R.drawable.ori_trial_snow, R.drawable.ori_native_rain, R.drawable.ori_native_storm, R.drawable.ori_native_frost, R.drawable.ori_trial_leaf, R.drawable.ori_native_fog};
         View icon = new View(context) {
             private final android.graphics.drawable.Drawable drawable = context.getDrawable(org.telegram.ui.Components.OriGramInlineLabelIcon.resolveSettingsIcon(icons[kind])).mutate();
             private final android.graphics.Paint dotPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             @Override protected void onDraw(Canvas canvas) {
                 float enabled = getTag() instanceof Float ? (Float) getTag() : 0f;
-                int color = ((TextView) button.getChildAt(1)).getCurrentTextColor();
+                int color = ((TextView) ((ViewGroup) getParent()).getChildAt(1)).getCurrentTextColor();
                 int size = dp(24);
                 int x = (getWidth() - size) / 2;
                 int y = Math.round((getHeight() - size) / 2f - dp(3) * enabled);
@@ -233,13 +226,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 }
             }
         };
-        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        button.addView(icon, new LinearLayout.LayoutParams(dp(34), -1));
-        TextView name = centered(context, label, 14, true, Theme.key_windowBackgroundWhiteBlackText);
-        name.setSingleLine(true);
-        name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        button.addView(name, new LinearLayout.LayoutParams(-2, -1));
-        button.setOnClickListener(v -> onClick.run());
+        LinearLayout button = OriGramPreviewEditor.headerTab(icon, label, onClick);
+        ((TextView) button.getChildAt(1)).setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         return button;
     }
 
@@ -435,7 +423,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             updateInsets();
             int height = OriGramPreviewLayout.availableHeight(heightSpec, this);
-            int chrome = dp(OriGramPreviewLayout.HANDLE_DP + OriGramPreviewLayout.HEADER_DP);
+            int chrome = dp(OriGramPreviewLayout.HANDLE_DP + OriGramPreviewEditor.TABBED_HEADER_HEIGHT);
             int minimumBody = panel.scroll.getPaddingBottom() + dp(44);
             int defaultCap = OriGramPreviewLayout.fitPreview(height,
                     Math.round(MeasureSpec.getSize(heightSpec) * .42f), chrome, minimumBody);
@@ -550,7 +538,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             resetButton = new OriGramPreviewEditor.ResetButton(context, getResourceProvider());
             resetButton.setOnClickListener(v -> { if (bodyMorph != null) return; if (resetMode) setResetMode(false); else showResetMenu(); });
             resetButton.setVisibility(View.GONE);
-            addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
+            addView(header, new LinearLayout.LayoutParams(-1, dp(OriGramPreviewEditor.TABBED_HEADER_HEIGHT)));
             OriGramPreviewEditor.TabStrip strip = new OriGramPreviewEditor.TabStrip(context,
                     () -> org.telegram.ui.Components.OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()));
             strip.setTabGestures(this::switchEffect);
@@ -559,7 +547,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             strip.setPadding(dp(3), dp(3), dp(3), dp(3));
             headerTabs = new OriGramPreviewEditor.HeaderTabScroll(strip, getResourceProvider());
-            header.addView(headerTabs, new FrameLayout.LayoutParams(-1, dp(OriGramPreviewEditor.TAB_HEIGHT), Gravity.CENTER_VERTICAL));
+            header.addView(headerTabs, new FrameLayout.LayoutParams(-1, dp(OriGramPreviewEditor.HEADER_TAB_HEIGHT), Gravity.CENTER_VERTICAL));
             for (int i = 0; i < tabs.length; i++) {
                 final int kind = i;
                 tabs[i] = weatherButton(context, i, () -> {
@@ -631,7 +619,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             scroll.setClipToPadding(false);
             scroll.setVerticalScrollBarEnabled(false);
             addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-            floatHeaderAboveScroll(header, scroll, dp(OriGramPreviewLayout.HEADER_DP));
+            floatHeaderAboveScroll(header, scroll, dp(OriGramPreviewEditor.TABBED_HEADER_HEIGHT));
             installHeaderGlass(getResourceProvider());
             setResetHold((x, y) -> {
                 View control = findResetTarget(scroll, x, y);
