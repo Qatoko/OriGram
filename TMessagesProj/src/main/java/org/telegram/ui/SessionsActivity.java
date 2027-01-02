@@ -202,6 +202,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
     private int noOtherSessionsRow;
     private int qrCodeRow;
     private int qrCodeDividerRow;
+    private int qrCodeEndDividerRow;
     private int rowCount;
     private int ttlHeaderRow;
     @Keep
@@ -328,7 +329,9 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                 return getThemedColor(Theme.key_listSelector);
             }
         };
-        OriGramSettingsCapsules.install(listView, getResourceProvider(), type -> type != VIEW_TYPE_INFO);
+        // Loading/retry must not change the outline of a neighboring capsule.
+        OriGramSettingsCapsules.install(listView, getResourceProvider(),
+                type -> type != VIEW_TYPE_INFO && type != VIEW_TYPE_SESSION_STATUS);
         listView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false) {
             @Override
             public boolean supportsPredictiveItemAnimations() {
@@ -346,6 +349,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         itemAnimator.setDurations(350);
         itemAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         itemAnimator.setDelayAnimations(false);
+        itemAnimator.setSupportsChangeAnimations(false);
         listView.setItemAnimator(itemAnimator);
         listView.setOnItemClickListener((view, position) -> {
             if (position == noOtherSessionsRow) {
@@ -710,6 +714,35 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         }
     }
 
+    private long[] snapshotRowIds() {
+        if (listAdapter == null) return null;
+        long[] ids = new long[rowCount];
+        for (int i = 0; i < rowCount; i++) ids[i] = listAdapter.getItemId(i);
+        return ids;
+    }
+
+    private void updateLoadedRows(long[] before) {
+        updateRows();
+        if (listAdapter == null) return;
+        if (before == null) {
+            listAdapter.notifyDataSetChanged();
+            return;
+        }
+        final long[] after = snapshotRowIds();
+        androidx.recyclerview.widget.DiffUtil.calculateDiff(new androidx.recyclerview.widget.DiffUtil.Callback() {
+            @Override public int getOldListSize() { return before.length; }
+            @Override public int getNewListSize() { return after.length; }
+            @Override public boolean areItemsTheSame(int oldPosition, int newPosition) {
+                return before[oldPosition] == after[newPosition];
+            }
+            @Override public boolean areContentsTheSame(int oldPosition, int newPosition) {
+                // Rebind session details and status; retained rows do not flash.
+                return false;
+            }
+        }).dispatchUpdatesTo(listAdapter);
+        if (listView != null) listView.invalidateItemDecorations();
+    }
+
     public void loadSessions(boolean silent) {
         if (loading) {
             return;
@@ -725,6 +758,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             final long requestedUser = getUserConfig().getClientUserId();
             TLMethod_account_getAuthorizations req = new TLMethod_account_getAuthorizations();
             int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                final long[] before = snapshotRowIds();
                 loading = false;
                 if (error == null && response instanceof TLGen_account_Authorizations) {
                     if (requestedUser == getUserConfig().getClientUserId()) {
@@ -733,10 +767,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                         applyAuthorizations(res);
                     }
                 }
-                updateRows();
-                if (listAdapter != null) {
-                    listAdapter.notifyDataSetChanged();
-                }
+                updateLoadedRows(before);
 
                 if (delegate != null) {
                     delegate.sessionsLoaded();
@@ -753,6 +784,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         } else {
             TLMethod_account_getWebAuthorizations req = new TLMethod_account_getWebAuthorizations();
             int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                final long[] before = snapshotRowIds();
                 loading = false;
                 if (error == null && response instanceof TLGen_account_WebAuthorizations) {
                     sessionsLoaded = true;
@@ -761,10 +793,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                     MessagesController.getInstance(currentAccount).putUsers(res.users, false);
                     sessions.addAll(res.authorizations);
                 }
-                updateRows();
-                if (listAdapter != null) {
-                    listAdapter.notifyDataSetChanged();
-                }
+                updateLoadedRows(before);
 
                 if (delegate != null) {
                     delegate.sessionsLoaded();
@@ -815,6 +844,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         noOtherSessionsRow = -1;
         qrCodeRow = -1;
         qrCodeDividerRow = -1;
+        qrCodeEndDividerRow = -1;
         ttlHeaderRow = -1;
         ttlRow = -1;
         ttlDivideRow = -1;
@@ -826,22 +856,22 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                 currentSessionSectionRow = rowCount++;
                 currentSessionRow = rowCount++;
             }
-            // Keep the loading state immediately after the known local device.
-            // QR help must not push the pending state off the screen.
-            noOtherSessionsRow = rowCount++;
+            if (currentType == TYPE_DEVICES) qrCodeDividerRow = rowCount++;
             if (showQr) {
-                qrCodeDividerRow = rowCount++;
                 qrCodeRow = rowCount++;
+                qrCodeEndDividerRow = rowCount++;
             }
+            noOtherSessionsRow = rowCount++;
             return;
         }
         if (currentSession != null) {
             currentSessionSectionRow = rowCount++;
             currentSessionRow = rowCount++;
         }
-        if (showQr && (!sessions.isEmpty() || !passwordSessions.isEmpty() || bots != null && !bots.isEmpty())) {
-            qrCodeDividerRow = rowCount++;
+        if (currentType == TYPE_DEVICES) qrCodeDividerRow = rowCount++;
+        if (showQr) {
             qrCodeRow = rowCount++;
+            qrCodeEndDividerRow = rowCount++;
         }
 
 
@@ -884,10 +914,6 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             otherSessionsTerminateDetail = rowCount++;
         }
 
-        if (showQr && qrCodeRow < 0) {
-            qrCodeDividerRow = rowCount++;
-            qrCodeRow = rowCount++;
-        }
         if (ttlDays > 0) {
             ttlHeaderRow = rowCount++;
             ttlRow = rowCount++;
@@ -1131,7 +1157,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                         privacyCell.setText(getString(R.string.TerminateWebSessionInfo));
                     } else if (position == passwordSessionsDetailRow) {
                         privacyCell.setText(getString(R.string.LoginAttemptsInfo));
-                    } else if (position == qrCodeDividerRow || position == ttlDivideRow) {
+                    } else if (position == qrCodeDividerRow || position == qrCodeEndDividerRow || position == ttlDivideRow) {
                         privacyCell.setText("");
                         privacyCell.setFixedSize(12);
                     }
@@ -1191,6 +1217,8 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                 return Objects.hash(0, 2);
             } else if (position == passwordSessionsDetailRow) {
                 return Objects.hash(0, 3);
+            } else if (position == qrCodeEndDividerRow) {
+                return Objects.hash(0, 15);
             } else if (position == qrCodeDividerRow) {
                 return Objects.hash(0, 4);
             } else if (position == ttlDivideRow) {
@@ -1238,7 +1266,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             if (position == recentSessionRow) return VIEW_TYPE_RECENT_SESSION;
             if (position == terminateAllSessionsRow) {
                 return VIEW_TYPE_TEXT;
-            } else if (position == terminateAllSessionsDetailRow || position == otherSessionsTerminateDetail || position == passwordSessionsDetailRow || position == qrCodeDividerRow || position == ttlDivideRow) {
+            } else if (position == terminateAllSessionsDetailRow || position == otherSessionsTerminateDetail || position == passwordSessionsDetailRow || position == qrCodeDividerRow || position == qrCodeEndDividerRow || position == ttlDivideRow) {
                 return VIEW_TYPE_INFO;
             } else if (position == currentSessionSectionRow || position == otherSessionsSectionRow || position == passwordSessionsSectionRow || position == ttlHeaderRow) {
                 return VIEW_TYPE_HEADER;
@@ -1384,15 +1412,15 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                 }
                 openCameraScanActivity();
             });
-            content.addView(buttonTextView, new LinearLayout.LayoutParams(-1, -2));
             textView = new LinkSpanDrawable.LinksTextView(context);
             textView.setGravity(Gravity.CENTER);
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteGrayText);
             ThemeBind.linkTextColor(textView, Theme.key_windowBackgroundWhiteLinkText);
             ThemeBind.highlightColor(textView, Theme.key_windowBackgroundWhiteLinkSelection);
-            textView.setPadding(dp(8), dp(6), dp(8), dp(2));
+            textView.setPadding(dp(8), dp(2), dp(8), dp(6));
             content.addView(textView, new LinearLayout.LayoutParams(-1, -2));
+            content.addView(buttonTextView, new LinearLayout.LayoutParams(-1, -2));
             String text = getString(R.string.AuthAnotherClientInfo4);
             SpannableStringBuilder spanned = new SpannableStringBuilder(text);
             int index1 = text.indexOf('*');
