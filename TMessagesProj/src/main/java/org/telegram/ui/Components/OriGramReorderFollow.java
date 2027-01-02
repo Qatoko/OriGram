@@ -19,6 +19,23 @@ public final class OriGramReorderFollow implements View.OnAttachStateChangeListe
     private final OriGramGestureFollow x = new OriGramGestureFollow(0f, .5f, value -> redraw());
     private final OriGramGestureFollow y = new OriGramGestureFollow(0f, .5f, value -> redraw());
 
+    /** The same center zone and accent outline in every menu layout editor. */
+    public static boolean isMergeTarget(View target, float x, float y) {
+        return target.getWidth() > 0 && target.getHeight() > 0
+                && Math.abs(x - (target.getLeft() + target.getRight()) / 2f) <= target.getWidth() * .46f
+                && Math.abs(y - (target.getTop() + target.getBottom()) / 2f) <= target.getHeight() * .30f;
+    }
+
+    public static void drawDropOutline(android.graphics.Canvas canvas, android.graphics.Paint paint,
+                                       View target, int accent, float inset, float radius) {
+        if (target.getWidth() <= inset * 2 || target.getHeight() <= inset * 2) return;
+        paint.setColor(accent);
+        paint.setStyle(android.graphics.Paint.Style.STROKE);
+        paint.setStrokeWidth(org.telegram.messenger.AndroidUtilities.dp(2));
+        canvas.drawRoundRect(inset, inset, target.getWidth() - inset, target.getHeight() - inset, radius, radius, paint);
+        paint.setStyle(android.graphics.Paint.Style.FILL);
+    }
+
     private void redraw() {
         if (list != null && list.isAttachedToWindow()) list.invalidate();
     }
