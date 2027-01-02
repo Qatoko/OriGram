@@ -8051,7 +8051,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         Runnable openLanguages = () -> {
             pending[0] = capture.get();
             if (pending[0] != null) {
-                options.openSwipeback(languagePage);
+                options.openSwipeback(languagePage, true);
                 options.dismiss(); // Arrow clicks do not go through the ordinary row dismissal.
             } else {
                 options.dismiss();
