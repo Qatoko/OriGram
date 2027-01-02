@@ -869,13 +869,13 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             currentSessionRow = rowCount++;
         }
         if (currentType == TYPE_DEVICES) qrCodeDividerRow = rowCount++;
+        final boolean canTerminateAll = !passwordSessions.isEmpty() || !sessions.isEmpty();
         if (showQr) {
             qrCodeRow = rowCount++;
-            qrCodeEndDividerRow = rowCount++;
+            if (!canTerminateAll) qrCodeEndDividerRow = rowCount++;
         }
 
-
-        if (!passwordSessions.isEmpty() || !sessions.isEmpty()) {
+        if (canTerminateAll) {
             terminateAllSessionsRow = rowCount++;
             terminateAllSessionsDetailRow = rowCount++;
             noOtherSessionsRow = -1;
@@ -1181,6 +1181,8 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                     }
                     break;
                 case VIEW_TYPE_SCANQR:
+                    OriGramSettingsCapsules.applyRowInsets(holder.itemView, 8,
+                            terminateAllSessionsRow == position + 1 ? OriGramSettingsCapsules.ROW_HALF_GAP_DP : 8);
                     break;
                 case VIEW_TYPE_SETTINGS:
                     ((SessionTtlRow) holder.itemView).bind();
