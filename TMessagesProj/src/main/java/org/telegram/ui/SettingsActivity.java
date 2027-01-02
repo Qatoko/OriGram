@@ -3484,7 +3484,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 value.setTypeface(AndroidUtilities.bold());
                 value.setIncludeFontPadding(false);
                 value.setGravity(Gravity.CENTER);
+                value.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
                 value.setSingleLine(true);
+                // Keep the text layout bounded to the actual shortcut width.
+                // A horizontally scrolling single-line layout can retain its
+                // old scroll offset when a long section name becomes a count.
+                value.setHorizontallyScrolling(false);
+                value.setEllipsize(TextUtils.TruncateAt.END);
                 value.setText(named ? name : "");
                 value.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
                 if (Build.VERSION.SDK_INT >= 26) value.setAutoSizeTextTypeUniformWithConfiguration(7, named ? 9 : 11, 1, TypedValue.COMPLEX_UNIT_SP);
@@ -3495,6 +3501,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
             void setValue(CharSequence text) {
                 setMetricText(value, text);
+                value.scrollTo(0, 0);
                 setContentDescription(TextUtils.isEmpty(text) ? name : name + ": " + text);
             }
             void updateColors(int fill, int text, boolean dark) {
