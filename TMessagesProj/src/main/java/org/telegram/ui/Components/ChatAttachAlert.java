@@ -6917,6 +6917,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     public boolean dispatchTouchEvent(@NonNull MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN && photoLayout != null
+                && photoLayout.gridView != null && photoLayout.gridView.getFastScroll() != null) {
+            photoLayout.gridView.getFastScroll().cancelInertia();
+        }
         if (oriGramGalleryMinimizing || oriGramGalleryExpanding) return true;
         final int action = event.getActionMasked();
         // The album menu can extend above the sheet's visible edge. Route

@@ -3107,6 +3107,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     private void resetGalleryScrollThumb() {
+        if (gridView != null && gridView.getFastScroll() != null) gridView.getFastScroll().cancelInertia();
         AndroidUtilities.cancelRunOnUIThread(hideGalleryScrollThumb);
         if (galleryScrollThumbAnimator != null) {
             galleryScrollThumbAnimator.cancel();
@@ -3856,6 +3857,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private static final int GALLERY_DIFF_LIMIT = 300;
 
     private void applyGallery(GallerySnapshot current) {
+        if (gridView.getFastScroll() != null) gridView.getFastScroll().cancelInertia();
         clearGalleryPrefetch();
         scheduleGalleryPrefetch(0);
         final GalleryAlbum oldSelected = selectedAlbumEntry;
@@ -4939,6 +4941,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 setStarsPrice(price);
             }, resourcesProvider);
         } else if (id >= 10) {
+            if (gridView.getFastScroll() != null) gridView.getFastScroll().cancelInertia();
             gridView.stopScroll();
             final int albumFirstRowTop = parentAlert.getOriGramAlbumFirstRowTop(listAdditionalH, getTopScrollOffset());
             clearGalleryPrefetch();
@@ -6405,6 +6408,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public boolean onDismiss() {
+        if (gridView != null && gridView.getFastScroll() != null) gridView.getFastScroll().cancelInertia();
         if (cameraAnimationInProgress) {
             return true;
         }
@@ -6602,6 +6606,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         }
 
         private boolean isInFastScroll;
+
+        @Override
+        public boolean supportsFastScrollInertia(RecyclerListView listView) {
+            return listView == gridView;
+        }
 
         @Override
         public void onStartFastScroll() {

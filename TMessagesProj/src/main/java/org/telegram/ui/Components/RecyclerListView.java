@@ -15,6 +15,7 @@ import static org.telegram.ui.ActionBar.Theme.multAlpha;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.TypedArray;
@@ -45,6 +46,8 @@ import android.view.MotionEvent;
 import android.view.SoundEffectConstants;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.VelocityTracker;
+import android.view.animation.DecelerateInterpolator;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.ViewPropertyAnimator;
@@ -295,6 +298,11 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
         public abstract void getPositionForScrollProgress(RecyclerListView listView, float progress, int[] position);
 
+        /** Opt in only for adapters with a continuous, pixel-based progress mapping. */
+        public boolean supportsFastScrollInertia(RecyclerListView listView) {
+            return false;
+        }
+
         public void onStartFastScroll() {
 
         }
@@ -531,6 +539,17 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         private float lastY;
         private float startDy;
         private boolean pressed;
+        private FastScrollAdapter inertialAdapter;
+        private VelocityTracker thumbVelocity;
+        private ValueAnimator thumbCoast;
+        private boolean thumbUpdatePending;
+        private final Runnable thumbUpdate = () -> {
+            thumbUpdatePending = false;
+            if (pressed && inertialAdapter == getAdapter()) {
+                getCurrentLetter(true);
+                invalidate();
+            }
+        };
         private StaticLayout letterLayout;
         private StaticLayout oldLetterLayout;
         private StaticLayout outLetterLayout;
@@ -572,7 +591,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         Runnable hideFloatingDateRunnable = new Runnable() {
             @Override
             public void run() {
-                if (pressed) {
+                if (isPressed()) {
                     AndroidUtilities.cancelRunOnUIThread(hideFloatingDateRunnable);
                     AndroidUtilities.runOnUIThread(hideFloatingDateRunnable, 4000);
                 } else {
@@ -684,7 +703,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 return;
             }
             final float alpha = Math.max(0f, Math.min(1f, progress));
-            final boolean visible = alpha > .5f || pressed && alpha > 0f;
+            final boolean visible = alpha > .5f || isPressed() && alpha > 0f;
             if (externalVisibilityProgress && viewAlpha == alpha && isVisible == visible) return;
             externalVisibilityProgress = true;
             isVisible = visible;
@@ -693,15 +712,106 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             super.setAlpha(alpha);
         }
 
+        private void flushThumbUpdate() {
+            if (thumbUpdatePending) {
+                removeCallbacks(thumbUpdate);
+                thumbUpdate.run();
+            }
+        }
+
+        private void recycleThumbVelocity() {
+            if (thumbVelocity != null) {
+                thumbVelocity.recycle();
+                thumbVelocity = null;
+            }
+        }
+
+        /** Finish the adapter's fast-scroll session exactly once, including a coast. */
+        private void finishThumbSession(FastScrollAdapter session) {
+            inertialAdapter = null;
+            lastUpdateTime = System.currentTimeMillis();
+            invalidate();
+            if (session != null) {
+                session.onFinishFastScroll(RecyclerListView.this);
+            }
+            showFloatingDate();
+        }
+
+        public void cancelInertia() {
+            if (thumbCoast != null) {
+                thumbCoast.cancel();
+            }
+        }
+
+        private boolean startThumbCoast(float velocity) {
+            final int track = getMeasuredHeight() - dp(24 + 30);
+            if (track <= 0 || Math.abs(velocity) < dp(220) || inertialAdapter == null
+                    || inertialAdapter != getAdapter()) {
+                return false;
+            }
+            // The thumb represents an entire gallery, not a row: limit its
+            // travel independently of how many thousands of items it contains.
+            final float speed = Math.max(-1.6f, Math.min(1.6f, velocity / track));
+            final float target = Math.max(0f, Math.min(1f, progress + speed * .14f));
+            final float distance = Math.abs(target - progress);
+            if (distance * track < dp(3)) {
+                return false;
+            }
+            final FastScrollAdapter session = inertialAdapter;
+            final ValueAnimator coast = ValueAnimator.ofFloat(progress, target);
+            thumbCoast = coast;
+            coast.setDuration(Math.max(100L, Math.min(280L,
+                    Math.round(2000f * distance / Math.abs(speed)))));
+            coast.setInterpolator(new DecelerateInterpolator());
+            coast.addUpdateListener(animation -> {
+                if (thumbCoast != coast) return;
+                if (getAdapter() != session || !isAttachedToWindow()
+                        || !isVisible || getMeasuredHeight() <= dp(24 + 30)) {
+                    coast.cancel();
+                    return;
+                }
+                progress = (float) animation.getAnimatedValue();
+                getCurrentLetter(true);
+                postInvalidateOnAnimation();
+            });
+            coast.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (thumbCoast != coast) return;
+                    thumbCoast = null;
+                    finishThumbSession(session);
+                }
+            });
+            coast.start();
+            return true;
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            cancelInertia();
+            removeCallbacks(thumbUpdate);
+            thumbUpdatePending = false;
+            recycleThumbVelocity();
+            if (pressed && inertialAdapter != null) {
+                pressed = false;
+                isMoving = false;
+                finishThumbSession(inertialAdapter);
+            }
+            super.onDetachedFromWindow();
+        }
+
         @Override
         public boolean onTouchEvent(MotionEvent event) {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                cancelInertia();
+            }
             // Once a drag starts, always deliver its terminal event to the
             // adapter even if its track becomes hidden or temporarily shrinks.
             if (!pressed && (!isVisible || thumbFollowsFloatingDate && !floatingDateVisible
                     || getMeasuredHeight() <= AndroidUtilities.dp(24 + 30))) {
                 return false;
             }
-            switch (event.getAction()) {
+            switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     float x = event.getX();
                     startY = lastY = event.getY();
@@ -721,6 +831,13 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     lastUpdateTime = System.currentTimeMillis();
                     invalidate();
                     Adapter adapter = getAdapter();
+                    if (adapter instanceof FastScrollAdapter && ((FastScrollAdapter) adapter).supportsFastScrollInertia(RecyclerListView.this)) {
+                        inertialAdapter = (FastScrollAdapter) adapter;
+                        recycleThumbVelocity();
+                        thumbVelocity = VelocityTracker.obtain();
+                        thumbVelocity.addMovement(event);
+                        RecyclerListView.this.stopScroll();
+                    }
                     showFloatingDate();
                     if (adapter instanceof FastScrollAdapter) {
                         ((FastScrollAdapter) adapter).onStartFastScroll();
@@ -730,6 +847,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     if (!pressed || getMeasuredHeight() <= AndroidUtilities.dp(24 + 30)) {
                         return true;
                     }
+                    if (thumbVelocity != null) thumbVelocity.addMovement(event);
                     if (Math.abs(event.getY() - startY) > touchSlop) {
                         isMoving = true;
                     }
@@ -750,26 +868,43 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                         } else if (progress > 1) {
                             progress = 1;
                         }
-                        getCurrentLetter(true);
-                        invalidate();
+                        if (inertialAdapter != null) {
+                            if (!thumbUpdatePending) {
+                                thumbUpdatePending = true;
+                                postOnAnimation(thumbUpdate);
+                            }
+                        } else {
+                            getCurrentLetter(true);
+                            invalidate();
+                        }
                     }
                     return true;
+                case MotionEvent.ACTION_POINTER_DOWN:
+                    // A second finger must not launch a fling from the wrong pointer.
+                    recycleThumbVelocity();
+                    return pressed;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
+                    if (!pressed) return false;
                     adapter = getAdapter();
-                    if (pressed && !isMoving && System.currentTimeMillis() - startTime < 150) {
+                    float velocity = 0f;
+                    if (thumbVelocity != null && isMoving && event.getActionMasked() == MotionEvent.ACTION_UP) {
+                        thumbVelocity.addMovement(event);
+                        thumbVelocity.computeCurrentVelocity(1000, ViewConfiguration.get(getContext()).getScaledMaximumFlingVelocity());
+                        velocity = thumbVelocity.getYVelocity();
+                    }
+                    recycleThumbVelocity();
+                    flushThumbUpdate();
+                    if (!isMoving && event.getActionMasked() == MotionEvent.ACTION_UP && System.currentTimeMillis() - startTime < 150) {
                         if (adapter instanceof FastScrollAdapter) {
                             ((FastScrollAdapter)adapter).onFastScrollSingleTap();
                         }
                     }
                     isMoving = false;
                     pressed = false;
-                    lastUpdateTime = System.currentTimeMillis();
-                    invalidate();
-                    if (adapter instanceof FastScrollAdapter) {
-                        ((FastScrollAdapter) adapter).onFinishFastScroll(RecyclerListView.this);
-                    }
-                    showFloatingDate();
+                    if (startThumbCoast(velocity)) return true;
+                    finishThumbSession(inertialAdapter != null ? inertialAdapter
+                            : adapter instanceof FastScrollAdapter ? (FastScrollAdapter) adapter : null);
                     return true;
             }
             return pressed;
@@ -1082,7 +1217,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
         @Override
         public boolean isPressed() {
-            return pressed;
+            return pressed || thumbCoast != null;
         }
 
         public void showFloatingDate() {
@@ -2330,6 +2465,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         }
 
         FastScroll fastScroll = getFastScroll();
+        if (fastScroll != null && action == MotionEvent.ACTION_DOWN) fastScroll.cancelInertia();
         if (fastScroll != null && fastScroll.isVisible && fastScroll.isMoving && (ev.getActionMasked() != MotionEvent.ACTION_UP && ev.getActionMasked() != MotionEvent.ACTION_CANCEL)) {
             return true;
         }
@@ -2492,6 +2628,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         if (fastScroll == null) {
             return;
         }
+        if (!value) fastScroll.cancelInertia();
         fastScroll.setVisibility(value ? VISIBLE : GONE);
         fastScroll.isVisible = value;
     }
@@ -2657,6 +2794,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     @Override
     public void setAdapter(Adapter adapter) {
+        if (fastScroll != null) fastScroll.cancelInertia();
         final Adapter oldAdapter = getAdapter();
         if (oldAdapter != null) {
             oldAdapter.unregisterAdapterDataObserver(observer);
