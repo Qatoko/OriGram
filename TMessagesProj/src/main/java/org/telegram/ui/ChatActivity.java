@@ -36130,7 +36130,7 @@ public class ChatActivity extends BaseFragment implements
                 autoDeletePopupWrapper.updateItems(userInfo != null ? userInfo.ttl_period : chatInfo.ttl_period);
                 optionsView = autoDeletePopupWrapper.windowLayout;
             } else if (type >= 0 || type == -1 && single && (message.isSending() || message.isEditing()
-                    || getSendMessagesHelper().oriGramCanAddMediaToPendingText(message)) && currentEncryptedChat == null) {
+                    || getSendMessagesHelper().oriGramGetUploadCaption(message) != null) && currentEncryptedChat == null) {
                 selectedObject = message;
                 selectedObjectGroup = groupedMessages;
                 fillMessageMenu(primaryMessage, icons, items, options);
