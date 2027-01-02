@@ -1766,6 +1766,24 @@ public class MessagesStorage extends BaseController {
                                 AndroidUtilities.runOnUIThread(() -> getMessagesController().doDeleteShowOnceTask(taskId, dialogId, mid));
                                 break;
                             }
+                            case SendMessagesHelper.ORIGRAM_PENDING_CAPTION_TASK: {
+                                try {
+                                    final int version = data.readInt32(true);
+                                    if (version != 1) break;
+                                    final long dialogId = data.readInt64(true);
+                                    final long randomId = data.readInt64(true);
+                                    final boolean noWebpage = data.readBool(true);
+                                    final String original = data.readString(true);
+                                    final byte[] originalEntities = data.readByteArray(true);
+                                    final String caption = data.readString(true);
+                                    final byte[] entities = data.readByteArray(true);
+                                    restoreOriGramCaptionTask(taskId, dialogId, randomId, noWebpage,
+                                            original, originalEntities, caption, entities);
+                                } catch (Exception e) {
+                                    FileLog.e(e);
+                                }
+                                break;
+                            }
                         }
                         data.reuse();
                     }
@@ -1775,6 +1793,59 @@ public class MessagesStorage extends BaseController {
                 checkSQLException(e);
             }
         });
+    }
+
+    // Executed on the storage queue while recovering native pending tasks.
+    // The random-ID mapping is authoritative even if the local ID changed
+    // before the process was stopped.
+    private void restoreOriGramCaptionTask(long taskId, long dialogId, long randomId,
+            boolean noWebpage, String original, byte[] originalEntities,
+            String caption, byte[] entities) {
+        SQLiteCursor row = null;
+        try {
+            row = database.queryFinalized(
+                    "SELECT m.data, m.mid, m.date, m.send_state, m.read_state FROM randoms_v2 AS r " +
+                    "INNER JOIN messages_v2 AS m ON r.mid = m.mid AND r.uid = m.uid " +
+                    "WHERE r.random_id = ? AND r.uid = ? LIMIT 1", randomId, dialogId);
+            if (!row.next()) return;
+            final NativeByteBuffer messageData = row.byteBufferValue(0);
+            if (messageData == null) return;
+            final TLRPC.Message message;
+            try {
+                message = TLRPC.Message.TLdeserialize(messageData, messageData.readInt32(true), true);
+                if (message == null) return;
+                message.readAttachPath(messageData, getUserConfig().clientUserId);
+            } finally {
+                messageData.reuse();
+            }
+            message.id = row.intValue(1);
+            message.date = row.intValue(2);
+            message.send_state = row.intValue(3);
+            MessageObject.setUnreadFlags(message, row.intValue(4));
+            message.random_id = randomId;
+            message.dialog_id = dialogId;
+            row.dispose();
+            row = null;
+            final ArrayList<TLGen_User> users = new ArrayList<>();
+            final ArrayList<TLGen_Chat> chats = new ArrayList<>();
+            final ArrayList<Long> usersToLoad = new ArrayList<>();
+            final ArrayList<Long> chatsToLoad = new ArrayList<>();
+            if (DialogObject.isUserDialog(dialogId)) usersToLoad.add(dialogId);
+            else if (DialogObject.isChatDialog(dialogId)) chatsToLoad.add(-dialogId);
+            addUsersAndChatsFromMessage(message, usersToLoad, chatsToLoad, null);
+            if (!usersToLoad.isEmpty()) getUsersInternal(usersToLoad, users);
+            if (!chatsToLoad.isEmpty()) getChatsInternal(TextUtils.join(",", chatsToLoad), chats);
+            AndroidUtilities.runOnUIThread(() -> {
+                getMessagesController().putUsers(users, true);
+                getMessagesController().putChats(chats, true);
+                getSendMessagesHelper().oriGramRestorePendingCaption(taskId, dialogId, randomId,
+                        noWebpage, original, originalEntities, caption, entities, message);
+            });
+        } catch (Exception e) {
+            checkSQLException(e);
+        } finally {
+            if (row != null) row.dispose();
+        }
     }
 
     public void saveChannelPts(long channelId, int pts) {
