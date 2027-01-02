@@ -457,7 +457,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private final float[] effectFill = new float[EFFECT_LABELS.length];
         private final float[] selectionFill = new float[EFFECT_LABELS.length];
         private final OriGramPreviewEditor.TabStrip tabStrip;
-        private final GradientDrawable stripSurface = new GradientDrawable();
         private ValueAnimator tabColorAnimator;
         private float commonFill;
         private final ScrollView scroll;
@@ -700,10 +699,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             if (target < 0) return;
             applyTabColorFrame();
             resetButton.setActive(resetMode);
-        }
-
-        private int tabSurfaceColor() {
-            return org.telegram.ui.Components.OriGramSettingsCapsules.sectionSurfaceColor(getResourceProvider());
         }
 
         @Override public void updateColors() {
