@@ -7974,6 +7974,127 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 && group.pollIndexes.size() == size && group.livePhotoIndexes.size() == size;
     }
 
+    // An album is still one pending send. Remove only a simple main-file
+    // upload, not an item with a conversion or uploadMedia callback in flight.
+    private DelayedMessage oriGramFindRemovableAlbumItem(MessageObject selected) {
+        final DelayedMessage group = oriGramFindReorderableAlbum(selected);
+        if (group == null || group.messages.size() <= 2) return null;
+        final TLMethod_messages_sendMultiMedia request = (TLMethod_messages_sendMultiMedia) group.sendRequest;
+        int index = -1;
+        for (int i = 0; i < group.messages.size(); i++) {
+            if (group.messages.get(i).random_id == selected.messageOwner.random_id) { index = i; break; }
+        }
+        if (index < 0) return null;
+        final MessageObject object = group.messageObjects.get(index);
+        final TLGen_InputSingleMedia item = request.multi_media.get(index);
+        if (object.type != MessageObject.TYPE_PHOTO || object.messageOwner.ttl != 0
+                || !(item.media instanceof TLRPC.TL_inputMediaUploadedPhoto)
+                || item.media.file != null || item.media.ttl_seconds != 0
+                || uploadMessages.get(object.getId()) != object.messageOwner || isSendingMessage(object.getId())) return null;
+        final Object mapped = group.extraHashMap.get(object);
+        if (!(mapped instanceof String)) return null;
+        final String key = (String) mapped;
+        if (key.startsWith("http") || group.extraHashMap.get(key) != item.media) return null;
+        final ArrayList<DelayedMessage> pending = delayedMessages.get(key);
+        if (pending == null || java.util.Collections.frequency(pending, group) != 1) return null;
+        for (MessageObject other : group.messageObjects) {
+            if (other != object && key.equals(group.extraHashMap.get(other))) return null;
+        }
+        // Keep the shared caption if its owner is removed. Multiple captions
+        // are independent and are not silently merged.
+        if (!TextUtils.isEmpty(item.message)) {
+            for (int i = 0; i < request.multi_media.size(); i++) {
+                if (i != index && !TextUtils.isEmpty(request.multi_media.get(i).message)) return null;
+            }
+        }
+        return group;
+    }
+
+    public boolean oriGramCanRemoveUploadingAlbumItem(MessageObject selected) {
+        return oriGramFindRemovableAlbumItem(selected) != null;
+    }
+
+    public boolean oriGramRemoveUploadingAlbumItem(MessageObject selected) {
+        final DelayedMessage group = oriGramFindRemovableAlbumItem(selected);
+        if (group == null) return false;
+        final TLMethod_messages_sendMultiMedia request = (TLMethod_messages_sendMultiMedia) group.sendRequest;
+        int index = -1;
+        for (int i = 0; i < group.messages.size(); i++) {
+            if (group.messages.get(i).random_id == selected.messageOwner.random_id) { index = i; break; }
+        }
+        if (index < 0) return false;
+        final MessageObject removed = group.messageObjects.get(index);
+        final TLGen_InputSingleMedia removedItem = request.multi_media.get(index);
+        final String key = (String) group.extraHashMap.get(removed);
+        final ArrayList<DelayedMessage> pending = delayedMessages.get(key);
+        // Detach just this consumer. Shared file transfers must keep running.
+        pending.remove(group);
+        if (pending.isEmpty()) delayedMessages.remove(key);
+        group.extraHashMap.remove(removed);
+        group.extraHashMap.remove(key);
+        group.extraHashMap.remove(key + "_i");
+        group.extraHashMap.remove(key + "_t");
+        group.extraHashMap.remove(key + "_ct");
+        group.messageObjects.remove(index);
+        group.messages.remove(index);
+        group.originalPaths.remove(index);
+        group.parentObjects.remove(index);
+        group.inputMedias.remove(index);
+        group.locations.remove(index);
+        group.httpLocations.remove(index);
+        group.videoEditedInfos.remove(index);
+        group.pollIndexes.remove(index);
+        group.livePhotoIndexes.remove(index);
+        request.multi_media.remove(index);
+        if (group.oriGramAlbumOrder != null) {
+            group.oriGramAlbumOrder.remove(Long.valueOf(removed.messageOwner.random_id));
+        }
+        if (group.obj == removed) group.obj = null;
+        final ArrayList<TLRPC.Message> changed = new ArrayList<>();
+        final ArrayList<MessageObject> changedObjects = new ArrayList<>();
+        if (group.finalGroupMessage == removed.getId()) {
+            final MessageObject last = group.messageObjects.get(group.messageObjects.size() - 1);
+            group.finalGroupMessage = last.getId();
+            if (last.messageOwner.params == null) last.messageOwner.params = new HashMap<>();
+            last.messageOwner.params.put("final", "1");
+            changed.add(last.messageOwner);
+        }
+        if (!TextUtils.isEmpty(removedItem.message)) {
+            int target = 0;
+            if (group.oriGramAlbumOrder != null && !group.oriGramAlbumOrder.isEmpty()) {
+                final long first = group.oriGramAlbumOrder.get(0);
+                for (int i = 0; i < group.messages.size(); i++) {
+                    if (group.messages.get(i).random_id == first) { target = i; break; }
+                }
+            }
+            final TLGen_InputSingleMedia item = request.multi_media.get(target);
+            final MessageObject object = group.messageObjects.get(target);
+            item.message = removedItem.message;
+            item.entities = removedItem.entities == null ? new ArrayList<>() : new ArrayList<>(removedItem.entities);
+            if (item.entities.isEmpty()) item.flags &= ~1;
+            else item.flags |= 1;
+            object.messageOwner.message = item.message;
+            object.messageOwner.entities = new ArrayList<>(item.entities);
+            if (item.entities.isEmpty()) object.messageOwner.flags &= ~128;
+            else object.messageOwner.flags |= 128;
+            object.caption = null;
+            object.generateCaption();
+            object.forceUpdate = true;
+            if (!changed.contains(object.messageOwner)) changed.add(object.messageOwner);
+            changedObjects.add(object);
+        }
+        removeFromUploadingMessages(removed.getId(), false);
+        if (!changed.isEmpty()) getMessagesStorage().putMessages(changed, false, true, false, 0, 0, 0);
+        final ArrayList<Integer> ids = new ArrayList<>();
+        ids.add(removed.getId());
+        getMessagesController().deleteMessages(ids, null, null, group.peer, 0, false, ChatActivity.MODE_DEFAULT);
+        if (!changedObjects.isEmpty()) {
+            getNotificationCenter().postNotificationName(NotificationCenter.replaceMessagesObjects, group.peer, changedObjects);
+        }
+        sendReadyToSendGroup(group, false, true);
+        return true;
+    }
+
     public boolean oriGramCanReorderUploadingAlbum(MessageObject object) {
         return oriGramFindReorderableAlbum(object) != null;
     }
