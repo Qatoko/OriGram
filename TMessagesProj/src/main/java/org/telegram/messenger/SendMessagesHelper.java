@@ -993,6 +993,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     public void cleanup() {
         for (OriGramPendingTextEdit state : oriGramPendingTextEdits.values()) state.cancelled = true;
         oriGramPendingTextEdits.clear();
+        for (OriGramPendingTextEdit state : oriGramOpenedTextEdits.values()) {
+            state.cancelled = true;
+            state.pendingMediaEdit = null;
+        }
+        oriGramOpenedTextEdits.clear();
         delayedMessages.clear();
         unsentMessages.clear();
         sendingMessages.clear();
@@ -3087,6 +3092,17 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
     public void editMessage(MessageObject messageObject, TLRPC.TL_inputPollAnswer pollToAddOptionMessageObject, TLRPC.TL_photo photo, VideoEditedInfo videoEditedInfo, TLRPC.TL_document document, String path, TLRPC.PhotoSize cover, HashMap<String, String> params, boolean retry, boolean hasMediaSpoilers, Object parentObject) {
         if (messageObject == null) {
+            return;
+        }
+        // A text send may be acknowledged while its replacement is being
+        // prepared. Wait for the original send's storage/ID transition.
+        final OriGramPendingTextEdit pendingText = retry ? null : oriGramFindPendingTextMediaEdit(messageObject);
+        if (pendingText != null) {
+            if (pollToAddOptionMessageObject == null && (photo != null ^ document != null)
+                    && oriGramQueuePendingTextMedia(pendingText, messageObject, photo, document,
+                        videoEditedInfo, path, cover, params, hasMediaSpoilers, parentObject)) return;
+            Toast.makeText(ApplicationLoader.applicationContext,
+                    OriGramSettingsStrings.ogText("upload_caption_expired"), Toast.LENGTH_SHORT).show();
             return;
         }
         // Never feed an outgoing temporary ID into messages.editMessage.
@@ -7771,6 +7787,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         boolean submitted;
         String editedText;
         ArrayList<TLRPC.MessageEntity> editedEntities;
+        TLRPC.Message confirmedMessage;
+        Utilities.Callback<MessageObject> pendingMediaEdit;
 
         OriGramPendingTextEdit(MessageObject object, TLRPC.TL_messages_sendMessage request) {
             randomId = request.random_id;
@@ -7781,6 +7799,61 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     private final HashMap<Long, OriGramPendingTextEdit> oriGramPendingTextEdits = new HashMap<>();
+    // A picker can outlive the local-ID to server-ID transition. Weak keys
+    // retain only the state of message objects still held by the editor/UI.
+    private final java.util.WeakHashMap<MessageObject, OriGramPendingTextEdit> oriGramOpenedTextEdits = new java.util.WeakHashMap<>();
+
+    private OriGramPendingTextEdit oriGramFindPendingTextMediaEdit(MessageObject object) {
+        if (object == null || object.messageOwner == null || object.currentAccount != currentAccount
+                || Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) return null;
+        OriGramPendingTextEdit state = oriGramPendingTextEdits.get(object.messageOwner.random_id);
+        if (state == null) state = oriGramOpenedTextEdits.get(object);
+        if (state == null || state.dialogId != object.getDialogId()) return null;
+        // Once the live object has the server ID, normal editing can resume.
+        if (state.serverId > 0 && object.getId() == state.serverId) return null;
+        if (object.getId() >= 0 && state.serverId > 0) return null;
+        return state;
+    }
+
+    public boolean oriGramCanAddMediaToPendingText(MessageObject object) {
+        if (object == null || !object.isMediaEmpty()) return false;
+        final OriGramPendingTextEdit state = oriGramFindPendingTextMediaEdit(object);
+        return state != null && !state.cancelled && !state.submitted;
+    }
+
+    private boolean oriGramQueuePendingTextMedia(OriGramPendingTextEdit state, MessageObject selected,
+            TLRPC.TL_photo photo, TLRPC.TL_document document, VideoEditedInfo videoInfo,
+            String path, TLRPC.PhotoSize cover, HashMap<String, String> params, boolean spoiler, Object parent) {
+        if (state.cancelled || state.submitted || selected.isSendError()
+                || (photo == null) == (document == null)
+                || (state.serverId <= 0 && oriGramPendingTextEdits.get(state.randomId) != state)
+                || state.serverId > 0 && state.confirmedMessage == null) return false;
+        if (photo != null && (photo.sizes == null || photo.sizes.isEmpty())
+                || document != null && (MessageObject.isVoiceDocument(document)
+                    || MessageObject.isRoundVideoDocument(document) || MessageObject.isStickerDocument(document)
+                    || MessageObject.isAnimatedStickerDocument(document, true) || MessageObject.isVideoStickerDocument(document))
+                || videoInfo != null && (videoInfo.roundVideo || videoInfo.isSticker || videoInfo.notReadyYet)) return false;
+        final CharSequence[] caption = new CharSequence[]{selected.editingMessage == null
+                ? selected.messageOwner.message : selected.editingMessage};
+        if (caption[0] == null) caption[0] = "";
+        final ArrayList<TLRPC.MessageEntity> parsed = selected.editingMessage == null
+                ? selected.messageOwner.entities : selected.editingMessageEntities != null
+                    ? selected.editingMessageEntities : getMediaDataController().getEntities(caption, true);
+        final String text = caption[0].toString();
+        if (text.codePointCount(0, text.length()) > getMessagesController().getCaptionMaxLengthLimit()) return false;
+        final ArrayList<TLRPC.MessageEntity> entities = parsed == null ? new ArrayList<>() : new ArrayList<>(parsed);
+        final HashMap<String, String> mediaParams = params == null ? new HashMap<>() : new HashMap<>(params);
+        state.submitted = true;
+        state.pendingMediaEdit = confirmed -> {
+            confirmed.editingMessage = text;
+            confirmed.editingMessageEntities = entities;
+            // Native edit pipeline handles upload, conversion, media paths,
+            // rollback and the final messages.editMessage request.
+            editMessage(confirmed, null, photo, videoInfo, document, path, cover, mediaParams, false, spoiler, parent);
+        };
+        if (state.serverId > 0) oriGramDispatchPendingTextEdit(state);
+        return true;
+    }
 
     private OriGramPendingTextEdit oriGramTrackPendingText(TLMethod<?> request, MessageObject object, boolean scheduled) {
         if (!(request instanceof TLRPC.TL_messages_sendMessage) || scheduled
@@ -7801,22 +7874,35 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
     private void oriGramCancelPendingText(long randomId) {
         final OriGramPendingTextEdit state = oriGramPendingTextEdits.remove(randomId);
-        if (state != null) state.cancelled = true;
+        if (state != null) {
+            state.cancelled = true;
+            state.pendingMediaEdit = null;
+        }
     }
 
-    private void oriGramConfirmPendingText(OriGramPendingTextEdit state, int serverId) {
+    private void oriGramConfirmPendingText(OriGramPendingTextEdit state, TLRPC.Message confirmed) {
         if (state == null || state.cancelled || oriGramPendingTextEdits.get(state.randomId) != state) return;
         oriGramPendingTextEdits.remove(state.randomId);
-        if (serverId <= 0) {
+        if (confirmed == null || confirmed.id <= 0 || MessageObject.getDialogId(confirmed) != state.dialogId) {
             state.cancelled = true;
+            state.pendingMediaEdit = null;
             return;
         }
-        state.serverId = serverId;
+        state.serverId = confirmed.id;
+        state.confirmedMessage = confirmed;
         if (state.submitted) oriGramDispatchPendingTextEdit(state);
     }
 
     private void oriGramDispatchPendingTextEdit(OriGramPendingTextEdit state) {
-        if (state.cancelled || state.serverId <= 0 || state.editedText == null) return;
+        if (state.cancelled || state.serverId <= 0) return;
+        if (state.pendingMediaEdit != null && state.confirmedMessage != null) {
+            final Utilities.Callback<MessageObject> edit = state.pendingMediaEdit;
+            state.pendingMediaEdit = null;
+            final MessageObject confirmed = new MessageObject(currentAccount, state.confirmedMessage, true, true);
+            edit.run(confirmed);
+            return;
+        }
+        if (state.editedText == null) return;
         final TLMethod_messages_editMessage request = new TLMethod_messages_editMessage();
         request.peer = getMessagesController().getInputPeer(state.dialogId);
         request.id = state.serverId;
@@ -8261,19 +8347,22 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     public OriGramUploadCaption oriGramGetUploadCaption(MessageObject selected) {
         if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()
                 || selected == null || selected.messageOwner == null || selected.currentAccount != currentAccount
-                || selected.getId() >= 0 || !selected.isSending() || !selected.isOutOwner()
+                || selected.getId() >= 0 || selected.isSendError() || !selected.isOutOwner()
                 || selected.scheduled || selected.isEphemeral() || selected.isSecretMedia()
                 || DialogObject.isEncryptedDialog(selected.getDialogId())
                 || selected.messageOwner.fwd_from != null
                 || selected.messageOwner.random_id == 0) return null;
         if (selected.type == MessageObject.TYPE_TEXT && selected.isMediaEmpty()) {
             final OriGramPendingTextEdit state = oriGramPendingTextEdits.get(selected.messageOwner.random_id);
-            return state != null && !state.cancelled && !state.submitted
+            if (state != null && !state.cancelled && !state.submitted
                     && state.dialogId == selected.getDialogId()
-                    && TextUtils.equals(state.originalText, selected.messageOwner.message)
-                    ? new OriGramUploadCaption(selected, state) : null;
+                    && TextUtils.equals(state.originalText, selected.messageOwner.message)) {
+                oriGramOpenedTextEdits.put(selected, state);
+                return new OriGramUploadCaption(selected, state);
+            }
+            return null;
         }
-        if (selected.messageOwner.reqId != 0
+        if (!selected.isSending() || selected.messageOwner.reqId != 0
                 || (selected.type != MessageObject.TYPE_PHOTO && selected.type != MessageObject.TYPE_VIDEO
                     && selected.type != MessageObject.TYPE_FILE && selected.type != MessageObject.TYPE_MUSIC)) return null;
         if (selected.messageOwner.grouped_id != 0) return oriGramGetAlbumUploadCaption(selected);
@@ -9278,7 +9367,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                         getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer2, oldId, newMsgObj.id, newMsgObj, newMsgObj.dialog_id, 0L, existFlags, scheduled);
                                         processSentMessage(oldId);
                                         removeFromSendingMessages(oldId, scheduled);
-                                        oriGramConfirmPendingText(oriGramPendingText, newMsgObj.id);
+                                        if (oriGramPendingText != null) {
+                                            TLRPC.Message confirmed = newMsgObj;
+                                            for (TLRPC.Message item : sentMessages) {
+                                                if (item.id == newMsgObj.id) { confirmed = item; break; }
+                                            }
+                                            oriGramConfirmPendingText(oriGramPendingText, confirmed);
+                                        }
                                     });
                                 });
                             }
