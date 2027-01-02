@@ -1,5 +1,7 @@
 {
   "en": {
+    "search_full_chat": "Full chat",
+    "search_matches_only": "Matches",
     "weather_placement": "Placement",
     "weather_chat_behind": "Chats · background",
     "weather_chat_front": "Chats · foreground",
@@ -572,6 +574,8 @@
     "auto_delete_global_hint": "Applies to new chats you start."
   },
   "ru": {
+    "search_full_chat": "Весь чат",
+    "search_matches_only": "Найденные",
     "weather_placement": "Расположение",
     "weather_chat_behind": "Чаты · фон",
     "weather_chat_front": "Чаты · поверх",
