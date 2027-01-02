@@ -7810,9 +7810,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         OriGramPendingEdit state = oriGramPendingEdits.get(object.messageOwner.random_id);
         if (state == null) state = oriGramOpenedEdits.get(object);
         if (state == null || state.dialogId != object.getDialogId()) return null;
-        // Once the live object has the server ID, normal editing can resume.
-        if (state.serverId > 0 && object.getId() == state.serverId && !state.submitted) return null;
-        if (object.getId() >= 0 && state.serverId > 0 && !state.submitted) return null;
+        // Never intercept a native edit of a confirmed object. A detached
+        // editor still holding the old negative ID uses the saved state.
+        if (state.serverId > 0 && object.getId() > 0) return null;
         return state;
     }
 
@@ -10451,6 +10451,37 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         accountInstance.getSendMessagesHelper().sendMessage(params);
     }
 
+    // The rich editor must never mutate blocks owned by an outgoing request.
+    // Fail closed rather than replacing an uncopyable block with empty text.
+    public static TLGen_RichMessage oriGramCopyArticleForEdit(TLGen_RichMessage source) {
+        if (source == null || source.blocks == null) return null;
+        final TLGen_RichMessage copy = new TLGen_RichMessage();
+        copy.rtl = source.rtl;
+        try {
+            for (TL_iv.PageBlock block : source.blocks) {
+                if (block == null) return null;
+                final SerializedData output = new SerializedData();
+                SerializedData input = null;
+                try {
+                    block.serializeToStream(output);
+                    input = new SerializedData(output.toByteArray());
+                    final TL_iv.PageBlock cloned = TL_iv.PageBlock.TLdeserialize(input, input.readInt32(true), true);
+                    if (cloned == null) return null;
+                    copy.blocks.add(cloned);
+                } finally {
+                    if (input != null) input.cleanup();
+                    output.cleanup();
+                }
+            }
+            if (source.photos != null) copy.photos.addAll(source.photos);
+            if (source.documents != null) copy.documents.addAll(source.documents);
+            return copy;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
+        }
+    }
+
     public static boolean prepareEditingArticle(AccountInstance accountInstance, MessageObject editingMessageObject, ArrayList<TL_iv.PageBlock> blocks, ArrayList<TLRPC.Photo> photos, ArrayList<TLRPC.Document> documents, ArrayList<TLGen_InputUser> users, boolean rtl, BaseFragment fragment) {
         if (editingMessageObject == null || blocks == null || blocks.isEmpty()) {
             return false;
@@ -10488,10 +10519,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (!state.article || state.cancelled || state.submitted
                 || state.serverId <= 0 && oriGramPendingEdits.get(state.randomId) != state
                 || state.serverId > 0 && state.confirmedMessage == null) return false;
+        final TLGen_RichMessage frozen = oriGramCopyArticleForEdit(rich);
+        if (frozen == null) return false;
         final ArrayList<TLGen_InputUser> inputUsers = users == null ? null : new ArrayList<>(users);
         final java.lang.ref.WeakReference<BaseFragment> host = new java.lang.ref.WeakReference<>(fragment);
         state.submitted = true;
-        state.pendingMediaEdit = confirmed -> editRichMessage(confirmed, rich, inputUsers, host.get(), false);
+        state.pendingMediaEdit = confirmed -> editRichMessage(confirmed, frozen, inputUsers, host.get(), false);
         if (state.serverId > 0) oriGramDispatchPendingEdit(state);
         return true;
     }
