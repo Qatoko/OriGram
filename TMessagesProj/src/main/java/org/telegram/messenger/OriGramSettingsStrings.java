@@ -90,6 +90,24 @@ public final class OriGramSettingsStrings {
         register(R.string.OriGramSpeakMessage, "OriGramSpeakMessage", "speak_message");
         register(R.string.OriGramStopSpeech, "OriGramStopSpeech", "stop_speech");
         register(R.string.OriGramSpeechUnavailable, "OriGramSpeechUnavailable", "speech_unavailable");
+        // Interactive message actions also survive locale-filtered APKs.
+        register(R.string.OriGramFirstMessage, "OriGramFirstMessage", "first_message");
+        register(R.string.OriGramDownloadPack, "OriGramDownloadPack", "download_pack");
+        register(R.string.OriGramPackExportProgress, "OriGramPackExportProgress", "pack_export_progress");
+        register(R.string.OriGramPackExportWriting, "OriGramPackExportWriting", "pack_export_writing");
+        register(R.string.OriGramPackExportSaved, "OriGramPackExportSaved", "pack_export_saved");
+        register(R.string.OriGramPackExportFailed, "OriGramPackExportFailed", "pack_export_failed");
+        register(R.string.OriGramInlineCurrencyLoading, "OriGramInlineCurrencyLoading", "inline_currency_loading");
+        register(R.string.OriGramInlineCurrencyUnavailable, "OriGramInlineCurrencyUnavailable", "inline_currency_unavailable");
+        register(R.string.OriGramInlineCurrencySource, "OriGramInlineCurrencySource", "inline_currency_source");
+        register(R.string.OriGramInlineActionsSettings, "OriGramInlineActionsSettings", "inline_actions_settings");
+        register(R.string.OriGramInlineCurrencySetting, "OriGramInlineCurrencySetting", "inline_currency_setting");
+        register(R.string.OriGramInlineCurrencySample, "OriGramInlineCurrencySample", "inline_currency_sample");
+        register(R.string.OriGramInlineUnitsSetting, "OriGramInlineUnitsSetting", "inline_units_setting");
+        register(R.string.OriGramInlineMathSetting, "OriGramInlineMathSetting", "inline_math_setting");
+        register(R.string.OriGramInlineTimeZoneSetting, "OriGramInlineTimeZoneSetting", "inline_time_zone_setting");
+        register(R.string.OriGramInlineTimeZoneToday, "OriGramInlineTimeZoneToday", "inline_time_zone_today");
+        register(R.string.OriGramInlineTimeZoneInvalid, "OriGramInlineTimeZoneInvalid", "inline_time_zone_invalid");
         // Drawer strings must follow the in-app language even in locale-filtered APKs.
         register(R.string.OriGramDrawerTitle, "OriGramDrawerTitle", "drawer_resource_title");
         register(R.string.OriGramDrawerAddActions, "OriGramDrawerAddActions", "drawer_resource_add_actions");
