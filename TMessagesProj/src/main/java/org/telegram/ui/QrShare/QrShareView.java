@@ -3638,7 +3638,7 @@ public class QrShareView extends View {
     }
 
     /**
-     * v: open = linear time over 600 ms, close = 1 → 0 over 200 ms. One value x drives the rise (64dp), the shared
+     * v: open = linear time over 600 ms, close = 1 → 0 over 200 ms. One value x drives the card rise (32dp), the shared
      * scale (0.92 → 1 around the QR card centre; close 1 → 0.95), the fade (open x / 0.35, close x) and the halftone build.
      * Open: an iOS "smooth"-like spring (response 0.42 s, ζ 0.9); close: ease-in.
      */
@@ -3658,7 +3658,9 @@ public class QrShareView extends View {
         revealX = x;
         final boolean active = v < 1f;
         if (!active) openDone = true; // the pattern's items appear from now on (stay through the close)
-        setTranslationY(active ? Math.round(dp(64) * (1f - x)) : 0f); // whole pixels: the layer is composited unfiltered (one GPU program)
+        // Keep the full-screen backdrop and top controls at the window edge.
+        // Moving the entire view exposed a blank strip above it during the reveal.
+        setTranslationY(0f);
         // rounded screen corners while it moves: the backdrop is drawn as a rounded rect (no outline clip: one more GPU
         // program on the open); the card and the controls scale inside
         // open: opaque at 35% of the way; close: fades over the whole way (x / 0.35 kept it opaque for 80% of the
@@ -3676,8 +3678,9 @@ public class QrShareView extends View {
     }
 
     private void drawCard(Canvas c, int w) {
-        // the card rides up with the layer and scales 0.92 → 1 around its own centre on the same curve
+        // Only the card rises; the full-screen background and controls stay anchored.
         c.save();
+        if (reveal < 1f) c.translate(0f, dp(32) * (1f - revealX));
         float cs = reveal >= 1f ? 1f : revealOpening ? lerp(0.9f, 1f, revealX) : lerp(0.92f, 1f, revealX); // the card: 0.9 → 1 on the open spring
         {
             // the swap bounce (1 → 1.03 → 0.995 → 1, 320 ms) on the whole card; continues from where a previous one was
