@@ -7959,20 +7959,20 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             ArrayList<TLRPC.MessageEntity> entities) {
         final byte[] editedEntities = oriGramEntitySignature(entities);
         NativeByteBuffer data = null;
+        final SerializedData payload = new SerializedData();
         try {
-            int size = 128 + state.originalText.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
-                    + caption.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
-                    + state.originalEntities.length + editedEntities.length;
-            data = new NativeByteBuffer(size);
-            data.writeInt32(ORIGRAM_PENDING_CAPTION_TASK);
-            data.writeInt32(1);
-            data.writeInt64(state.dialogId);
-            data.writeInt64(state.randomId);
-            data.writeBool(state.noWebpage);
-            data.writeString(state.originalText);
-            data.writeByteArray(state.originalEntities);
-            data.writeString(caption);
-            data.writeByteArray(editedEntities);
+            payload.writeInt32(ORIGRAM_PENDING_CAPTION_TASK);
+            payload.writeInt32(1);
+            payload.writeInt64(state.dialogId);
+            payload.writeInt64(state.randomId);
+            payload.writeBool(state.noWebpage);
+            payload.writeString(state.originalText);
+            payload.writeByteArray(state.originalEntities);
+            payload.writeString(caption);
+            payload.writeByteArray(editedEntities);
+            final byte[] bytes = payload.toByteArray();
+            data = new NativeByteBuffer(bytes.length);
+            data.writeBytes(bytes);
             long task = getMessagesStorage().createPendingTask(data);
             if (task != 0) data = null; // storage owns the buffer
             return task;
@@ -7980,6 +7980,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             FileLog.e(e);
             return 0;
         } finally {
+            payload.cleanup();
             if (data != null) data.reuse();
         }
     }
