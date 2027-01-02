@@ -2918,6 +2918,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             appearance.setOnClickListener(v -> openInterface.run());
             CornerButton sounds = cornerButton(2, 0xFFC47992, ogText("sounds"), true, false,
                 openSounds);
+            sounds.setValue("0");
             foldersButton = cornerButton(16, 0xFF85A9D0, getString(R.string.Filters), true, false, openFolders);
             musicButton = cornerButton(22, 0xFFC47992, ogText("playlist"), true, false, openMusic);
             CornerButton albums = cornerButton(24, 0xFF5C9CD1, ogText("albums"), true, false,
@@ -3706,17 +3707,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 value = java.math.BigDecimal.valueOf(balance.amount)
                     .add(java.math.BigDecimal.valueOf(balance.nanos, 9)).stripTrailingZeros().toPlainString();
             }
-            starsButton.setValue(value.isEmpty() ? "—" : value);
+            starsButton.setValue(value.isEmpty() ? starsButton.name : value);
             if (walletButton != null) {
                 walletButton.setValue(GramWallet.getInstance(account).isStateLoaded()
-                    ? GramWallet.formatGramsBalance(GramWalletStaking.getInstance(account).getTotalBalance(), false) : "—");
+                    ? GramWallet.formatGramsBalance(GramWalletStaking.getInstance(account).getTotalBalance(), false) : walletButton.name);
             }
             if (earningsButton != null) {
                 StarsController earnings = StarsController.getTonInstance(account);
                 TL_stars.StarsAmount amount = earnings.getBalance();
                 earningsButton.setValue(earnings.balanceAvailable() && amount != null
                     ? java.math.BigDecimal.valueOf(amount.amount)
-                        .add(java.math.BigDecimal.valueOf(amount.nanos, 9)).stripTrailingZeros().toPlainString() : "—");
+                        .add(java.math.BigDecimal.valueOf(amount.nanos, 9)).stripTrailingZeros().toPlainString() : earningsButton.name);
             }
         }
 
