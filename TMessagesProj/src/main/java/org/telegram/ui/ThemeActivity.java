@@ -5317,7 +5317,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         VideoSeekIntervalCell(Context context) {
             super(context);
-            setTag(RecyclerListView.TAG_NOT_SECTION);
             slider = new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(),
                     ogText("video_seek_interval"), i -> LocaleController.formatPluralString("Seconds", values[i]),
                     i -> SharedConfig.setVideoSeekSeconds(values[i]), false, false);
