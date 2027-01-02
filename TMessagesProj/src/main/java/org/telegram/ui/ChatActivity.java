@@ -10852,6 +10852,7 @@ public class ChatActivity extends BaseFragment implements
     private void setFilterMessages(boolean filter, boolean ignoreMessageNotFound, boolean animated) {
         if (chatAdapter == null || chatAdapter.isFiltered == filter) return;
         chatAdapter.isFiltered = filter;
+        if (oriGramSearchMatchesOnly() || oriGramSearchTimelineUsed) hideFloatingDateImmediately();
         createEmptyView(true);
         if (filter) {
             updateFilteredMessages(false);
@@ -16577,7 +16578,35 @@ public class ChatActivity extends BaseFragment implements
         return chatMode == MODE_QUICK_REPLIES || chatMode == MODE_WELCOME_MESSAGES;
     }
 
+    private boolean oriGramAtSearchStartDate() {
+        if (chatAdapter == null || !chatAdapter.isFiltered || !oriGramSearchMatchesOnly()
+                || chatListView == null || chatAdapter.messagesEndRow <= chatAdapter.messagesStartRow) return false;
+        final int firstRow = reversed ? chatAdapter.messagesStartRow : chatAdapter.messagesEndRow - 1;
+        final RecyclerView.ViewHolder holder = chatListView.findViewHolderForAdapterPosition(firstRow);
+        if (holder == null) return false;
+        final View view = holder.itemView;
+        final MessageObject msg = ChatCells.getMessageObject(view);
+        return msg != null && msg.isDateObject && view.getY() + view.getHeight() > chatListViewPaddingTop;
+    }
+
+    private void hideFloatingDateImmediately() {
+        if (floatingDateView == null) return;
+        if (floatingDateAnimation != null) {
+            final AnimatorSet old = floatingDateAnimation;
+            floatingDateAnimation = null;
+            old.cancel();
+        }
+        floatingDateView.setTag(null);
+        floatingDateView.setAlpha(0f);
+        floatingDateViewOffset = 0f;
+        currentFloatingDateOnScreen = false;
+    }
+
     private void showFloatingDateView(boolean scroll) {
+        if (oriGramAtSearchStartDate()) {
+            hideFloatingDateImmediately();
+            return;
+        }
         if (floatingDateView == null || isQuickRepliesOrWelcomeMessagesMode() || floatingDateOverLongVoice) {
             return;
         }
@@ -19661,7 +19690,12 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
         }
-        if (minDateChild != null) {
+        if (oriGramAtSearchStartDate()) {
+            // At the oldest visible search result there is no preceding day.
+            // Keep the actual date cell and never show a second floating copy.
+            if (minDateChild != null) minDateChild.setAlpha(1f);
+            hideFloatingDateImmediately();
+        } else if (minDateChild != null) {
             // the floating date rests dp(4) above the list's clip (its translation below), so the list's date hands over on that line
             final float dateClipTop = clipTop - dp(4);
             boolean showFloatingView = false;
@@ -19669,7 +19703,7 @@ public class ChatActivity extends BaseFragment implements
                 if (minDateChild.getAlpha() != 1.0f) {
                     minDateChild.setAlpha(1.0f);
                 }
-                if (chatListView.getChildAdapterPosition(minDateChild) == chatAdapter.messagesStartRow + (reversed ? 0 : messages.size() - 1)) {
+                if (chatListView.getChildAdapterPosition(minDateChild) == (reversed ? chatAdapter.messagesStartRow : chatAdapter.messagesEndRow - 1)) {
                     if (minDateChild.getAlpha() != 1.0f) {
                         minDateChild.setAlpha(1.0f);
                     }
@@ -19691,7 +19725,7 @@ public class ChatActivity extends BaseFragment implements
             }
             float offset = minDateChild.getY() + minDateChild.getMeasuredHeight() - dateClipTop;
             if (offset > floatingDateView.getMeasuredHeight() && offset < floatingDateView.getMeasuredHeight() * 2) {
-                if (chatListView.getChildAdapterPosition(minDateChild) == chatAdapter.messagesStartRow + (reversed ? 0 : messages.size() - 1)) {
+                if (chatListView.getChildAdapterPosition(minDateChild) == (reversed ? chatAdapter.messagesStartRow : chatAdapter.messagesEndRow - 1)) {
                     showFloatingView = false;
                     if (minDateChild.getAlpha() != 1.0f) {
                         minDateChild.setAlpha(1.0f);
