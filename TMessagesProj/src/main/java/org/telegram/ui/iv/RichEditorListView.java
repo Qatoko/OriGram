@@ -5063,7 +5063,7 @@ public class RichEditorListView extends UniversalRecyclerView {
                 && target.media.state == MediaUploadState.STATE_EMPTY ? remaining + 1 : remaining;
     }
 
-    private void showArticleAttachmentError() {
+    void showArticleAttachmentError() {
         android.widget.Toast.makeText(getContext(), getString(R.string.AccessError), android.widget.Toast.LENGTH_SHORT).show();
     }
 
@@ -5260,7 +5260,7 @@ public class RichEditorListView extends UniversalRecyclerView {
             }
             @Override public void onError() {
                 uploaders.remove(media);
-                failMediaUpload(media);
+                retainArticleUploadForOutbox(media);
             }
         });
         uploaders.put(media, uploader);
@@ -5375,7 +5375,7 @@ public class RichEditorListView extends UniversalRecyclerView {
             @Override
             public void onError() {
                 uploaders.remove(media);
-                failMediaUpload(media);
+                retainArticleUploadForOutbox(media);
             }
         });
         uploaders.put(media, uploader);
@@ -5867,6 +5867,20 @@ public class RichEditorListView extends UniversalRecyclerView {
         return null;
     }
 
+    private void retainArticleUploadForOutbox(MediaUploadState media) {
+        if (isReadableArticleFile(media.localPath)) {
+            // Network errors must not remove attachments from the article.
+            // They can be retried by the persistent outgoing-message queue.
+            media.state = MediaUploadState.STATE_UPLOADING;
+            media.progress = 0f;
+            final BlockRow owner = activeMediaOwner(media);
+            if (owner != null) refreshMediaCell(owner);
+            delegate.onContentChanged();
+        } else {
+            failMediaUpload(media);
+        }
+    }
+
     private void failMediaUpload(MediaUploadState media) {
         media.state = MediaUploadState.STATE_ERROR;
         if (replacements.remove(media) == null) {
@@ -5960,7 +5974,7 @@ public class RichEditorListView extends UniversalRecyclerView {
             @Override
             public void onError() {
                 uploaders.remove(media);
-                failMediaUpload(media);
+                retainArticleUploadForOutbox(media);
             }
         });
         uploaders.put(media, uploader);
@@ -7216,6 +7230,10 @@ public class RichEditorListView extends UniversalRecyclerView {
         return false;
     }
 
+
+    boolean hasLocalArticlePreparation() {
+        return externalDocumentCopying || !converters.isEmpty();
+    }
 
     /**
      * Snapshot an article without waiting for network uploads. Only local
