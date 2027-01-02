@@ -1925,15 +1925,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void openMosaicWallet() {
-        if (!getMessagesController().config.walletAvailable.get()) {
-            if (getParentActivity() != null) {
-                showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
-                    .setTitle(getString(R.string.WalletAttachMoney))
-                    .setMessage(getString(R.string.WalletStakingErrorWalletUnavailable))
-                    .setPositiveButton(getString(R.string.OK), null).create());
-            }
-            return;
-        }
+        // The server remains authoritative for wallet state and transactions.
         presentSettingFragment(new WalletActivity());
     }
 
@@ -3716,8 +3708,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
             starsButton.setValue(value.isEmpty() ? "—" : value);
             if (walletButton != null) {
-                boolean available = MessagesController.getInstance(account).config.walletAvailable.get();
-                walletButton.setValue(available && GramWallet.getInstance(account).isStateLoaded()
+                walletButton.setValue(GramWallet.getInstance(account).isStateLoaded()
                     ? GramWallet.formatGramsBalance(GramWalletStaking.getInstance(account).getTotalBalance(), false) : "—");
             }
             if (earningsButton != null) {
