@@ -787,6 +787,15 @@ public class ChatActivityEnterView extends FrameLayout implements
     private boolean destroyed;
 
     private MessageObject editingMessageObject;
+    private SendMessagesHelper.OriGramUploadCaption oriGramEditingUploadCaption;
+
+    public void setOriGramEditingUploadCaption(SendMessagesHelper.OriGramUploadCaption snapshot) {
+        oriGramEditingUploadCaption = snapshot;
+    }
+
+    public boolean isOriGramEditingUploadCaption(MessageObject target) {
+        return oriGramEditingUploadCaption != null && oriGramEditingUploadCaption.getMessageObject() == target;
+    }
     private boolean editingCaption;
     private OriGramEditDrafts.Session oriGramEditDraft;
     private final Runnable oriGramSaveEdit = this::rememberOriGramEditDraft;
@@ -13525,6 +13534,18 @@ public class ChatActivityEnterView extends FrameLayout implements
             return;
         }
         ArrayList<TLRPC.MessageEntity> entities = MediaDataController.getInstance(currentAccount).getEntities(message, supportsSendingNewEntities());
+        if (isOriGramEditingUploadCaption(editingMessageObject)) {
+            // An upload is not a server message yet. Never send editMessage for
+            // its temporary ID or create a second send request.
+            final SendMessagesHelper.OriGramUploadCaption snapshot = oriGramEditingUploadCaption;
+            if (SendMessagesHelper.getInstance(currentAccount).oriGramApplyUploadCaption(snapshot, message[0].toString(), entities)) {
+                setEditingMessageObject(null, null, false);
+            } else if (parentFragment != null) {
+                BulletinFactory.of(parentFragment).createErrorBulletin(
+                        org.telegram.messenger.OriGramSettingsStrings.ogText("upload_caption_expired")).show();
+            }
+            return;
+        }
         if (!TextUtils.equals(message[0], editingMessageObject.messageText) || entities != null && !entities.isEmpty() || !editingMessageObject.messageOwner.entities.isEmpty() || editingMessageObject.messageOwner.media instanceof TLRPC.TL_messageMediaWebPage) {
             editingMessageObject.editingMessage = message[0];
             editingMessageObject.editingMessageEntities = entities;
@@ -17014,6 +17035,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (audioToSend != null || videoToSendMessageObject != null || editingMessageObject == messageObject) {
             return;
         }
+        if (!isOriGramEditingUploadCaption(messageObject)) oriGramEditingUploadCaption = null;
         if (oriGramEditDraft != null) {
             // Explicit exit from edit mode discards; switching directly to another edit suspends it.
             if (messageObject == null) oriGramEditDraft.discard();
@@ -17054,6 +17076,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
 
             doneButton.setOnLongClickListener(v -> {
+                if (isOriGramEditingUploadCaption(messageObject)) return false;
                 if (messageObject.isMediaEmpty()) return false;
                 if (messageEditText == null || TextUtils.isEmpty(messageEditText.getTextToUse())) return false;
                 if (groupedMessages != null && (!groupedMessages.hasCaption || groupedMessages.isDocuments)) return false;
