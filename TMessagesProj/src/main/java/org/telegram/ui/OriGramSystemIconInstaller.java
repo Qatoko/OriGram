@@ -340,9 +340,10 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     // Shared badge for navigation buttons that are not GlassTabViews.
-    private static final java.util.WeakHashMap<android.view.View, NavigationBadge> navigationBadges = new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<android.view.View, java.lang.ref.WeakReference<NavigationBadge>> navigationBadges = new java.util.WeakHashMap<>();
     private static final android.view.View.OnLayoutChangeListener badgeLayout = (v, l, t, right, bottom, ol, ot, oright, obottom) -> {
-        NavigationBadge badge = navigationBadges.get(v);
+        java.lang.ref.WeakReference<NavigationBadge> reference = navigationBadges.get(v);
+        NavigationBadge badge = reference == null ? null : reference.get();
         if (badge != null) badge.place(v);
     };
 
@@ -379,7 +380,8 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     /** Do not replace the target's icon, ripple, background or click listener. */
     public static void setNavigationBadge(android.view.View target, boolean visible, Theme.ResourcesProvider provider) {
         if (target == null) return;
-        NavigationBadge badge = navigationBadges.get(target);
+        java.lang.ref.WeakReference<NavigationBadge> reference = navigationBadges.get(target);
+        NavigationBadge badge = reference == null ? null : reference.get();
         if (!visible) {
             if (badge != null) {
                 target.getOverlay().remove(badge);
@@ -390,7 +392,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         }
         if (badge == null) {
             badge = new NavigationBadge();
-            navigationBadges.put(target, badge);
+            navigationBadges.put(target, new java.lang.ref.WeakReference<>(badge));
             target.getOverlay().add(badge);
             target.addOnLayoutChangeListener(badgeLayout);
         }
