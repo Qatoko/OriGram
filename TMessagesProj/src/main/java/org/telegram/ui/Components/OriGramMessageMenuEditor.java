@@ -1068,7 +1068,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             boolean enabled = position < activeCount;
             boolean compact = spanSize(position) < GRID_SPANS;
             holder.itemView.setTag(e.key);
-            String label = e == REACTION_ENTRY ? localized("Реакции", "Reactions") : displayLabel(e, overflow);
+            CharSequence label = e == REACTION_ENTRY ? localized("Реакции", "Reactions") : displayLabel(e, overflow);
             holder.action.setText(label);
             holder.action.setLabelIcon(e.icon);
             holder.action.setChecked(enabled);
@@ -1230,10 +1230,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private final java.util.HashMap<String, String> horizontal = new java.util.HashMap<>();
     private RecyclerView.ViewHolder groupingDrag;
     private String groupCandidate, pendingGroup;
-    private boolean groupReady, groupReleased;
+    private boolean groupReleased, groupCancelled;
     private float dragTouchX, dragTouchY, groupStartX, groupStartY;
 
-    private final Paint groupHintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final LinearLayout root, panel, additions;
     private final ScrollView additionsScroll;
     private int maxBodyHeight = Integer.MAX_VALUE;
@@ -2018,14 +2017,17 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     quickKey = lastTapKey = null;
                     quickHorizontal = false;
                     finishQuickMotion(false);
-                    if (type == MotionEvent.ACTION_MOVE) updateGroupCandidate(groupingDrag);
-                    else if (type == MotionEvent.ACTION_UP) {
-                        pendingGroup = findGroupCandidate(groupingDrag);
-                        groupReleased = true;
-                        clearGroupHint();
-                    } else if (type == MotionEvent.ACTION_CANCEL) {
+                    if (type == MotionEvent.ACTION_CANCEL || type == MotionEvent.ACTION_POINTER_DOWN
+                            || event.getPointerCount() != 1) {
+                        groupCancelled = true;
                         pendingGroup = null;
                         groupReleased = false;
+                        clearGroupHint();
+                    } else if (!groupCancelled && type == MotionEvent.ACTION_MOVE) {
+                        updateGroupCandidate(groupingDrag);
+                    } else if (!groupCancelled && type == MotionEvent.ACTION_UP) {
+                        pendingGroup = findGroupCandidate(groupingDrag);
+                        groupReleased = true;
                         clearGroupHint();
                     }
                     return super.dispatchTouchEvent(event);
@@ -2151,7 +2153,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 canvas.clipPath(previewClip);
                 if (previewMorph == null) {
                     super.dispatchDraw(canvas);
-
                 } else {
                     previewMorph.draw(canvas);
                 }
@@ -2180,6 +2181,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     groupingDrag = holder;
                     groupStartX = dragTouchX;
                     groupStartY = dragTouchY;
+                    groupCancelled = false;
                     pendingGroup = null;
                     groupReleased = false;
                     clearGroupHint();
@@ -2245,7 +2247,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 if (a == RecyclerView.NO_POSITION || b == RecyclerView.NO_POSITION || isReactionPosition(a) || isReactionPosition(b)) return false;
                 int fromIndex = activeIndex(a), toIndex = activeIndex(b);
                 if (fromIndex < 0 || toIndex < 0 || fromIndex >= active.size() || toIndex >= active.size()) return false;
-                if (findGroupCandidate(from) != null) return false;
+                if (groupCancelled || findGroupCandidate(from) != null) return false;
                 String source = active.get(fromIndex).key, target = active.get(toIndex).key;
                 String oldGroup = horizontal.get(source), newGroup = horizontal.get(target);
                 if (oldGroup == null || !oldGroup.equals(newGroup)) {
@@ -2681,6 +2683,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private String findGroupCandidate(RecyclerView.ViewHolder source) {
+        if (groupCancelled || Math.hypot(dragTouchX - groupStartX, dragTouchY - groupStartY) < dp(14)) return null;
         String key = keyAt(source.getAdapterPosition());
         for (int i = 0; i < preview.getChildCount(); i++) {
             View child = preview.getChildAt(i);
@@ -2696,8 +2699,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         String next = findGroupCandidate(holder);
         if (java.util.Objects.equals(groupCandidate, next)) return;
         groupCandidate = next;
-        groupReady = next != null;
-        if (groupReady) holder.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+        if (next != null) holder.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
         preview.invalidate();
         previewHost.invalidate();
         for (int i = 0; i < preview.getChildCount(); i++) preview.getChildAt(i).invalidate();
@@ -2705,7 +2707,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
     private void clearGroupHint() {
         groupCandidate = null;
-        groupReady = false;
         previewHost.invalidate();
         for (int i = 0; i < preview.getChildCount(); i++) preview.getChildAt(i).invalidate();
     }
