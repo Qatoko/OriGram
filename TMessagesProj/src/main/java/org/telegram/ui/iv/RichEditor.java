@@ -1790,6 +1790,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
 
     private boolean sendButtonLoading;
     private boolean oriGramArticlePreparing;
+    private boolean oriGramArticleJournalWriting;
     private int oriGramArticlePrepareGeneration;
 
     private boolean oriGramCanQueueNewArticle() {
@@ -1800,10 +1801,16 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         return args == null || args.welcomeMessageChatId == 0 && args.quickReplyShortcut == null && args.quickReplyShortcutId == 0;
     }
 
+    private boolean oriGramCanQueueArticle() {
+        if (editingMessageObject == null) return oriGramCanQueueNewArticle();
+        return AccountInstance.getInstance(currentAccount).getSendMessagesHelper()
+                .oriGramCanQueuePreparedArticleEdit(editingMessageObject);
+    }
+
     private void updateSendButtonLoading() {
         if (sendButton == null || listView == null) return;
         sendButtonLoading = oriGramArticlePreparing || listView.hasLocalArticlePreparation()
-                || listView.hasPendingUploads() && !oriGramCanQueueNewArticle();
+                || listView.hasPendingUploads() && !oriGramCanQueueArticle();
         sendButton.setLoading(sendButtonLoading, ChatActivityEnterView.SendButton.INFINITE_LOADING);
         sendButton.invalidate();
     }
@@ -1871,8 +1878,8 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         if (!listView.hasAnyText()) return;
         if (!listView.isWithinLimits()) { updateSendButtonEnabled(); return; }
         if (listView.hasPendingUploads()) {
-            if (scheduleDate == 0 && oriGramCanQueueNewArticle() && !listView.hasLocalArticlePreparation()) {
-                oriGramStageNewArticle(notify);
+            if (scheduleDate == 0 && oriGramCanQueueArticle() && !listView.hasLocalArticlePreparation()) {
+                oriGramStageArticle(notify);
             }
             return;
         }
@@ -1941,7 +1948,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
      * Copy only local files before accepting the message. Network uploads
      * belong to SendMessagesHelper and survive closing this editor.
      */
-    private void oriGramStageNewArticle(boolean notify) {
+    private void oriGramStageArticle(boolean notify) {
         final OriGramArticleUploadPlan snapshot = listView.capturePendingArticle();
         if (snapshot == null) {
             listView.showArticleAttachmentError();
@@ -1949,6 +1956,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         }
         final int generation = ++oriGramArticlePrepareGeneration;
         final ChatActivity target = chatActivity;
+        final MessageObject editTarget = editingMessageObject;
         final long dialogId = target.getDialogId();
         final MessageObject replyToMsg = target.getReplyMessage();
         final MessageObject replyToTopMsg = target.getThreadMessage();
@@ -1977,14 +1985,41 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
                     if (result != null) Utilities.globalQueue.postRunnable(result::deleteStagedFiles);
                     return;
                 }
-                oriGramArticlePreparing = false;
-                updateSendButtonLoading();
                 if (result == null) {
+                    oriGramArticlePreparing = false;
+                    updateSendButtonLoading();
                     listView.showArticleAttachmentError();
                     return;
                 }
-                final boolean accepted = AccountInstance.getInstance(currentAccount).getSendMessagesHelper()
-                        .oriGramSendPreparedArticle(result, dialogId, replyToMsg, replyToTopMsg, quote, notify, arguments);
+                final SendMessagesHelper sender = AccountInstance.getInstance(currentAccount).getSendMessagesHelper();
+                if (editTarget != null) {
+                    oriGramArticleJournalWriting = true;
+                    final boolean journalStarted = sender.oriGramApplyPreparedArticleEdit(editTarget, result, accepted -> {
+                        if (!accepted) Utilities.globalQueue.postRunnable(result::deleteStagedFiles);
+                        if (generation != oriGramArticlePrepareGeneration || chatActivity != target) return;
+                        oriGramArticleJournalWriting = false;
+                        oriGramArticlePreparing = false;
+                        updateSendButtonLoading();
+                        if (!accepted) {
+                            listView.showArticleAttachmentError();
+                            return;
+                        }
+                        sent = true;
+                        if (onSentCallback != null) onSentCallback.run();
+                        finishFragment();
+                    });
+                    if (!journalStarted) {
+                        oriGramArticleJournalWriting = false;
+                        oriGramArticlePreparing = false;
+                        updateSendButtonLoading();
+                        Utilities.globalQueue.postRunnable(result::deleteStagedFiles);
+                        listView.showArticleAttachmentError();
+                    }
+                    return;
+                }
+                oriGramArticlePreparing = false;
+                updateSendButtonLoading();
+                final boolean accepted = sender.oriGramSendPreparedArticle(result, dialogId, replyToMsg, replyToTopMsg, quote, notify, arguments);
                 if (!accepted) {
                     Utilities.globalQueue.postRunnable(result::deleteStagedFiles);
                     listView.showArticleAttachmentError();
@@ -2450,7 +2485,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
     @Override
     public boolean onBackPressed(boolean invoked) {
         if (oriGramArticlePreparing) {
-            if (invoked) {
+            if (invoked && !oriGramArticleJournalWriting) {
                 oriGramArticlePreparing = false;
                 ++oriGramArticlePrepareGeneration;
                 updateSendButtonLoading();
@@ -2502,6 +2537,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
 
     @Override
     public void onFragmentDestroy() {
+        oriGramArticleJournalWriting = false;
         oriGramArticlePreparing = false;
         ++oriGramArticlePrepareGeneration;
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
