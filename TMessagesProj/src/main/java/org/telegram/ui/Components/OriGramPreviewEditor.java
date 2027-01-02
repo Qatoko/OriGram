@@ -34,9 +34,6 @@ public final class OriGramPreviewEditor {
     public static final class FloatingHeaderGlass {
         private final ViewGroup root;
         private final View body;
-        private final org.telegram.ui.ActionBar.Theme.ResourcesProvider provider;
-        private final org.telegram.messenger.utils.GradientProtectionDrawable contentProtection =
-                new org.telegram.messenger.utils.GradientProtectionDrawable(androidx.core.view.WindowInsetsCompat.Side.TOP);
         private final org.telegram.utils.glass.GlassEngine engine = new org.telegram.utils.glass.GlassEngine();
         private final org.telegram.utils.glass.BaseFragmentSimpleGlass glass;
         private final java.util.ArrayList<org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable> drawables = new java.util.ArrayList<>();
@@ -44,7 +41,6 @@ public final class OriGramPreviewEditor {
         public FloatingHeaderGlass(ViewGroup root, View body, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
             this.root = root;
             this.body = body;
-            this.provider = provider;
             glass = new org.telegram.utils.glass.BaseFragmentSimpleGlass(engine,
                     () -> OriGramSettingsCapsules.controlSurfaceColor(provider) | 0xff000000);
             glass.setCaptureContainer(root, null, (canvas, position) -> {
@@ -72,20 +68,6 @@ public final class OriGramPreviewEditor {
                 ViewGroup group = (ViewGroup) header;
                 for (int i = 0; i < group.getChildCount(); i++) addHeader(group.getChildAt(i), provider);
             }
-        }
-
-        /** Native Telegram edge protection, below the floating glass and handle. */
-        public void drawContentProtection(Canvas canvas, View scroll, float headerBottom) {
-            if (scroll == null || !scroll.isShown() || !scroll.canScrollVertically(-1)) return;
-            final int bottom = Math.min(root.getHeight(), Math.round(headerBottom) + dp(12));
-            if (bottom <= 0 || root.getWidth() <= 0) return;
-            final float progress = scroll instanceof android.widget.ScrollView
-                    ? Math.min(1f, Math.max(0, scroll.getScrollY()) / (float) Math.max(1, dp(12))) : 1f;
-            contentProtection.setColor(OriGramSettingsCapsules.controlSurfaceColor(provider) | 0xff000000);
-            contentProtection.setAlpha(Math.round(255 * progress));
-            contentProtection.setInsets(0, Math.min(dp(16), bottom), 0, 0);
-            contentProtection.setBounds(0, 0, root.getWidth(), bottom);
-            contentProtection.draw(canvas);
         }
 
         public void attach() { engine.setRoot(root); invalidate(); }
@@ -135,6 +117,111 @@ public final class OriGramPreviewEditor {
         view.setTranslationY(dp(26));
         view.setAlpha(0f);
         spring(view, 320);
+    }
+
+    /** One glass capsule containing a horizontally scrollable, single-line tab row.
+     * When everything fits, the original drag-to-select gesture remains available. */
+    public static final class HeaderTabScroll extends android.widget.HorizontalScrollView {
+        private final TabStrip strip;
+        private final android.graphics.Path clip = new android.graphics.Path();
+
+        public HeaderTabScroll(TabStrip strip, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
+            super(strip.getContext());
+            this.strip = strip;
+            setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            setFillViewport(true);
+            setHorizontalScrollBarEnabled(false);
+            setHorizontalFadingEdgeEnabled(false);
+            setOverScrollMode(View.OVER_SCROLL_NEVER);
+            setClickable(true);
+            strip.setBackground(null);
+            strip.setClipToOutline(false);
+            strip.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            addView(strip, new android.widget.FrameLayout.LayoutParams(-2, -1));
+            styleHeaderCapsule(this, provider);
+        }
+
+        boolean overflows() {
+            return strip.getWidth() > getWidth() - getPaddingLeft() - getPaddingRight();
+        }
+
+        @Override public boolean onInterceptTouchEvent(android.view.MotionEvent event) {
+            return overflows() && super.onInterceptTouchEvent(event);
+        }
+
+        @Override protected void dispatchDraw(Canvas canvas) {
+            int save = canvas.save();
+            clip.rewind();
+            float radius = Math.min(dp(TAB_RADIUS), getHeight() / 2f);
+            clip.addRoundRect(getScrollX(), 0, getScrollX() + getWidth(), getHeight(),
+                    radius, radius, android.graphics.Path.Direction.CW);
+            canvas.clipPath(clip);
+            super.dispatchDraw(canvas);
+            canvas.restoreToCount(save);
+        }
+
+        private boolean revealPending;
+        public void revealSelected() {
+            if (revealPending) return;
+            revealPending = true;
+            post(() -> {
+                revealPending = false;
+                int index = strip.target;
+                if (index < 0 || index >= strip.getChildCount()) return;
+                View child = strip.getChildAt(index);
+                if (child.getVisibility() != View.VISIBLE || child.getWidth() == 0) return;
+                int left = child.getLeft(), right = child.getRight();
+                int start = getScrollX(), width = getWidth();
+                if (width <= 0) return;
+                int next = left < start || right - left > width ? left
+                        : right > start + width ? right - width : start;
+                if (next != start) smoothScrollTo(next, 0);
+            });
+        }
+
+        @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            revealSelected();
+        }
+    }
+
+    /** Keep the existing icon view and its state; the whole icon/text row is the tab. */
+    public static android.widget.LinearLayout headerTab(View icon, CharSequence title, Runnable click) {
+        android.widget.LinearLayout row = new android.widget.LinearLayout(icon.getContext());
+        row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER);
+        row.setPadding(dp(4), 0, dp(10), 0);
+        icon.setFocusable(false);
+        icon.setClickable(false);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(icon, new android.widget.LinearLayout.LayoutParams(dp(34), -1));
+        TextView label = new TextView(icon.getContext());
+        label.setText(title);
+        label.setTextSize(14);
+        label.setSingleLine(true);
+        label.setIncludeFontPadding(false);
+        label.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(label, new android.widget.LinearLayout.LayoutParams(-2, -1));
+        row.setContentDescription(title);
+        row.setFocusable(true);
+        row.setOnClickListener(v -> click.run());
+        return row;
+    }
+
+    public static void setHeaderTabLabel(View icon, CharSequence title, int color) {
+        if (!(icon.getParent() instanceof android.widget.LinearLayout)) return;
+        android.widget.LinearLayout row = (android.widget.LinearLayout) icon.getParent();
+        if (row.getChildCount() != 2 || !(row.getChildAt(1) instanceof TextView)) return;
+        TextView label = (TextView) row.getChildAt(1);
+        label.setTextColor(color);
+        if (!TextUtils.equals(label.getText(), title)) {
+            label.setText(title);
+            row.setContentDescription(title);
+            if (row.getParent() instanceof TabStrip && row.getParent().getParent() instanceof HeaderTabScroll) {
+                ((HeaderTabScroll) row.getParent().getParent()).revealSelected();
+            }
+        }
     }
 
     // Shared moving selection capsule. The icon/label can still represent separate
@@ -331,6 +418,7 @@ public final class OriGramPreviewEditor {
 
         private boolean detectTabGesture(android.view.MotionEvent e) {
             if (vertical || getChildCount() == 0) return false;
+            if (getParent() instanceof HeaderTabScroll && ((HeaderTabScroll) getParent()).overflows()) return false;
             float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
             if (Math.max(Math.abs(dx), Math.abs(dy)) <= android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()) return false;
             if (Math.abs(dx) <= Math.abs(dy)) { vertical = true; return false; }
@@ -406,7 +494,11 @@ public final class OriGramPreviewEditor {
         public void select(int index, boolean animate) {
             float end = index < 0 ? position : index;
             float alpha = index < 0 ? 0f : 1f;
+            boolean changed = target != index;
             target = index;
+            if (changed && getParent() instanceof HeaderTabScroll) {
+                ((HeaderTabScroll) getParent()).revealSelected();
+            }
             if (selecting && animate) return;
             desiredCompression = 0f;
             // When returning from a page with no selected tab, position the
@@ -762,15 +854,6 @@ public final class OriGramPreviewEditor {
             } else {
                 result = super.drawChild(canvas, child, drawingTime);
             }
-            if (child == floatingBody && headerGlass != null && floatingHeaders != null) {
-                float bottom = 0f;
-                for (View header : floatingHeaders) {
-                    if (header.getVisibility() == VISIBLE) {
-                        bottom = Math.max(bottom, header.getY() + header.getHeight());
-                    }
-                }
-                if (bottom > 0) headerGlass.drawContentProtection(canvas, floatingScroll, bottom);
-            }
             return result;
         }
 
@@ -817,11 +900,9 @@ public final class OriGramPreviewEditor {
             for (View header : headers) header.setTranslationZ(dp(2));
             floatingHeaders = headers;
             floatingBody = body;
-            floatingScroll = scroll;
         }
 
         private ViewGroup floatingBody;
-        private ViewGroup floatingScroll;
         private View[] floatingHeaders;
         private FloatingHeaderGlass headerGlass;
         private final android.graphics.Path panelClip = new android.graphics.Path();
