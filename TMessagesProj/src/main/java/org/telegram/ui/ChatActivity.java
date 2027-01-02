@@ -22973,7 +22973,8 @@ public class ChatActivity extends BaseFragment implements
         final MessageObject anchor = cell.getMessageObject();
         if (anchor == null || selectedMessagesIds[0].indexOfKey(anchor.getId()) < 0) return false;
         final MessageObject.GroupedMessages group = oriGramSelectedReorderGroup();
-        if (group == null || !group.messages.contains(anchor)) return false;
+        if (group == null || !group.messages.contains(anchor)
+                || OriGramPublishedAlbumReorder.isBusy(currentAccount, dialog_id, anchor.getGroupId())) return false;
         final RectF bounds = OriGramAlbumDragOverlay.bounds(cell);
         final float fingerX = cell.getX() + x, fingerY = cell.getY() + y;
         if (!bounds.contains(fingerX, fingerY)) return false;
