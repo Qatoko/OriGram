@@ -591,6 +591,20 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public static class PhotoEntry extends MediaEditState {
+        // MediaStore classification for the thumbnail only. A GIF remains a
+        // photo entry for selection, editing and sending.
+        public boolean galleryGif;
+        public boolean isGifForThumbnail() {
+            if (isVideo) return false;
+            if (galleryGif) return true;
+            if (path == null) return false;
+            int end = path.indexOf('?');
+            if (end < 0) end = path.length();
+            int fragment = path.indexOf('#');
+            if (fragment >= 0) end = Math.min(end, fragment);
+            return end >= 4 && path.regionMatches(true, end - 4, ".gif", 0, 4);
+        }
+
         public int bucketId;
         public int imageId;
         public long dateTaken;
@@ -821,6 +835,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
          * itself changed, the live photo check runs again. UI thread.
          */
         public void updateFromGallery(org.telegram.utils.gallery.GalleryItem item) {
+            galleryGif = item.isGif();
             final boolean fileChanged = !TextUtils.equals(path, item.path) || size != item.size || dateTaken != item.date;
             bucketId = item.bucketId;
             dateTaken = item.date;
@@ -855,6 +870,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
         public PhotoEntry clone() {
             PhotoEntry photoEntry = new PhotoEntry(bucketId, imageId, dateTaken, path, orientation, duration, isVideo, width, height, size);
+            photoEntry.galleryGif = galleryGif;
             photoEntry.invert = invert;
             photoEntry.isMuted = isMuted;
             photoEntry.canDeleteAfter = canDeleteAfter;

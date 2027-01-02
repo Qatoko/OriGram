@@ -57,6 +57,7 @@ public final class GalleryPhotoPool {
                 || slots.get(item.id) != null) {
             throw new IllegalArgumentException("Invalid restored gallery row");
         }
+        entry.galleryGif = item.isGif();
         slots.put(item.id, new Slot(item, entry));
     }
 
@@ -164,6 +165,8 @@ public final class GalleryPhotoPool {
     }
 
     public static MediaController.PhotoEntry newEntry(GalleryItem item) {
-        return new MediaController.PhotoEntry(item.bucketId, item.id, item.date, item.path, item.orientation, item.duration, item.video, item.width, item.height, item.size);
+        MediaController.PhotoEntry entry = new MediaController.PhotoEntry(item.bucketId, item.id, item.date, item.path, item.orientation, item.duration, item.video, item.width, item.height, item.size);
+        entry.galleryGif = item.isGif();
+        return entry;
     }
 }

@@ -15,7 +15,6 @@ import static org.telegram.ui.ActionBar.Theme.multAlpha;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
-import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.TypedArray;
@@ -47,13 +46,13 @@ import android.view.SoundEffectConstants;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.VelocityTracker;
-import android.view.animation.DecelerateInterpolator;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.ViewPropertyAnimator;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
+import android.widget.OverScroller;
 
 import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
@@ -541,7 +540,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         private boolean pressed;
         private FastScrollAdapter inertialAdapter;
         private VelocityTracker thumbVelocity;
-        private ValueAnimator thumbCoast;
+        private OverScroller thumbCoast;
+        private int thumbCoastRange;
+        private final Runnable thumbCoastFrame = this::advanceThumbCoast;
         private boolean thumbUpdatePending;
         private final Runnable thumbUpdate = () -> {
             thumbUpdatePending = false;
@@ -738,52 +739,61 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         }
 
         public void cancelInertia() {
-            if (thumbCoast != null) {
-                thumbCoast.cancel();
-            }
+            if (thumbCoast == null) return;
+            final FastScrollAdapter session = inertialAdapter;
+            removeCallbacks(thumbCoastFrame);
+            thumbCoast.forceFinished(true);
+            thumbCoast = null;
+            finishThumbSession(session);
         }
 
         private boolean startThumbCoast(float velocity) {
             final int track = getMeasuredHeight() - dp(24 + 30);
-            if (track <= 0 || Math.abs(velocity) < dp(220) || inertialAdapter == null
-                    || inertialAdapter != getAdapter()) {
+            final int minVelocity = ViewConfiguration.get(getContext()).getScaledMinimumFlingVelocity();
+            if (track <= 0 || Math.abs(velocity) < minVelocity || inertialAdapter == null
+                    || inertialAdapter != getAdapter() || progress <= 0f && velocity < 0f
+                    || progress >= 1f && velocity > 0f) {
                 return false;
             }
-            // The thumb represents an entire gallery, not a row: limit its
-            // travel independently of how many thousands of items it contains.
-            final float speed = Math.max(-1.6f, Math.min(1.6f, velocity / track));
-            final float target = Math.max(0f, Math.min(1f, progress + speed * .14f));
-            final float distance = Math.abs(target - progress);
-            if (distance * track < dp(3)) {
-                return false;
-            }
-            final FastScrollAdapter session = inertialAdapter;
-            final ValueAnimator coast = ValueAnimator.ofFloat(progress, target);
+            // Same spline fling as RecyclerView, in thumb coordinates. Use a
+            // finer coordinate system to avoid stepping a large gallery a whole
+            // track pixel at a time; scale friction with velocity to retain the
+            // native physical curve. No duration or travel fraction is imposed.
+            final int precision = 16;
+            thumbCoastRange = track * precision;
+            final int start = Math.round(progress * thumbCoastRange);
+            final OverScroller coast = new OverScroller(getContext());
+            coast.setFriction(ViewConfiguration.getScrollFriction() * precision);
+            coast.fling(0, start, 0, Math.round(velocity * precision),
+                    0, 0, 0, thumbCoastRange);
             thumbCoast = coast;
-            coast.setDuration(Math.max(100L, Math.min(280L,
-                    Math.round(2000f * distance / Math.abs(speed)))));
-            coast.setInterpolator(new DecelerateInterpolator());
-            coast.addUpdateListener(animation -> {
-                if (thumbCoast != coast) return;
-                if (getAdapter() != session || !isAttachedToWindow()
-                        || !isVisible || getMeasuredHeight() <= dp(24 + 30)) {
-                    coast.cancel();
-                    return;
-                }
-                progress = (float) animation.getAnimatedValue();
+            postOnAnimation(thumbCoastFrame);
+            return true;
+        }
+
+        private void advanceThumbCoast() {
+            final OverScroller coast = thumbCoast;
+            if (coast == null) return;
+            if (getAdapter() != inertialAdapter || !isAttachedToWindow()
+                    || !isVisible || getMeasuredHeight() <= dp(24 + 30)) {
+                cancelInertia();
+                return;
+            }
+            coast.computeScrollOffset();
+            final float next = Math.max(0f, Math.min(1f, coast.getCurrY() / (float) thumbCoastRange));
+            if (next != progress) {
+                progress = next;
                 getCurrentLetter(true);
                 postInvalidateOnAnimation();
-            });
-            coast.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    if (thumbCoast != coast) return;
-                    thumbCoast = null;
-                    finishThumbSession(session);
-                }
-            });
-            coast.start();
-            return true;
+            }
+            if (thumbCoast != coast) return;
+            if (coast.isFinished() || coast.getCurrY() == coast.getFinalY()) {
+                // A rounded coordinate can equal finalY before the spline has
+                // finished, but there is no remaining visible motion at that point.
+                cancelInertia();
+            } else {
+                postOnAnimation(thumbCoastFrame);
+            }
         }
 
         @Override

@@ -53,6 +53,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
+import org.telegram.messenger.OriGramGifThumbnailDuration;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
@@ -80,6 +81,11 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
     private ImageView videoPlayImageView;
     private TextView videoTextView;
     private FrameLayout videoInfoContainer;
+    private int badgeIcon = R.drawable.play_mini_video;
+    private OriGramGifThumbnailDuration.Key gifBadgeKey;
+    private Runnable gifBadgeJob;
+    private int gifBadgeGeneration;
+    private Integer gifBadgeDuration;
     private AnimatorSet animatorSet;
     private boolean isLast;
     private boolean allowLivePhotos;
@@ -331,6 +337,7 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
     }
 
     public void onParentFastScrollFinished() {
+        refreshGifBadge();
         if (allowLivePhotos && photoEntry != null) {
             photoEntry.loadLivePhoto(onLivePhotoLoaded);
         }
@@ -365,25 +372,81 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
         highQuality = highQuality && isChecked();
         if (this.highQuality != highQuality) {
             this.highQuality = highQuality;
-
-            if (photoEntry != null) {
-                if (photoEntry.isVideo && !photoEntry.isLivePhoto()) {
-                    imageView.setOrientation(0, true);
-                    videoInfoContainer.setVisibility(VISIBLE);
-                    videoPlayImageView.setVisibility(VISIBLE);
-                    ((LayoutParams) videoTextView.getLayoutParams()).leftMargin = dp(13);
-                    videoTextView.setText(AndroidUtilities.formatShortDuration(photoEntry.duration));
-                } else if (photoEntry.isHighQuality()) {
-                    videoInfoContainer.setVisibility(VISIBLE);
-                    videoPlayImageView.setVisibility(GONE);
-                    ((LayoutParams) videoTextView.getLayoutParams()).leftMargin = dp(0);
-                    videoTextView.setText(getString(R.string.ShortHighQuality));
-                } else {
-                    videoPlayImageView.setVisibility(GONE);
-                    videoInfoContainer.setVisibility(INVISIBLE);
-                }
-            }
+            updateMediaBadge();
         }
+    }
+
+    private void setBadgeIcon(int icon) {
+        if (badgeIcon != icon) {
+            badgeIcon = icon;
+            videoPlayImageView.setImageResource(icon);
+            LayoutParams params = (LayoutParams) videoPlayImageView.getLayoutParams();
+            params.width = params.height = icon == R.drawable.player_new_repeatall ? dp(12) : LayoutHelper.WRAP_CONTENT;
+            videoPlayImageView.setLayoutParams(params);
+        }
+    }
+
+    private void updateMediaBadge() {
+        LayoutParams textParams = (LayoutParams) videoTextView.getLayoutParams();
+        if (photoEntry != null && photoEntry.isVideo && !photoEntry.isLivePhoto()) {
+            setBadgeIcon(R.drawable.play_mini_video);
+            videoInfoContainer.setVisibility(VISIBLE);
+            videoPlayImageView.setVisibility(VISIBLE);
+            textParams.leftMargin = dp(13);
+            videoTextView.setText(AndroidUtilities.formatShortDuration(photoEntry.duration));
+        } else if (photoEntry != null && photoEntry.isGifForThumbnail()) {
+            // The same stable repeat resource is already mapped to Native,
+            // Tabler, Solar and the user's custom icon-pack overlays.
+            setBadgeIcon(R.drawable.player_new_repeatall);
+            videoInfoContainer.setVisibility(VISIBLE);
+            videoPlayImageView.setVisibility(VISIBLE);
+            textParams.leftMargin = dp(13);
+            videoTextView.setText(gifBadgeDuration == null || gifBadgeDuration < 0 ? "GIF"
+                    : AndroidUtilities.formatShortDuration(gifBadgeDuration == 0 ? 0 : Math.max(1, gifBadgeDuration / 1000)));
+        } else if (photoEntry != null && photoEntry.isHighQuality() && isChecked()) {
+            setBadgeIcon(R.drawable.play_mini_video);
+            videoInfoContainer.setVisibility(VISIBLE);
+            videoPlayImageView.setVisibility(GONE);
+            textParams.leftMargin = 0;
+            videoTextView.setText(getString(R.string.ShortHighQuality));
+        } else {
+            setBadgeIcon(R.drawable.play_mini_video);
+            videoPlayImageView.setVisibility(GONE);
+            videoInfoContainer.setVisibility(INVISIBLE);
+        }
+        videoTextView.requestLayout();
+    }
+
+    private void cancelGifBadgeJob() {
+        gifBadgeGeneration++;
+        if (gifBadgeJob != null) {
+            OriGramGifThumbnailDuration.cancel(gifBadgeJob);
+            gifBadgeJob = null;
+        }
+    }
+
+    private void refreshGifBadge() {
+        OriGramGifThumbnailDuration.Key key = photoEntry != null && photoEntry.isGifForThumbnail()
+                && photoEntry.path != null ? new OriGramGifThumbnailDuration.Key(photoEntry.path,
+                photoEntry.imageId, photoEntry.dateTaken, photoEntry.size) : null;
+        if (!java.util.Objects.equals(key, gifBadgeKey)) {
+            cancelGifBadgeJob();
+            gifBadgeKey = key;
+            gifBadgeDuration = key == null ? null : OriGramGifThumbnailDuration.cached(key);
+        }
+        updateMediaBadge();
+        if (key == null || gifBadgeDuration != null || gifBadgeJob != null
+                || !isAttachedToWindow() || isParentDoFastScroll()) return;
+        final int generation = gifBadgeGeneration;
+        gifBadgeJob = OriGramGifThumbnailDuration.request(getContext(), key, duration -> {
+            if (generation != gifBadgeGeneration) return;
+            gifBadgeJob = null;
+            if (!isAttachedToWindow() || photoEntry == null || !photoEntry.isGifForThumbnail()
+                    || !key.equals(new OriGramGifThumbnailDuration.Key(photoEntry.path,
+                    photoEntry.imageId, photoEntry.dateTaken, photoEntry.size))) return;
+            gifBadgeDuration = duration;
+            updateMediaBadge();
+        });
     }
 
     public void setHasSpoiler(boolean hasSpoiler) {
@@ -470,6 +533,7 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
 
     @Override
     protected void onDetachedFromWindow() {
+        cancelGifBadgeJob();
         super.onDetachedFromWindow();
         if (spoilerEffect2 != null) {
             spoilerEffect2.detach(this);
@@ -479,6 +543,7 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        refreshGifBadge();
         if (spoilerEffect2 != null) {
             if (spoilerEffect2.destroyed) {
                 spoilerEffect2 = SpoilerEffect2.getInstance(this);
@@ -707,27 +772,14 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
             photoEntry.cancelLoadLivePhoto(onLivePhotoLoaded);
         }
         photoEntry = entry;
+        searchEntry = null;
         isLast = last;
         this.allowLivePhotos = allowLivePhotos;
         // during a fast-scroll drag the cell shows this photo for a frame or two: the parse waits for the drag to end
         if (allowLivePhotos && !isParentDoFastScroll()) {
             photoEntry.loadLivePhoto(onLivePhotoLoaded);
         }
-        if (photoEntry.isVideo && !photoEntry.isLivePhoto()) {
-            imageView.setOrientation(0, true);
-            videoInfoContainer.setVisibility(VISIBLE);
-            videoPlayImageView.setVisibility(VISIBLE);
-            ((LayoutParams) videoTextView.getLayoutParams()).leftMargin = dp(13);
-            videoTextView.setText(AndroidUtilities.formatShortDuration(photoEntry.duration));
-        } else if (photoEntry.isHighQuality() && isChecked()) {
-            videoInfoContainer.setVisibility(VISIBLE);
-            videoPlayImageView.setVisibility(GONE);
-            ((LayoutParams) videoTextView.getLayoutParams()).leftMargin = dp(0);
-            videoTextView.setText(getString(R.string.ShortHighQuality));
-        } else {
-            videoPlayImageView.setVisibility(GONE);
-            videoInfoContainer.setVisibility(INVISIBLE);
-        }
+        refreshGifBadge();
         if (photoEntry.coverPath != null) {
             imageView.setImage(photoEntry.coverPath, null, placeholder);
         } else if (photoEntry.thumbPath != null) {
@@ -754,7 +806,11 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
 
     public void setPhotoEntry(MediaController.SearchImage searchImage, boolean needCheckShow, boolean last) {
         pressed = false;
+        if (photoEntry != null) photoEntry.cancelLoadLivePhoto(onLivePhotoLoaded);
+        photoEntry = null;
+        allowLivePhotos = false;
         searchEntry = searchImage;
+        refreshGifBadge();
         isLast = last;
 
         Drawable thumb = zoomOnSelect ? placeholder : getResources().getDrawable(R.drawable.nophotos);
