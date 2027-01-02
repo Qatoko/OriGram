@@ -121,8 +121,22 @@ public final class OriGramTranslationProviderSheet {
             row.setOnLongClickListener(v -> { setDefault.run(); return true; });
             page.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
-        int index = popup.addViewToSwipeBack(page);
-        popup.getSwipeBack().openForeground(index);
+        // A dynamically added page has no measured size until the next layout.
+        // Start the transition only after the actual page bounds are available.
+        final int index = popup.addViewToSwipeBack(page);
+        page.addOnLayoutChangeListener(new android.view.View.OnLayoutChangeListener() {
+            @Override public void onLayoutChange(android.view.View v, int left, int top, int right, int bottom,
+                    int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                if (right <= left || bottom <= top) return;
+                v.removeOnLayoutChangeListener(this);
+                popup.post(() -> {
+                    if (popup.isAttachedToWindow() && page.getParent() == popup.getSwipeBack()) {
+                        popup.getSwipeBack().openForeground(index);
+                    }
+                });
+            }
+        });
+        page.requestLayout();
     }
 
     private static TextView menuRow(Context context, Theme.ResourcesProvider resources, CharSequence label) {
