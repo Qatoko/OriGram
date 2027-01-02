@@ -92,7 +92,9 @@ public final class OriGramTranslationProviderSheet {
         page.addView(back, new LinearLayout.LayoutParams(-1, -2));
         for (int provider : PROVIDERS) {
             boolean supported = available.test(provider);
-            TextView row = menuRow(context, resources, OriGramTranslationEngine.name(provider));
+            org.telegram.ui.ActionBar.ActionBarMenuSubItem row = new org.telegram.ui.ActionBar.ActionBarMenuSubItem(context, false, false, resources);
+            row.setText(OriGramTranslationEngine.name(provider));
+            row.setMinimumWidth(AndroidUtilities.dp(190));
             if (provider == SharedConfig.translationProvider()) {
                 row.setTextColor(OriGramSettingsCapsules.selectionLabelColor(resources, true));
                 row.setSelected(true);
@@ -109,13 +111,14 @@ public final class OriGramTranslationProviderSheet {
                     if (!fragment.isFinished && fragment.getParentActivity() != null) once.run(provider);
                 });
             });
-            row.setOnLongClickListener(v -> {
+            Runnable setDefault = () -> {
                 if (provider != SharedConfig.translationProvider()) {
                     close.run();
                     confirmDefaultProvider(fragment, provider);
                 }
-                return true;
-            });
+            };
+            row.setOriGramSecondaryAction(tr("Использовать по умолчанию", "Use as default"), setDefault);
+            row.setOnLongClickListener(v -> { setDefault.run(); return true; });
             page.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
         int index = popup.addViewToSwipeBack(page);
