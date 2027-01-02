@@ -6,10 +6,16 @@ public class GlassSettings {
 
     public final boolean isBlurEnabled;
     public final boolean isLiquidGlassEnabled;
+    public final boolean isRimEnabled;
 
     public GlassSettings(boolean isBlurEnabled, boolean isLiquidGlassEnabled) {
+        this(isBlurEnabled, isLiquidGlassEnabled, true);
+    }
+
+    public GlassSettings(boolean isBlurEnabled, boolean isLiquidGlassEnabled, boolean isRimEnabled) {
         this.isBlurEnabled = isBlurEnabled;
         this.isLiquidGlassEnabled = isLiquidGlassEnabled;
+        this.isRimEnabled = isRimEnabled;
     }
 
     @Override
@@ -23,11 +29,12 @@ public class GlassSettings {
 
         GlassSettings settings = (GlassSettings) object;
         return isBlurEnabled == settings.isBlurEnabled
-                && isLiquidGlassEnabled == settings.isLiquidGlassEnabled;
+                && isLiquidGlassEnabled == settings.isLiquidGlassEnabled
+                && isRimEnabled == settings.isRimEnabled;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(isBlurEnabled, isLiquidGlassEnabled);
+        return Objects.hash(isBlurEnabled, isLiquidGlassEnabled, isRimEnabled);
     }
 }
