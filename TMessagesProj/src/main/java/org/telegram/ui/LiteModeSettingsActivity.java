@@ -571,14 +571,24 @@ public class LiteModeSettingsActivity extends BaseFragment {
         }
     }
 
-    private class PowerSaverSlider extends LinearLayout {
+    private class PowerSaverSlider extends LinearLayout implements Theme.Colorable {
         private final OriGramCapsuleSlider slider;
+        private final ImageView batteryIcon;
 
         PowerSaverSlider(Context context) {
             super(context);
             setOrientation(VERTICAL);
             org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, 8, 3);
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            batteryIcon = new ImageView(context);
+            batteryIcon.setImageResource(R.drawable.ori_settings_battery_outline);
+            batteryIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            batteryIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(88), dp(64));
+            iconParams.gravity = Gravity.CENTER_HORIZONTAL;
+            iconParams.topMargin = dp(4);
+            iconParams.bottomMargin = dp(4);
+            addView(batteryIcon, iconParams);
             slider = new OriGramCapsuleSlider(context, getResourceProvider(),
                     LocaleController.getString(R.string.PowerUsage),
                     value -> value <= 0 ? LocaleController.getString(R.string.LiteBatteryAlwaysDisabled)
@@ -598,6 +608,23 @@ public class LiteModeSettingsActivity extends BaseFragment {
             if (!slider.isDragging()) slider.setState(0, 100, LiteMode.getPowerSaverLevel());
             slider.setCaption(LocaleController.getString(R.string.PowerUsage) + " · "
                     + LocaleController.getString(LiteMode.isPowerSaverApplied() ? R.string.LiteBatteryEnabled : R.string.LiteBatteryDisabled));
+            updateColors();
+        }
+
+        @Override public void updateColors() {
+            if (batteryIcon != null) {
+                batteryIcon.setColorFilter(OriGramSettingsCapsules.selectionLabelColor(
+                        getResourceProvider(), LiteMode.isPowerSaverApplied()), PorterDuff.Mode.SRC_IN);
+            }
+            if (slider != null) slider.updateColors();
+        }
+
+        @Override public void addColorKeys(java.util.HashSet<Integer> keys) {
+            keys.add(Theme.key_featuredStickers_addButton);
+            keys.add(Theme.key_windowBackgroundWhiteBlackText);
+            keys.add(Theme.key_windowBackgroundWhite);
+            keys.add(Theme.key_windowBackgroundGray);
+            if (slider != null) slider.addColorKeys(keys);
         }
     }
 
