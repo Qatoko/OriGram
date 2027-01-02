@@ -9730,7 +9730,12 @@ public class ChatActivity extends BaseFragment implements
             } else if (fieldPanelShown == 1 && editingMessageObject != null) {
                 if (editingMessageObject.needResendWhenEdit() && !isButtonPress) {
                     showSuggestionOfferForEditMessage(messageSuggestionParams != null ? messageSuggestionParams: MessageSuggestionParams.empty());
-                } else if (editingMessageObject.canEditMedia() && editingMessageObjectReqId == 0) {
+                } else if (editingMessageObject.canEditMedia() && editingMessageObjectReqId == 0
+                        && (!chatActivityEnterView.isOriGramEditingUploadCaption(editingMessageObject)
+                            || getSendMessagesHelper().oriGramCanReplaceUploadingPhoto(editingMessageObject)
+                            || editingMessageObject.getId() > 0)) {
+                    final boolean pendingPhoto = editingMessageObject.getId() < 0
+                            && getSendMessagesHelper().oriGramCanReplaceUploadingPhoto(editingMessageObject);
                     Utilities.Callback<Integer> open = type -> {
                         if (chatAttachAlert == null) {
                             createChatAttachView();
@@ -9738,7 +9743,7 @@ public class ChatActivity extends BaseFragment implements
                         chatAttachAlert.setEditingMessageObject(type, editingMessageObject);
                         openAttachMenu();
                     };
-                    open.run(ChatAttachAlert.EDITMEDIA_TYPE_ANY);
+                    open.run(pendingPhoto ? ChatAttachAlert.EDITMEDIA_TYPE_ORIGRAM_PENDING_PHOTO : ChatAttachAlert.EDITMEDIA_TYPE_ANY);
                 } else {
                     scrollToMessageId(editingMessageObject.getId(), 0, true, 0, true, 0);
                 }
@@ -18081,7 +18086,9 @@ public class ChatActivity extends BaseFragment implements
                 chatActivityEnterView.setEditingMessageObject(messageObjectToEdit, getValidGroupedMessage(messageObjectToEdit), !mediaEmpty);
                 chatActivityEnterView.setForceShowSendButton(false, false);
                 final boolean canEditMedia = messageObjectToEdit.canEditMedia()
-                        && !chatActivityEnterView.isOriGramEditingUploadCaption(messageObjectToEdit);
+                        && (!chatActivityEnterView.isOriGramEditingUploadCaption(messageObjectToEdit)
+                            || getSendMessagesHelper().oriGramCanReplaceUploadingPhoto(messageObjectToEdit)
+                            || messageObjectToEdit.getId() > 0);
                 replyCloseImageView.setContentDescription(LocaleController.getString(R.string.AccDescrCancelEdit));
                 if (messageObjectToEdit.needResendWhenEdit()) {
                     messageSuggestionParams = MessageSuggestionParams.of(messageObjectToEdit.messageOwner != null ? messageObjectToEdit.messageOwner.suggested_post : null);
@@ -24239,6 +24246,13 @@ public class ChatActivity extends BaseFragment implements
         if (editingMessageObject == null || !editingMessageObject.canEditMedia() || editingMessageObjectReqId != 0) {
             return;
         }
+        if (chatActivityEnterView.isOriGramEditingUploadCaption(editingMessageObject)
+                && editingMessageObject.getId() < 0
+                && !getSendMessagesHelper().oriGramCanReplaceUploadingPhoto(editingMessageObject)) {
+            BulletinFactory.of(this).createErrorBulletin(
+                    org.telegram.messenger.OriGramSettingsStrings.ogText("upload_caption_expired")).show();
+            return;
+        }
         if (!editingMessageObject.isPhoto() && !editingMessageObject.isVideo()) {
             return;
         }
@@ -24246,7 +24260,7 @@ public class ChatActivity extends BaseFragment implements
         File file = null;
         if (!TextUtils.isEmpty(object.messageOwner.attachPath)) {
             file = new File(object.messageOwner.attachPath);
-            if (!file.exists()) {
+            if (file == null || !file.exists()) {
                 file = null;
             }
         }
