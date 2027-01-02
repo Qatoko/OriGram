@@ -119,6 +119,17 @@ public class GlassEngine {
 
 
     private View rootView;
+    private static final java.util.WeakHashMap<GlassEngine, Boolean> activeEngines = new java.util.WeakHashMap<>();
+
+    /** Apply the global glass choice to every currently attached native glass host. */
+    public static void refreshOriGramGlassSettings() {
+        checkGlassSettings();
+        for (GlassEngine engine : new java.util.ArrayList<>(activeEngines.keySet())) {
+            if (engine == null) continue;
+            engine.invalidate();
+            if (engine.rootView != null) engine.rootView.invalidate();
+        }
+    }
 
     public void setRoot(View root) {
         if (rootView != root) {
@@ -129,6 +140,8 @@ public class GlassEngine {
                 ViewOnPostDrawListener.addListener(root, onPostDrawListener);
             }
             rootView = root;
+            if (root == null) activeEngines.remove(this);
+            else activeEngines.put(this, Boolean.TRUE);
         }
     }
 
