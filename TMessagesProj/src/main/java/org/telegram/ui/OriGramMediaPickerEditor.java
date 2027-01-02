@@ -145,11 +145,27 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
         FrameLayout panel = new FrameLayout(context) {
             private int measuredViewport = -1;
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
-                if (!expanded && MeasureSpec.getMode(heightSpec) != MeasureSpec.EXACTLY) {
-                    int cap = OriGramPreviewLayout.overviewFitHeightLimit(this);
-                    if (MeasureSpec.getMode(heightSpec) == MeasureSpec.AT_MOST) cap = Math.min(cap, MeasureSpec.getSize(heightSpec));
-                    int height = grid.overviewHeight(MeasureSpec.getSize(widthSpec), cap);
-                    heightSpec = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
+                if (!expanded) {
+                    final int width = MeasureSpec.getSize(widthSpec);
+                    grid.overviewViewportWidth = width;
+                    int height = MeasureSpec.getSize(heightSpec);
+                    if (MeasureSpec.getMode(heightSpec) != MeasureSpec.EXACTLY) {
+                        int cap = OriGramPreviewLayout.overviewFitHeightLimit(this);
+                        if (MeasureSpec.getMode(heightSpec) == MeasureSpec.AT_MOST) cap = Math.min(cap, height);
+                        height = grid.overviewHeight(width, cap);
+                    }
+                    setMeasuredDimension(width, height);
+                    // The native grid reserves an outer gutter and a trailing
+                    // separator. Keep its exact cell geometry but crop those
+                    // outside the passive preview's rounded viewport.
+                    grid.measure(MeasureSpec.makeMeasureSpec(grid.overviewGridWidth(width), MeasureSpec.EXACTLY),
+                            MeasureSpec.makeMeasureSpec(height + grid.gap(grid.columns), MeasureSpec.EXACTLY));
+                    for (int i = 0; i < getChildCount(); i++) {
+                        View child = getChildAt(i);
+                        if (child != grid) child.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                                MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+                    }
+                    return;
                 }
                 int viewport = MeasureSpec.getSize(heightSpec);
                 if (measuredViewport != viewport) {
@@ -161,13 +177,29 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
                 }
                 super.onMeasure(widthSpec, heightSpec);
             }
+
+            @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+                if (expanded) {
+                    super.onLayout(changed, l, t, r, b);
+                    return;
+                }
+                // Trim the outside padding, not the separators inside the grid.
+                final int extra = Math.max(0, grid.spacing.getContentWidth() - getWidth());
+                final int left = -grid.spacing.getPaddingLeft() - extra / 2;
+                grid.layout(left, 0, left + grid.getMeasuredWidth(), grid.getMeasuredHeight());
+                for (int i = 0; i < getChildCount(); i++) {
+                    View child = getChildAt(i);
+                    if (child != grid) child.layout(0, 0, getWidth(), getHeight());
+                }
+            }
         };
+        panel.setClipChildren(true);
         if (expanded) {
             panel.setBackground(Theme.createRoundRectDrawable(dp(16), Theme.getColor(Theme.key_windowBackgroundWhite, provider)));
             panel.setClipToOutline(true);
         }
         // The passive sample is already rounded by the common overview card.
-        // Leave the grid's equal native gaps intact and avoid a second outline.
+        // Keep only the native gaps between tiles; the card clips its outer edges.
         EmptyTextProgressView empty = new EmptyTextProgressView(context, null, provider);
         empty.setText(LocaleController.getString(R.string.NoPhotos));
         empty.setTextSize(16);
@@ -198,6 +230,7 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
         private final boolean interactive;
         private int columns;
         private int width;
+        private int overviewViewportWidth;
         private GridMosaicLayout mosaicGeometry;
         SampleGrid(Context context, Theme.ResourcesProvider provider, boolean interactive) {
             super(context);
@@ -254,22 +287,33 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
             });
             if (interactive) addOnItemTouchListener(zoom.getGesture());
         }
-        private int gap(int count) { return gap(width, count); }
+        private int gap(int count) { return gap(interactive ? width : overviewViewportWidth, count); }
         private int gap(int availableWidth, int count) {
             return OriGramMediaPickerSettings.gridGap(availableWidth, dp(ChatAttachAlertPhotoLayout.PADDING), count,
                     dp(ChatAttachAlertPhotoLayout.GAP));
         }
 
+        int overviewGridWidth(int viewportWidth) {
+            int gap = gap(viewportWidth, columns);
+            int side = Math.max(dp(ChatAttachAlertPhotoLayout.PADDING), gap);
+            // Round up to whole cells, so the grid covers the viewport on
+            // both sides without changing the inter-cell spacing.
+            int cell = Math.max(1, (viewportWidth - gap * (columns - 1) + columns - 1) / columns);
+            return cell * columns + gap * (columns - 1) + side * 2;
+        }
+
         int overviewHeight(int availableWidth, int cap) {
             if (items.length == 0 || availableWidth <= 0) return Math.min(cap, dp(144));
             GridSpacing geometry = new GridSpacing();
-            geometry.update(availableWidth, dp(ChatAttachAlertPhotoLayout.PADDING), columns, gap(availableWidth, columns));
-            if (OriGramMediaPickerSettings.mosaicEnabled(columns)) return buildMosaic(geometry).fitHeight(cap);
+            int gap = gap(availableWidth, columns);
+            geometry.update(overviewGridWidth(availableWidth), dp(ChatAttachAlertPhotoLayout.PADDING), columns, gap);
+            // The outside bottom separator is clipped by the panel.
+            if (OriGramMediaPickerSettings.mosaicEnabled(columns))
+                return Math.max(0, Math.min(cap, buildMosaic(geometry).fitHeight(cap + gap) - gap));
             int pitch = geometry.getCellSize() + geometry.getGap();
             if (pitch <= 0) return Math.min(cap, dp(144));
-            int rows = Math.min((items.length + columns - 1) / columns, Math.max(1, cap / pitch));
-            // Include the decoration under each row. No sliver of the next row.
-            return Math.min(cap, rows * pitch);
+            int rows = Math.min((items.length + columns - 1) / columns, Math.max(1, (cap + gap) / pitch));
+            return Math.max(0, Math.min(cap, rows * pitch - gap));
         }
         private GridMosaicLayout buildMosaic(GridSpacing geometry) {
             return new GridMosaicLayout(items.length, geometry.getColumns(), geometry.getCellSize(), geometry.getGap(), 0, 0,
