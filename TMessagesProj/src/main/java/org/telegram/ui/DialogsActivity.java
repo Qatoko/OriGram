@@ -14959,6 +14959,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    void setOriGramUpdateNavigationBadge(boolean visible) {
+        boolean directSettings = getMessagesController().callsTabShown()
+                || OriGramChatListHeaderSettingsActivity.settingsInMenu()
+                || MainTabsActivity.needsSettingsRecovery(currentAccount);
+        View burger = actionBar == null ? null : actionBar.getBackButton();
+        boolean header = visible && hasMainTabs && oriGramCanRememberFolder();
+        OriGramSystemIconInstaller.setNavigationBadge(optionsItem, header && (directSettings || burger == null), getResourceProvider());
+        OriGramSystemIconInstaller.setNavigationBadge(burger, header && !directSettings, getResourceProvider());
+    }
+
     private void showItemOptions() {
         ItemOptions io = ItemOptions.makeOptions(this, optionsItem);
         io.setColors(getThemedColor(Theme.key_actionBarDefaultTitle), getThemedColor(Theme.key_actionBarDefaultTitle));
@@ -15091,6 +15101,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             io.add(R.drawable.msg_settings_old, getString(R.string.Settings), () -> {
                 presentFragment(new SettingsActivity());
             });
+            OriGramSystemIconInstaller.setNavigationBadge(io.getLast(),
+                    hasMainTabs && MainTabsActivity.oriGramUpdateTab(currentAccount) < 0
+                            && OriGramSystemIconInstaller.hasUnseenUpdate(currentAccount), getResourceProvider());
         }
 
         if (proxyMenuSubItem != null) {
