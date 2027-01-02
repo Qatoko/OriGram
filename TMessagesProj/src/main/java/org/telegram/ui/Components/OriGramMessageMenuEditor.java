@@ -3760,7 +3760,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
         CenteredRow row = new CenteredRow(getContext());
         CenteredMenuItem item = row.item;
         item.setTextAndIcon(label, icon);
-        item.setOriGramMessageMenuIcon();
         int tint = selected ? Theme.key_featuredStickers_addButton :
                 (isDangerousAction(key) ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem);
         item.setColorKeys(tint, selected || tint == Theme.key_text_RedRegular ? tint : Theme.key_actionBarDefaultSubmenuItemIcon);
@@ -3999,7 +3998,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
             CenteredRow row = new CenteredRow(getContext());
             CenteredMenuItem item = row.item;
             item.setTextAndIcon(displayLabel(e, chatOverflow()), e.icon);
-            item.setOriGramMessageMenuIcon();
             int key = isDangerousAction(e.key)
                     ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem;
             item.setColorKeys(key, key == Theme.key_text_RedRegular ? key : Theme.key_actionBarDefaultSubmenuItemIcon);
@@ -4091,7 +4089,12 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
         void setTextAndIcon(CharSequence title, int icon) {
             labelView.setText(title);
-            OriGramInlineLabelIcon.setImage(iconView, icon);
+            android.graphics.drawable.Drawable glyph = OriGramMenuGlyphs.create(icon);
+            if (glyph != null) {
+                iconView.setImageDrawable(glyph);
+            } else {
+                OriGramInlineLabelIcon.setImage(iconView, icon);
+            }
             iconView.setVisibility(icon == 0 ? GONE : VISIBLE);
             setContentDescription(title);
         }
