@@ -3692,6 +3692,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (messageObject == null || rich == null || messageObject.messageOwner == null) {
             return 0;
         }
+        // Never send an article edit against a temporary outgoing ID.
+        // Full editor saves are routed through prepareEditingArticle below.
+        if (messageObject.getId() <= 0 && !messageObject.isEphemeral() && !messageObject.isQuickReply()) {
+            return 0;
+        }
         if (messageObject.isEditing() && messageObject.messageOwner.reqId != 0) {
             getConnectionsManager().cancelRequest(messageObject.messageOwner.reqId, true);
             messageObject.messageOwner.reqId = 0;
@@ -7768,6 +7773,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         final String originalText;
         final boolean noWebpage;
         final boolean textMessage;
+        final boolean article;
         final int mediaType;
         final long groupId;
         java.lang.ref.WeakReference<MessageObject> source;
@@ -7785,7 +7791,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             dialogId = object.getDialogId();
             originalText = object.messageOwner.message == null ? "" : object.messageOwner.message;
             this.noWebpage = noWebpage;
-            textMessage = object.isMediaEmpty();
+            article = object.type == MessageObject.TYPE_ARTICLE && object.messageOwner.rich_message != null;
+            textMessage = !article && object.isMediaEmpty();
             mediaType = object.type;
             groupId = object.messageOwner.grouped_id;
             source = new java.lang.ref.WeakReference<>(object);
@@ -7804,8 +7811,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (state == null) state = oriGramOpenedEdits.get(object);
         if (state == null || state.dialogId != object.getDialogId()) return null;
         // Once the live object has the server ID, normal editing can resume.
-        if (state.serverId > 0 && object.getId() == state.serverId) return null;
-        if (object.getId() >= 0 && state.serverId > 0) return null;
+        if (state.serverId > 0 && object.getId() == state.serverId && !state.submitted) return null;
+        if (object.getId() >= 0 && state.serverId > 0 && !state.submitted) return null;
         return state;
     }
 
@@ -7818,7 +7825,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     public boolean oriGramCanReplaceUploadingMedia(MessageObject object) {
         if (object == null || object.isMediaEmpty() || !object.canEditMedia()) return false;
         final OriGramPendingEdit state = oriGramFindPendingMediaEdit(object);
-        return state != null && !state.cancelled && !state.submitted && !state.textMessage;
+        return state != null && !state.cancelled && !state.submitted && !state.textMessage && !state.article;
     }
 
     private boolean oriGramEligiblePendingEdit(MessageObject object) {
@@ -7826,11 +7833,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 && object.getId() < 0 && object.messageOwner.random_id != 0 && object.isOutOwner()
                 && !object.scheduled && !object.isQuickReply() && !object.isWelcomeMessage()
                 && !object.isEphemeral() && !object.isSecretMedia() && !object.isSendError()
-                && object.messageOwner.rich_message == null && object.messageOwner.fwd_from == null
+                && object.messageOwner.fwd_from == null
                 && !DialogObject.isEncryptedDialog(object.getDialogId())
                 && (object.type == MessageObject.TYPE_TEXT && object.isMediaEmpty()
                     || object.type == MessageObject.TYPE_PHOTO || object.type == MessageObject.TYPE_VIDEO
-                    || object.type == MessageObject.TYPE_FILE || object.type == MessageObject.TYPE_MUSIC);
+                    || object.type == MessageObject.TYPE_FILE || object.type == MessageObject.TYPE_MUSIC
+                    || object.type == MessageObject.TYPE_ARTICLE && object.messageOwner.rich_message != null);
     }
 
     private OriGramPendingEdit oriGramRegisterPendingEdit(MessageObject object, boolean noWebpage) {
@@ -7850,7 +7858,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     private boolean oriGramQueuePendingMedia(OriGramPendingEdit state, MessageObject selected,
             TLRPC.TL_photo photo, TLRPC.TL_document document, VideoEditedInfo videoInfo,
             String path, TLRPC.PhotoSize cover, HashMap<String, String> params, boolean spoiler, Object parent) {
-        if (state.cancelled || state.submitted
+        if (state.cancelled || state.submitted || state.article
                 || (photo == null) == (document == null)
                 || (state.serverId <= 0 && oriGramPendingEdits.get(state.randomId) != state)
                 || state.serverId > 0 && state.confirmedMessage == null) return false;
@@ -7926,15 +7934,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 captionOwner = i;
             }
         }
-        // Keep the existing caption owner even if the group was reordered
-        // while uploading. Do not start a second edit for the same album.
-        for (MessageObject object : objects) {
-            if (oriGramPendingEdits.containsKey(object.messageOwner.random_id)) {
-                oriGramRegisterPendingEdit(object, true);
-                return;
-            }
-        }
-        oriGramRegisterPendingEdit(objects.get(captionOwner < 0 ? 0 : captionOwner), true);
+        // All members keep their own stable identity. The editor chooses the
+        // caption owner for text edits, or the tapped member for replacement.
+        for (MessageObject object : objects) oriGramRegisterPendingEdit(object, true);
     }
 
     // An original send failure is not an edit cancellation. Preserve an
@@ -8164,15 +8166,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 && existing.dialogId == selected.getDialogId()) {
             return oriGramPendingSnapshot(selected, existing.noWebpage);
         }
-        if (selected.messageOwner.grouped_id != 0) {
-            for (OriGramPendingEdit state : oriGramPendingEdits.values()) {
-                if (state.groupId == selected.messageOwner.grouped_id && state.dialogId == selected.getDialogId()) {
-                    final MessageObject owner = state.source.get();
-                    return owner == null || state.cancelled || state.submitted || owner.getId() >= 0
-                            ? null : oriGramPendingSnapshot(owner, state.noWebpage);
-                }
-            }
-        }
         if (selected.isMediaEmpty()) return null;
         if (!selected.isSending() || selected.messageOwner.reqId != 0
                 || (selected.type != MessageObject.TYPE_PHOTO && selected.type != MessageObject.TYPE_VIDEO
@@ -8256,8 +8249,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     }
                 }
                 if (!valid || !found || !uploading) continue;
-                if (captionIndex == -1) captionIndex = 0;
-                return oriGramPendingSnapshot(delayed.messageObjects.get(captionIndex), true);
+                for (MessageObject object : delayed.messageObjects) {
+                    if (object.getId() == selected.getId()
+                            && object.messageOwner.random_id == selected.messageOwner.random_id) {
+                        return oriGramPendingSnapshot(object, true);
+                    }
+                }
             }
         }
         return null;
@@ -8271,7 +8268,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (snapshot == null || caption == null) return false;
         final OriGramPendingEdit state = snapshot.pendingEdit;
         if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()
-                || state.cancelled || state.submitted
+                || state.cancelled || state.submitted || state.article
                 || state.textMessage && TextUtils.isEmpty(caption)
                 || caption.codePointCount(0, caption.length()) > (state.textMessage
                     ? getMessagesController().getMaxMessageLength() : getMessagesController().getCaptionMaxLengthLimit())
@@ -10454,9 +10451,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         accountInstance.getSendMessagesHelper().sendMessage(params);
     }
 
-    public static void prepareEditingArticle(AccountInstance accountInstance, MessageObject editingMessageObject, ArrayList<TL_iv.PageBlock> blocks, ArrayList<TLRPC.Photo> photos, ArrayList<TLRPC.Document> documents, ArrayList<TLGen_InputUser> users, boolean rtl, BaseFragment fragment) {
+    public static boolean prepareEditingArticle(AccountInstance accountInstance, MessageObject editingMessageObject, ArrayList<TL_iv.PageBlock> blocks, ArrayList<TLRPC.Photo> photos, ArrayList<TLRPC.Document> documents, ArrayList<TLGen_InputUser> users, boolean rtl, BaseFragment fragment) {
         if (editingMessageObject == null || blocks == null || blocks.isEmpty()) {
-            return;
+            return false;
         }
         TLGen_RichMessage rich = new TLGen_RichMessage();
         rich.rtl = rtl;
@@ -10466,7 +10463,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             }
         }
         if (rich.blocks.isEmpty()) {
-            return;
+            return false;
         }
         if (photos != null && !photos.isEmpty()) {
             rich.photos.addAll(photos);
@@ -10478,7 +10475,25 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         for (TL_iv.PageBlock b : rich.blocks) {
             clearRichTextParentsInBlock(b, seen);
         }
-        accountInstance.getSendMessagesHelper().editRichMessage(editingMessageObject, rich, users, fragment, false);
+        return accountInstance.getSendMessagesHelper().oriGramApplyArticleEdit(editingMessageObject, rich, users, fragment);
+    }
+
+    private boolean oriGramApplyArticleEdit(MessageObject selected, TLGen_RichMessage rich,
+            ArrayList<TLGen_InputUser> users, BaseFragment fragment) {
+        final OriGramPendingEdit state = oriGramFindPendingMediaEdit(selected);
+        if (state == null) {
+            if (selected.getId() <= 0 && !selected.isEphemeral() && !selected.isQuickReply()) return false;
+            return editRichMessage(selected, rich, users, fragment, false) != 0;
+        }
+        if (!state.article || state.cancelled || state.submitted
+                || state.serverId <= 0 && oriGramPendingEdits.get(state.randomId) != state
+                || state.serverId > 0 && state.confirmedMessage == null) return false;
+        final ArrayList<TLGen_InputUser> inputUsers = users == null ? null : new ArrayList<>(users);
+        final java.lang.ref.WeakReference<BaseFragment> host = new java.lang.ref.WeakReference<>(fragment);
+        state.submitted = true;
+        state.pendingMediaEdit = confirmed -> editRichMessage(confirmed, rich, inputUsers, host.get(), false);
+        if (state.serverId > 0) oriGramDispatchPendingEdit(state);
+        return true;
     }
 
     private static TLGen_InputRichMessage_inputRichMessage richMessageToInputRichMessage(TLGen_RichMessage rich, ArrayList<TLGen_InputUser> users) {
