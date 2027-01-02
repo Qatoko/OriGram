@@ -146,10 +146,10 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         if (oriGramSecondaryArrow == null) {
             oriGramSecondaryArrow = new ImageView(getContext());
             oriGramSecondaryArrow.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            oriGramSecondaryArrow.setImageResource(R.drawable.msg_arrowright);
+            oriGramSecondaryArrow.setImageDrawable(org.telegram.ui.Components.OriGramMenuGlyphs.chevron());
             oriGramSecondaryArrow.setPadding(dp(5), 0, dp(5), 0);
             oriGramSecondaryArrow.setColorFilter(iconColor, PorterDuff.Mode.SRC_IN);
-            oriGramSecondaryArrow.setBackground(Theme.createSelectorDrawable(Theme.multAlpha(textColor, .12f), 2));
+            oriGramSecondaryArrow.setBackground(Theme.createCircleSelectorDrawable(Theme.multAlpha(textColor, .12f), 0, 0));
             addView(oriGramSecondaryArrow, LayoutHelper.createFrame(32, LayoutHelper.MATCH_PARENT, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
             oriGramSecondaryInset = dp(32);
             FrameLayout.LayoutParams iconParams = (FrameLayout.LayoutParams) imageView.getLayoutParams();
@@ -163,7 +163,10 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
                     subtextView.getPaddingTop(), subtextView.getPaddingRight() + oriGramSecondaryInset, subtextView.getPaddingBottom());
         }
         oriGramSecondaryArrow.setContentDescription(description);
-        oriGramSecondaryArrow.setOnClickListener(v -> action.run());
+        oriGramSecondaryArrow.setOnClickListener(v -> {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+            action.run();
+        });
     }
 
     public boolean canUseOriGramIconOnly() {
@@ -297,6 +300,12 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         }
     }
 
+    /** Keep the native resource identity for layout and use a consistent menu outline. */
+    public void setOriGramMessageMenuIcon() {
+        Drawable glyph = org.telegram.ui.Components.OriGramMenuGlyphs.create(iconResId);
+        if (glyph != null) imageView.setImageDrawable(glyph);
+    }
+
     public void setTextAndIcon(CharSequence text, int icon) {
         setTextAndIcon(text, icon, null);
     }
@@ -393,6 +402,7 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         if (this.iconColor != iconColor || this.iconColorMode != mode) {
             imageView.setColorFilter(appliedIconFilter = new PorterDuffColorFilter(this.iconColor = iconColor, this.iconColorMode = mode));
             iconColorSet = true;
+            if (oriGramSecondaryArrow != null) oriGramSecondaryArrow.setColorFilter(iconColor, PorterDuff.Mode.SRC_IN);
         }
     }
 
@@ -594,6 +604,7 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
                     if (rightIcon != null) {
                         rightIcon.setColorFilter(color, PorterDuff.Mode.MULTIPLY);
                     }
+                    if (oriGramSecondaryArrow != null) oriGramSecondaryArrow.setColorFilter(color, PorterDuff.Mode.SRC_IN);
                 }
                 themedIconColor = color;
             }
