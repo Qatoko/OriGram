@@ -478,17 +478,18 @@ public class SharedConfig {
                     || this == INLINE_CURRENCY || this == INLINE_UNITS || this == INLINE_MATH || this == INLINE_TIME_ZONES;
         }
 
-        // Draft continuity is an automatic composer behavior, not an appearance setting.
-        private boolean automaticDraftBehavior() {
-            return this == COMPOSER_REMEMBER_POSITION || this == COMPOSER_EDIT_DRAFTS;
+        // Automatic client behavior has no user-facing toggle. Ads in chats use the account-aware policy.
+        private boolean automaticBehavior() {
+            return this == COMPOSER_REMEMBER_POSITION || this == COMPOSER_EDIT_DRAFTS
+                    || this == HIDE_SPONSORED_MESSAGES;
         }
 
         public boolean enabled() {
-            return automaticDraftBehavior() || enabled;
+            return automaticBehavior() || enabled;
         }
 
         public void set(boolean value) {
-            if (automaticDraftBehavior() || value == enabled) return;
+            if (automaticBehavior() || value == enabled) return;
             enabled = value;
             if (this == HEADER_SWIPE_RECENT || this == HEADER_SWIPE_HORIZONTAL) OriGramQuickSwipe.RECENT.clear();
             MessagesController.getGlobalMainSettings().edit().putBoolean("oriGram_" + key, value).apply();
@@ -1016,7 +1017,7 @@ public class SharedConfig {
             translationPosition = Math.max(0, Math.min(2, preferences.getInt("oriGramTranslationPosition", 0)));
             videoSeekSeconds = normalizeVideoSeekSeconds(preferences.getInt("oriGramVideoSeekSeconds", 10));
             for (MessageOption option : MessageOption.values()) {
-                option.enabled = option.automaticDraftBehavior()
+                option.enabled = option.automaticBehavior()
                         || preferences.getBoolean("oriGram_" + option.key, option.defaultEnabled());
             }
             commentAfterForward = preferences.getBoolean("oriGramCommentAfterForward", false);

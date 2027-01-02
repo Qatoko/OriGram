@@ -262,19 +262,6 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     // [NEWS-ADS] For you's and Added's ads (feed.getSponsoredMessages, for_you as the tab); search has none.
     private final NewsAds.Queue[] adQueues = new NewsAds.Queue[2];
-    private boolean lastHideSponsoredMessages = NewsAds.isHidden();
-
-    private void refreshSponsoredPreference() {
-        final boolean hide = NewsAds.isHidden();
-        if (lastHideSponsoredMessages == hide) return;
-        lastHideSponsoredMessages = hide;
-        for (NewsAds.Queue queue : adQueues) if (queue != null) queue.reset();
-        updateAds();
-        if (!hide && pager != null) {
-            int page = pager.getCurrentPosition();
-            if (page >= 0 && page < adQueues.length) requestAds(page);
-        }
-    }
 
     @Override public boolean onFragmentCreate() {
         if (!super.onFragmentCreate()) return false;
@@ -1255,7 +1242,6 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     @Override public void onParentTabAppear() {
-        refreshSponsoredPreference();
         checkFontSize();
         // [NEWS-FIRST] News and Chats are swiped between: the feed stays exactly where it was (no cascade of its rows, no
         // interests block coming back) unless it loads something new.
@@ -1266,7 +1252,6 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     @Override public void onResume() {
         super.onResume();
-        refreshSponsoredPreference();
         if (parentLayout == null || !parentLayout.isInPreviewMode()) hidePreviewBlur();
         if (fragmentView != null) updateInterestsButton(false);
         checkFontSize();
@@ -3215,7 +3200,6 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (!selected && wasSelected) timed.end();
         // [NEWS-ADS] News opened again: a new session of the feed, where a tab that had no ads asks again.
         if (selected && !wasSelected) {
-            refreshSponsoredPreference();
             for (NewsAds.Queue queue : adQueues) if (queue != null) queue.newSession();
         }
         wasSelected = selected;

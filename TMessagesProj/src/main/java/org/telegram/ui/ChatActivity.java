@@ -29616,8 +29616,8 @@ public class ChatActivity extends BaseFragment implements
     private Pattern sponsoredUrlPattern;
     private MessageObject botSponsoredMessage;
     private void addSponsoredMessages(boolean animated) {
-        if (SharedConfig.MessageOption.HIDE_SPONSORED_MESSAGES.enabled()) return;
-        if (sponsoredMessagesAdded || chatMode != 0 || !ChatObject.isChannel(currentChat) && !UserObject.isBot(currentUser) || !forwardEndReached[0] || getUserConfig().isPremium() && getMessagesController().isSponsoredDisabled() || isReport()) {
+        if (getMessagesController().shouldHideSponsoredMessages()) return;
+        if (sponsoredMessagesAdded || chatMode != 0 || !ChatObject.isChannel(currentChat) && !UserObject.isBot(currentUser) || !forwardEndReached[0] || isReport()) {
             return;
         }
         MessagesController.SponsoredMessagesInfo res = getMessagesController().getSponsoredMessages(dialog_id);
@@ -30026,7 +30026,7 @@ public class ChatActivity extends BaseFragment implements
         processNewMessages(arr, true);
     }
     private void processNewMessages(ArrayList<MessageObject> arr, final boolean animatedFromBottom) {
-        if (SharedConfig.MessageOption.HIDE_SPONSORED_MESSAGES.enabled()) {
+        if (getMessagesController().shouldHideSponsoredMessages()) {
             if (arr == notPushedSponsoredMessages) {
                 notPushedSponsoredMessages.clear();
                 return;
@@ -34117,7 +34117,7 @@ public class ChatActivity extends BaseFragment implements
                 && !getMessagesController().getTranslateController().isTranslateDialogHidden(getDialogId());
         boolean showAddProfilePicture = UserObject.isBot(currentUser) && currentUser.bot_can_edit && currentUser.photo == null;
         boolean showBizBot = currentEncryptedChat == null && preferences.getLong("dialog_botid" + did, 0) != 0 || DEBUG_TOP_PANELS;
-        boolean showBotAd = !SharedConfig.MessageOption.HIDE_SPONSORED_MESSAGES.enabled()
+        boolean showBotAd = !getMessagesController().shouldHideSponsoredMessages()
                 && currentUser != null && currentUser.bot && messages.size() >= 2 && botSponsoredMessage != null;
         if (showRestartTopic) {
             shownRestartTopic = true;
@@ -34765,12 +34765,16 @@ public class ChatActivity extends BaseFragment implements
 
     Bulletin.Delegate bulletinDelegate;
 
-    private boolean lastHideSponsoredMessages = SharedConfig.MessageOption.HIDE_SPONSORED_MESSAGES.enabled();
+    private Boolean lastHideSponsoredMessages;
 
     /** Refresh a retained chat when returning from settings; never delete real history or send an RPC. */
     private void refreshSponsoredPreference() {
-        boolean hide = SharedConfig.MessageOption.HIDE_SPONSORED_MESSAGES.enabled();
-        if (lastHideSponsoredMessages == hide) return;
+        boolean hide = getMessagesController().shouldHideSponsoredMessages();
+        if (lastHideSponsoredMessages == null && !hide) {
+            lastHideSponsoredMessages = false;
+            return;
+        }
+        if (lastHideSponsoredMessages != null && lastHideSponsoredMessages == hide) return;
         lastHideSponsoredMessages = hide;
         if (!hide) {
             sponsoredMessagesAdded = false;
@@ -42273,7 +42277,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void markSponsoredAsRead(MessageObject object) {
-        if (SharedConfig.MessageOption.HIDE_SPONSORED_MESSAGES.enabled() || object == null) {
+        if (getMessagesController().shouldHideSponsoredMessages() || object == null) {
             return;
         }
         if (!object.isSponsored() || object.viewsReloaded) {

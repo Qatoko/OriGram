@@ -20221,7 +20221,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public SponsoredMessagesInfo getSponsoredMessages(long dialogId) {
-        if (SharedConfig.MessageOption.HIDE_SPONSORED_MESSAGES.enabled()) return null;
+        if (shouldHideSponsoredMessages()) return null;
         SponsoredMessagesInfo info = sponsoredMessages.get(dialogId);
         if (info != null && (info.loading || Math.abs(SystemClock.elapsedRealtime() - info.loadTime) <= 5 * 60 * 1000)) {
             return info;
@@ -23053,6 +23053,11 @@ public class MessagesController extends BaseController implements NotificationCe
             req.enabled = false;
             getConnectionsManager().sendRequest(req, null);
         }
+    }
+
+    /** OriGram hides ads for free accounts; Premium keeps the native Business preference. */
+    public boolean shouldHideSponsoredMessages() {
+        return !getUserConfig().isPremium() || isSponsoredDisabled();
     }
 
     public boolean isSponsoredDisabled() {

@@ -8,7 +8,6 @@ import android.net.Uri;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MessagesController;
-import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
@@ -204,11 +203,12 @@ public class NewsAds {
     // MARK: settings
 
     public static boolean isHidden() {
-        return SharedConfig.MessageOption.HIDE_SPONSORED_MESSAGES.enabled();
+        // News sponsored posts are hidden for every account, including Premium.
+        return true;
     }
 
     public static int getDesign() {
-        // The feed uses the same hide-sponsored preference as chats.
+        // News has no separate ad preference.
         return isHidden() ? DESIGN_OFF : DESIGN_POST;
     }
 
