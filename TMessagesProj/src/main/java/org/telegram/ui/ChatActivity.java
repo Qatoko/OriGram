@@ -1636,6 +1636,7 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_ORIGRAM_SAVE_TO_SAVED = 125;
     public final static int OPTION_ORIGRAM_SPEAK = 126;
     public final static int OPTION_ORIGRAM_SHOW_IN_CHAT = 127;
+    public final static int OPTION_ORIGRAM_REORDER_PUBLISHED_ALBUM = 128;
 
     private final org.telegram.ui.Components.OriGramMessageSpeech oriGramMessageSpeech = new org.telegram.ui.Components.OriGramMessageSpeech();
     private final org.telegram.ui.Components.OriGramInlineActionPopup oriGramInlineActionPopup = new org.telegram.ui.Components.OriGramInlineActionPopup();
@@ -2241,6 +2242,7 @@ public class ChatActivity extends BaseFragment implements
     private final static int origram_select_range = 1090;
     private final static int origram_selection_more = 1091;
     public final static int ORIGRAM_FIRST_MESSAGE = 1092;
+    private final static int origram_reorder_published_album = 1093;
 
     private final static int id_chat_compose_panel = 1000;
 
@@ -4411,6 +4413,20 @@ public class ChatActivity extends BaseFragment implements
                     } else {
                         getMessagesController().getTopicsController().toggleViewForumAsMessages(-dialog_id, false);
                         TopicsFragment.prepareToSwitchAnimation(ChatActivity.this);
+                    }
+                } else if (id == origram_reorder_published_album) {
+                    MessageObject.GroupedMessages group = oriGramSelectedReorderGroup();
+                    if (group != null) {
+                        // Explicitly leave normal message selection before taking drag gestures.
+                        for (int a = 0; a < 2; a++) {
+                            selectedMessagesIds[a].clear();
+                            selectedMessagesCanCopyIds[a].clear();
+                            selectedMessagesCanStarIds[a].clear();
+                        }
+                        hideActionMode();
+                        updatePinnedMessageView(true);
+                        updateVisibleRows();
+                        openOriGramPublishedAlbumReorder(group);
                     }
                 } else if (id == origram_select_range) {
                     selectOriGramMessageRange();
@@ -12568,6 +12584,9 @@ public class ChatActivity extends BaseFragment implements
                     org.telegram.messenger.OriGramSettingsStrings.ogText("selection_more_actions"));
             more.addSubItem(origram_select_range, R.drawable.origram_select_message_range,
                     org.telegram.messenger.OriGramSettingsStrings.ogText("select_message_range_action"), getResourceProvider());
+            more.addSubItem(origram_reorder_published_album, R.drawable.tabs_reorder,
+                    getString(R.string.OriGramPublishedAlbumReorder), getResourceProvider());
+            more.hideSubItem(origram_reorder_published_album);
             actionModeViews.add(more);
             more.setVisibility(canOriGramSelectRange() ? View.VISIBLE : View.GONE);
         } else {
@@ -22897,12 +22916,44 @@ public class ChatActivity extends BaseFragment implements
         return new int[]{Math.min(start, end), Math.max(start, end)};
     }
 
+    private boolean oriGramCanReorderPublishedAlbum(MessageObject.GroupedMessages group) {
+        return chatMode == MODE_DEFAULT && currentEncryptedChat == null && !isReport()
+                && !inPreviewMode && !isInsideContainer && !isPeerNoForwards()
+                && OriGramPublishedAlbumReorderSheet.canReorder(group, currentChat, dialog_id);
+    }
+
+    private MessageObject.GroupedMessages oriGramSelectedReorderGroup() {
+        if (selectedMessagesIds[0].size() == 0 || selectedMessagesIds[0].size() > 10
+                || selectedMessagesIds[1].size() != 0) return null;
+        final MessageObject first = selectedMessagesIds[0].valueAt(0);
+        if (first == null || first.getGroupId() == 0) return null;
+        final MessageObject.GroupedMessages group = groupedMessagesMap.get(first.getGroupId());
+        if (!oriGramCanReorderPublishedAlbum(group)) return null;
+        for (int i = 1; i < selectedMessagesIds[0].size(); i++) {
+            MessageObject msg = selectedMessagesIds[0].valueAt(i);
+            if (msg == null || msg.getGroupId() != first.getGroupId()) return null;
+        }
+        return group;
+    }
+
+    private void openOriGramPublishedAlbumReorder(MessageObject.GroupedMessages group) {
+        if (getParentActivity() == null || !oriGramCanReorderPublishedAlbum(group)) return;
+        showDialog(new OriGramPublishedAlbumReorderSheet(getParentActivity(), currentAccount,
+                dialog_id, currentChat, group, getResourceProvider()));
+    }
+
     private void updateOriGramRangeAction() {
         if (actionBar == null || selectedMessagesCountTextView == null || !actionBar.isActionModeShowed()) return;
         ActionBarMenuItem item = actionBar.createActionMode().getItem(origram_selection_more);
         if (item != null) {
-            // No list traversal in the selection/scroll hot path.
-            item.setVisibility(canOriGramSelectRange() ? View.VISIBLE : View.GONE);
+            // Bounded check: at most the ten messages belonging to one album.
+            final boolean range = canOriGramSelectRange();
+            final boolean reorder = oriGramSelectedReorderGroup() != null;
+            if (range) item.showSubItem(origram_select_range);
+            else item.hideSubItem(origram_select_range);
+            if (reorder) item.showSubItem(origram_reorder_published_album);
+            else item.hideSubItem(origram_reorder_published_album);
+            item.setVisibility(range || reorder ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -38790,6 +38841,11 @@ public class ChatActivity extends BaseFragment implements
                 }
                 break;
             }
+            case OPTION_ORIGRAM_REORDER_PUBLISHED_ALBUM: {
+                final MessageObject.GroupedMessages group = selectedObjectGroup;
+                AndroidUtilities.runOnUIThread(() -> openOriGramPublishedAlbumReorder(group), 150);
+                break;
+            }
             case OPTION_ORIGRAM_SHOW_IN_CHAT: {
                 oriGramShowSearchResultInChat(selectedObject);
                 break;
@@ -51099,6 +51155,14 @@ public class ChatActivity extends BaseFragment implements
             items.add(0, getString(R.string.ShowInChat));
             options.add(0, OPTION_ORIGRAM_SHOW_IN_CHAT);
             icons.add(0, R.drawable.msg_viewintopic);
+        }
+
+        if (oriGramCanReorderPublishedAlbum(groupedMessages)) {
+            int index = options.indexOf(OPTION_EDIT);
+            index = index < 0 ? 0 : index + 1;
+            items.add(index, getString(R.string.OriGramPublishedAlbumReorder));
+            options.add(index, OPTION_ORIGRAM_REORDER_PUBLISHED_ALBUM);
+            icons.add(index, R.drawable.tabs_reorder);
         }
 
         int nativeCopy = options.indexOf(OPTION_COPY);
