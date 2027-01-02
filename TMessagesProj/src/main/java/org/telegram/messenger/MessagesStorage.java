@@ -1514,6 +1514,11 @@ public class MessagesStorage extends BaseController {
     public long oriGramCreateDurablePendingTask(NativeByteBuffer data, Utilities.Callback<Boolean> callback) {
         if (data == null) return 0;
         final long id = lastTaskId.getAndAdd(1);
+        oriGramWriteDurablePendingTask(id, data, callback);
+        return id;
+    }
+
+    public void oriGramWriteDurablePendingTask(long id, NativeByteBuffer data, Utilities.Callback<Boolean> callback) {
         storageQueue.postRunnable(() -> {
             boolean written = false;
             SQLitePreparedStatement state = null;
@@ -1532,7 +1537,6 @@ public class MessagesStorage extends BaseController {
             final boolean result = written;
             AndroidUtilities.runOnUIThread(() -> callback.run(result));
         });
-        return id;
     }
 
     public void removePendingTask(long id) {
