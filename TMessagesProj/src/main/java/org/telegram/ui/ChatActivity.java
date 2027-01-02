@@ -22994,14 +22994,15 @@ public class ChatActivity extends BaseFragment implements
         oriGramAlbumDragAnchor = anchor;
         oriGramAlbumDragOrder = original;
         oriGramAlbumDragTarget = null;
-        oriGramAlbumDrag = new OriGramAlbumDragOverlay(cell, bounds, fingerX, fingerY,
-                getThemedColor(Theme.key_windowBackgroundWhiteBlueText));
-        if (!oriGramAlbumDrag.hasThumbnail()) {
+        oriGramAlbumDrag = new OriGramAlbumDragOverlay(cell, bounds, fingerX, fingerY);
+        if (!oriGramAlbumDrag.isValid()) {
             clearOriGramAlbumDrag();
             return false;
         }
         oriGramAlbumDrag.setBounds(0, 0, chatListView.getWidth(), chatListView.getHeight());
         chatListView.getOverlay().add(oriGramAlbumDrag);
+        oriGramAlbumDrag.startLift();
+        cell.invalidate();
         chatListView.invalidate();
         oriGramAlbumDragOwnsTouch = true;
         oriGramAlbumDragCancelChild = true;
@@ -23028,13 +23029,19 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         oriGramAlbumDragTarget = target;
-        oriGramAlbumDrag.move(x, y, targetBounds);
+        oriGramAlbumDrag.move(x, y);
     }
 
     private void clearOriGramAlbumDrag() {
         if (oriGramAlbumDrag != null) {
             oriGramAlbumDrag.release();
-            if (chatListView != null) chatListView.getOverlay().remove(oriGramAlbumDrag);
+            if (chatListView != null) {
+                chatListView.getOverlay().remove(oriGramAlbumDrag);
+                for (int i = 0; i < chatListView.getChildCount(); i++) {
+                    View v = chatListView.getChildAt(i);
+                    if (v instanceof ChatMessageCell && ((ChatMessageCell) v).getMessageObject() == oriGramAlbumDragAnchor) v.invalidate();
+                }
+            }
         }
         oriGramAlbumDrag = null;
         oriGramAlbumDragGroup = null;
@@ -23049,8 +23056,8 @@ public class ChatActivity extends BaseFragment implements
         if (oriGramAlbumDrag == null) return;
         final MessageObject.GroupedMessages group = oriGramAlbumDragGroup;
         final MessageObject anchor = oriGramAlbumDragAnchor, target = oriGramAlbumDragTarget;
-        final ArrayList<MessageObject> reordered = new ArrayList<>(oriGramAlbumDragOrder);
-        final int from = reordered.indexOf(anchor), to = reordered.indexOf(target);
+        final boolean pair = anchor != null && target != null && anchor != target
+                && oriGramAlbumDragOrder.contains(anchor) && oriGramAlbumDragOrder.contains(target);
         RectF targetBounds = null;
         if (target != null) for (int i = 0; i < chatListView.getChildCount(); i++) {
             View v = chatListView.getChildAt(i);
@@ -23059,8 +23066,7 @@ public class ChatActivity extends BaseFragment implements
                 break;
             }
         }
-        final boolean valid = from >= 0 && to >= 0 && from != to && targetBounds != null;
-        if (valid) Collections.swap(reordered, from, to);
+        final boolean valid = pair && targetBounds != null && !targetBounds.isEmpty();
         oriGramAlbumDrag.land(valid ? targetBounds : null, () -> {
             clearOriGramAlbumDrag();
             if (!valid || oriGramAlbumSaving || getParentActivity() == null || !oriGramCanReorderPublishedAlbum(group)) return;
@@ -23073,8 +23079,8 @@ public class ChatActivity extends BaseFragment implements
             hideActionMode();
             updatePinnedMessageView(true);
             updateVisibleRows();
-            boolean started = OriGramPublishedAlbumReorder.apply(currentAccount, dialog_id, currentChat, group,
-                    reordered, error -> {
+            boolean started = OriGramPublishedAlbumReorder.exchange(currentAccount, dialog_id, currentChat, group,
+                    anchor, target, error -> {
                         oriGramAlbumSaving = false;
                         if (error != 0 && !isFinished && getParentActivity() != null) {
                             BulletinFactory.of(this).createErrorBulletin(getString(error)).show();
@@ -34709,6 +34715,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onPause() {
+        clearOriGramAlbumDrag();
         oriGramInlineActionPopup.dismiss();
         oriGramMessageSpeech.release();
         cancelOriGramInventoryRestoreOnInput();
