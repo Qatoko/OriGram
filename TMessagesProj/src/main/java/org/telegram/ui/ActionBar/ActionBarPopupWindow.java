@@ -847,6 +847,14 @@ public class ActionBarPopupWindow extends PopupWindow {
             }
         }
 
+        @Override
+        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            super.onLayout(changed, left, top, right, bottom);
+            if (swipeBackLayout != null && !startAnimationPending) {
+                swipeBackLayout.invalidateTransforms();
+            }
+        }
+
         public void setParentWindow(ActionBarPopupWindow popupWindow) {
             window = popupWindow;
         }
@@ -1088,6 +1096,11 @@ public class ActionBarPopupWindow extends PopupWindow {
             @Override
             public void onAnimationEnd(Animator animation) {
                 content.startAnimationPending = false;
+                // Embedded send menus can begin their entrance before the
+                // parent has measured the hidden, taller swipeback page.
+                // Re-read the active page's dimensions instead of retaining
+                // the animation's stale full-height target.
+                if (content.getSwipeBack() != null) content.getSwipeBack().invalidateTransforms();
                 int count = content.getItemsCount();
                 for (int a = 0; a < count; a++) {
                     View child = content.getItemAt(a);
@@ -1170,6 +1183,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                             }
                         }
                     }
+                    if (content.getSwipeBack() != null) content.getSwipeBack().invalidateTransforms();
                     int count = content.getItemsCount();
                     for (int a = 0; a < count; a++) {
                         View child = content.getItemAt(a);
