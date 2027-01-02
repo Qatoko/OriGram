@@ -7903,8 +7903,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (state == null || state.cancelled || !state.submitted || state.previewEdit == null
                 || state.dialogId != source.getDialogId() || state.localId != localId) return null;
         final TLRPC.Message original = source.messageOwner;
-        final SerializedData data = new SerializedData(oriGramSerializeEditObject(original));
+        SerializedData data = null;
         try {
+            data = new SerializedData(oriGramSerializeEditObject(original));
             final TLRPC.Message copy = TLRPC.Message.TLdeserialize(data, data.readInt32(true), true);
             if (copy == null) return null;
             copy.random_id = randomId;
@@ -7924,7 +7925,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             FileLog.e(e);
             return null;
         } finally {
-            data.cleanup();
+            if (data != null) data.cleanup();
         }
     }
 
@@ -8530,6 +8531,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (state != null) {
             state.cancelled = true;
             state.pendingMediaEdit = null;
+            state.previewEdit = null;
+            state.originalMessage = null;
             if (state.captionTaskId != 0) {
                 getMessagesStorage().removePendingTask(state.captionTaskId);
                 state.captionTaskId = 0;
@@ -8547,6 +8550,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (confirmed == null || confirmed.id <= 0 || MessageObject.getDialogId(confirmed) != state.dialogId) {
             state.cancelled = true;
             state.pendingMediaEdit = null;
+            state.previewEdit = null;
+            state.originalMessage = null;
             return;
         }
         state.serverId = confirmed.id;
