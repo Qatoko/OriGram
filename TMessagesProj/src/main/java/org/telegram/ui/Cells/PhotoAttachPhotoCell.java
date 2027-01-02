@@ -388,33 +388,42 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
 
     private void updateMediaBadge() {
         LayoutParams textParams = (LayoutParams) videoTextView.getLayoutParams();
+        int margin = textParams.leftMargin;
+        CharSequence label = null;
         if (photoEntry != null && photoEntry.isVideo && !photoEntry.isLivePhoto()) {
+            imageView.setOrientation(0, true);
             setBadgeIcon(R.drawable.play_mini_video);
             videoInfoContainer.setVisibility(VISIBLE);
             videoPlayImageView.setVisibility(VISIBLE);
-            textParams.leftMargin = dp(13);
-            videoTextView.setText(AndroidUtilities.formatShortDuration(photoEntry.duration));
+            margin = dp(13);
+            label = AndroidUtilities.formatShortDuration(photoEntry.duration);
         } else if (photoEntry != null && photoEntry.isGifForThumbnail()) {
             // The same stable repeat resource is already mapped to Native,
             // Tabler, Solar and the user's custom icon-pack overlays.
             setBadgeIcon(R.drawable.player_new_repeatall);
             videoInfoContainer.setVisibility(VISIBLE);
             videoPlayImageView.setVisibility(VISIBLE);
-            textParams.leftMargin = dp(13);
-            videoTextView.setText(gifBadgeDuration == null || gifBadgeDuration < 0 ? "GIF"
-                    : AndroidUtilities.formatShortDuration(gifBadgeDuration == 0 ? 0 : Math.max(1, gifBadgeDuration / 1000)));
+            margin = dp(13);
+            label = gifBadgeDuration == null || gifBadgeDuration < 0 ? "GIF"
+                    : AndroidUtilities.formatShortDuration(gifBadgeDuration == 0 ? 0 : Math.max(1, gifBadgeDuration / 1000));
         } else if (photoEntry != null && photoEntry.isHighQuality() && isChecked()) {
             setBadgeIcon(R.drawable.play_mini_video);
             videoInfoContainer.setVisibility(VISIBLE);
             videoPlayImageView.setVisibility(GONE);
-            textParams.leftMargin = 0;
-            videoTextView.setText(getString(R.string.ShortHighQuality));
+            margin = 0;
+            label = getString(R.string.ShortHighQuality);
         } else {
             setBadgeIcon(R.drawable.play_mini_video);
             videoPlayImageView.setVisibility(GONE);
             videoInfoContainer.setVisibility(INVISIBLE);
         }
-        videoTextView.requestLayout();
+        if (textParams.leftMargin != margin) {
+            textParams.leftMargin = margin;
+            videoTextView.setLayoutParams(textParams);
+        }
+        if (label != null && !TextUtils.equals(label, videoTextView.getText())) {
+            videoTextView.setText(label);
+        }
     }
 
     private void cancelGifBadgeJob() {
