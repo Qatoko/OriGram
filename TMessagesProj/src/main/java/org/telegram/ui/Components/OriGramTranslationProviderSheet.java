@@ -122,7 +122,7 @@ public final class OriGramTranslationProviderSheet {
             page.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
         int index = popup.addViewToSwipeBack(page);
-        popup.getSwipeBack().openForeground(index, true);
+        popup.getSwipeBack().openForeground(index);
     }
 
     private static TextView menuRow(Context context, Theme.ResourcesProvider resources, CharSequence label) {
