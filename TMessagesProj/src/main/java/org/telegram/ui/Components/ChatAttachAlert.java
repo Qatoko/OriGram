@@ -13046,6 +13046,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 // the poll's "Create": a blue text button whatever the settings, always shown (dimmer until it can be done)
                 simpleActionBar.createDoneButton(HEADER_DONE, spec.doneText != null ? spec.doneText : getString(R.string.Create), SimpleActionBarDoneButton.Style.ACCENT, SimpleActionBarDoneButton.Shape.TEXT);
                 simpleActionBar.setDoneButtonCompact(1f - sheetMetrics.pin, getHalfBandHeight() - dp(7), dp(7));
+                simpleActionBar.getDoneButton().setOnLongClickListener(v ->
+                        appliedSpecOwner instanceof ChatAttachAlertPollLayout
+                                && ((ChatAttachAlertPollLayout) appliedSpecOwner).showSendOptions(v));
             }
             simpleActionBar.getDoneButton().setActive(spec.doneEnabled, animated);
         } else {
@@ -15183,7 +15186,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
-    private void trackScheduleDatePicker(@Nullable BottomSheet.Builder picker) {
+    void trackScheduleDatePicker(@Nullable BottomSheet.Builder picker) {
         scheduleDatePicker = picker != null ? picker.create() : null;
     }
     protected boolean allowPassConfirmationAlert = false;
