@@ -3408,6 +3408,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             // compact mode has no media/document menu button, the message's long press menu covers it
             return false;
         }
+        // Photos, videos and GIFs use the normal message long-press menu.
+        // Leave the dedicated menu on the wider music and document rows.
+        if (documentAttachType == DOCUMENT_ATTACH_TYPE_VIDEO || documentAttachType == DOCUMENT_ATTACH_TYPE_GIF
+                || currentMessageObject.type == MessageObject.TYPE_VIDEO || currentMessageObject.type == MessageObject.TYPE_GIF
+                || currentMessageObject.type == MessageObject.TYPE_PHOTO) {
+            return false;
+        }
         if ((documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC || documentAttachType == DOCUMENT_ATTACH_TYPE_DOCUMENT) && currentPosition != null && (currentPosition.flags & MessageObject.POSITION_FLAG_TOP) == 0) {
             return false;
         }
@@ -3416,10 +3423,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             allow = !(
                 documentAttachType != DOCUMENT_ATTACH_TYPE_DOCUMENT &&
                 currentMessageObject.type != MessageObject.TYPE_CONTACT &&
-                documentAttachType != DOCUMENT_ATTACH_TYPE_MUSIC &&
-                documentAttachType != DOCUMENT_ATTACH_TYPE_VIDEO &&
-                documentAttachType != DOCUMENT_ATTACH_TYPE_GIF &&
-                currentMessageObject.type != MessageObject.TYPE_GIF
+                documentAttachType != DOCUMENT_ATTACH_TYPE_MUSIC
                 || hasGamePreview || hasInvoicePreview
             );
         }
@@ -14036,15 +14040,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 }
             }
         }
-        if (documentAttachType == DOCUMENT_ATTACH_TYPE_GIF && !isCompactMode()) {
-            if (drawPhotoImage && !currentMessageObject.isRepostPreview && !currentMessageObject.isSponsored() && photoImage.getVisible() && !hasGamePreview && !currentMessageObject.needDrawBluredPreview() && !currentMessageObject.preview && !isSmallImage && !currentMessageObject.isSponsored()) {
-                int oldAlpha = ((BitmapDrawable) Theme.chat_msgMediaMenuDrawable).getPaint().getAlpha();
-                Theme.chat_msgMediaMenuDrawable.setAlpha((int) (oldAlpha * controlsAlpha));
-                setDrawableBounds(Theme.chat_msgMediaMenuDrawable, otherX = (int) (photoImage.getImageX() + photoImage.getImageWidth() - dp(14)), otherY = (int) (photoImage.getImageY() + dp(8.1f)));
-                Theme.chat_msgMediaMenuDrawable.draw(canvas);
-                Theme.chat_msgMediaMenuDrawable.setAlpha(oldAlpha);
-            }
-        } else if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
+        if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
             ensureAudio().drawMusic(canvas, buttonX, buttonY);
         } else if (documentAttachType == DOCUMENT_ATTACH_TYPE_AUDIO || documentAttachType == DOCUMENT_ATTACH_TYPE_ROUND) {
             if (currentMessageObject.isOutOwner()) {
@@ -24359,7 +24355,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         float height = dp(18);
         float x = photoImage.getImageX() + dp(6);
         float y = photoImage.getImageY() + dp(video ? 24 : 6);
-        // Keep clear of the video duration and menu; skip tiny album tiles.
+        // Keep clear of the video duration; skip tiny album tiles.
         if (width + dp(video ? 24 : 12) > photoImage.getImageWidth()
                 || y + height + dp(8) > photoImage.getImageY2()) return;
         int save = canvas.save();
@@ -24418,20 +24414,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             Theme.chat_livePhoto.draw(canvas);
         } else if (currentMessageObject.type == MessageObject.TYPE_VIDEO || currentMessageObject.type == MessageObject.TYPE_PHOTO || currentMessageObject.type == MessageObject.TYPE_EXTENDED_MEDIA_PREVIEW || documentAttachType == DOCUMENT_ATTACH_TYPE_VIDEO || documentAttachType == DOCUMENT_ATTACH_TYPE_GIF) {
             if (photoImage.getVisible() && !currentMessageObject.isRepostPreview) {
-                if (!currentMessageObject.needDrawBluredPreview() && !currentMessageObject.isSponsored() && !currentMessageObject.isRepostPreview && !currentMessageObject.preview && !isSmallImage) {
-                    if (documentAttachType == DOCUMENT_ATTACH_TYPE_VIDEO && !isCompactMode()) {
-                        int oldAlpha = ((BitmapDrawable) Theme.chat_msgMediaMenuDrawable).getPaint().getAlpha();
-                        if (drawMediaCheckBox) {
-                            Theme.chat_msgMediaMenuDrawable.setAlpha((int) (oldAlpha * controlsAlpha * (1.0f - checkBoxAnimationProgress)));
-                        } else {
-                            Theme.chat_msgMediaMenuDrawable.setAlpha((int) (oldAlpha * controlsAlpha));
-                        }
-                        setDrawableBounds(Theme.chat_msgMediaMenuDrawable, otherX = (int) (photoImage.getImageX() + photoImage.getImageWidth() - dp(14)), otherY = (int) (photoImage.getImageY() + dp(8.1f)));
-                        Theme.chat_msgMediaMenuDrawable.draw(canvas);
-                        Theme.chat_msgMediaMenuDrawable.setAlpha(oldAlpha);
-                    }
-                }
-
                 boolean playing = MediaController.getInstance().isPlayingMessage(currentMessageObject);
                 if (animatingNoSoundPlaying != playing) {
                     animatingNoSoundPlaying = playing;
