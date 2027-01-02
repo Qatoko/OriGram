@@ -166,7 +166,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     private FrameLayout previewHost;
     private int previewHeightLimit;
     private OriGramActionButton credentialsCell, restrictedCell;
-    private OriGramDropdown providerCell, languageCell, inputLanguageCell;
+    private OriGramDropdown providerCell, languageCell;
     private ArrayList<TranslateController.Language> availableLanguages = new ArrayList<>();
     private int languageOffset;
     private SimpleActionBarMenuOverlay dropdownOverlay;
@@ -565,15 +565,10 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         credentialsCell = row(context, R.drawable.msg2_permissions, OriGramActionButton.Kind.PANEL, this::chooseCredentials);
         languageCell = dropdown(context, R.drawable.settings_language, LocaleController.getString(R.string.TranslateTo),
                 new String[0], this::isTargetLanguageSelected, this::chooseLanguage);
-        inputLanguageCell = dropdown(context, R.drawable.msg_message, tr("Язык перед отправкой", "Translate before sending"),
-                new String[0], index -> index < availableLanguages.size() &&
-                        SharedConfig.translationInputLanguage().equalsIgnoreCase(availableLanguages.get(index).code),
-                this::chooseInputLanguage);
         languageCell.setMenuMaxHeightDp(320);
-        inputLanguageCell.setMenuMaxHeightDp(320);
         OriGramSettingsCapsules.wrap(content, resourceProvider,
                 OriGramSettingsCapsules.heading(context, resourceProvider, og("translator")),
-                sourceChoices, providerCell, credentialsCell, languageCell, inputLanguageCell);
+                sourceChoices, providerCell, credentialsCell, languageCell);
 
         displayChoices = choices(context, tr("Способ отображения", "Display mode"),
                 new String[]{tr("В окне", "In window"), tr("В сообщении", "In message")}, index -> {
@@ -754,7 +749,6 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         dropdownOverlay.setTranslationZ(editorHost.getZ() + 2f);
         providerCell.setStandaloneOverlay(dropdownOverlay);
         languageCell.setStandaloneOverlay(dropdownOverlay);
-        inputLanguageCell.setStandaloneOverlay(dropdownOverlay);
     }
 
     private boolean isTargetLanguageSelected(int index) {
@@ -782,13 +776,11 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         availableLanguages = nextLanguages;
         languageOffset = nextOffset;
         String[] targetNames = new String[availableLanguages.size() + languageOffset];
-        String[] inputNames = new String[availableLanguages.size()];
         if (languageOffset == 1) targetNames[0] = tr("Как в приложении", "Follow app language");
         for (int i = 0; i < availableLanguages.size(); i++) {
-            targetNames[i + languageOffset] = inputNames[i] = availableLanguages.get(i).displayName;
+            targetNames[i + languageOffset] = availableLanguages.get(i).displayName;
         }
         languageCell.setChoices(targetNames, targetMappingChanged);
-        inputLanguageCell.setChoices(inputNames, mappingChanged);
     }
 
     private OriGramActionButton row(Context context, int icon, OriGramActionButton.Kind kind, Runnable action) {
@@ -824,10 +816,6 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             targetLabel += " · " + tr("Зависит от устройства", "Device dependent");
         }
         languageCell.setDisplayedValue(targetLabel);
-        String input = SharedConfig.translationInputLanguage();
-        String inputLabel = OriGramTranslationLanguages.displayName(input);
-        if (!OriGramTranslationLanguages.supports(provider, input)) inputLabel += " · " + tr("Не поддерживается", "Unsupported");
-        inputLanguageCell.setDisplayedValue(inputLabel);
         displayChoices.select(SharedConfig.translationInline() ? 1 : 0);
         positionChoices.select(SharedConfig.translationPosition());
         positionDependency.setExpanded(SharedConfig.translationInline(), editorHost.isLaidOut());
@@ -1077,12 +1065,6 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         AlertDialog alert = builder.create();
         editorDialog(alert);
         if (alert.getWindow() != null) alert.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-    }
-
-    private void chooseInputLanguage(int index) {
-        if (closing || index < 0 || index >= availableLanguages.size()) return;
-        SharedConfig.setTranslationInputLanguage(availableLanguages.get(index).code);
-        renderPreview();
     }
 
     private void chooseLanguage(int index) {
