@@ -280,7 +280,7 @@ public final class OriGramPublishedAlbumReorderSheet extends BottomSheet {
             if (location != null) {
                 preview.setImage(location, "48_48", (Drawable) null, msg);
             } else {
-                preview.setImageResource(msg.isMusic() ? R.drawable.msg_music : R.drawable.msg_file,
+                preview.setImageResource(R.drawable.msg_download,
                         Theme.getColor(Theme.key_dialogTextBlack, provider));
             }
             final String title;
@@ -367,7 +367,7 @@ public final class OriGramPublishedAlbumReorderSheet extends BottomSheet {
         updateSave();
         final ArrayList<Integer> ids = new ArrayList<>();
         for (Slot slot : slots) ids.add(slot.id);
-        final org.telegram.tgnet.TLObject request;
+        final org.telegram.tgnet.TLMethod<?> request;
         if (ChatObject.isChannel(chat)) {
             TLMethod_channels_getMessages req = new TLMethod_channels_getMessages();
             req.channel = MessagesController.getInputChannel(chat);
