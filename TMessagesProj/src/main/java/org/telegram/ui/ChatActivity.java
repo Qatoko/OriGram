@@ -1636,7 +1636,6 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_ORIGRAM_SAVE_TO_SAVED = 125;
     public final static int OPTION_ORIGRAM_SPEAK = 126;
     public final static int OPTION_ORIGRAM_SHOW_IN_CHAT = 127;
-    public final static int OPTION_ORIGRAM_REORDER_PUBLISHED_ALBUM = 128;
 
     private final org.telegram.ui.Components.OriGramMessageSpeech oriGramMessageSpeech = new org.telegram.ui.Components.OriGramMessageSpeech();
     private final org.telegram.ui.Components.OriGramInlineActionPopup oriGramInlineActionPopup = new org.telegram.ui.Components.OriGramInlineActionPopup();
@@ -2242,7 +2241,6 @@ public class ChatActivity extends BaseFragment implements
     private final static int origram_select_range = 1090;
     private final static int origram_selection_more = 1091;
     public final static int ORIGRAM_FIRST_MESSAGE = 1092;
-    private final static int origram_reorder_published_album = 1093;
 
     private final static int id_chat_compose_panel = 1000;
 
@@ -2253,6 +2251,7 @@ public class ChatActivity extends BaseFragment implements
                 return false;
             }
             wasManualScroll = true;
+            if (beginOriGramAlbumDrag(view, x, y)) return true;
             boolean result = true;
             boolean showMenu = true;
             if (view instanceof ChatActionCell) {
@@ -4414,20 +4413,6 @@ public class ChatActivity extends BaseFragment implements
                         getMessagesController().getTopicsController().toggleViewForumAsMessages(-dialog_id, false);
                         TopicsFragment.prepareToSwitchAnimation(ChatActivity.this);
                     }
-                } else if (id == origram_reorder_published_album) {
-                    MessageObject.GroupedMessages group = oriGramSelectedReorderGroup();
-                    if (group != null) {
-                        // Explicitly leave normal message selection before taking drag gestures.
-                        for (int a = 0; a < 2; a++) {
-                            selectedMessagesIds[a].clear();
-                            selectedMessagesCanCopyIds[a].clear();
-                            selectedMessagesCanStarIds[a].clear();
-                        }
-                        hideActionMode();
-                        updatePinnedMessageView(true);
-                        updateVisibleRows();
-                        openOriGramPublishedAlbumReorder(group);
-                    }
                 } else if (id == origram_select_range) {
                     selectOriGramMessageRange();
                 } else if (id == copy) {
@@ -6007,6 +5992,35 @@ public class ChatActivity extends BaseFragment implements
                     return false;
                 }
                 return super.requestChildRectangleOnScreen(child, rect, immediate);
+            }
+
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent e) {
+                final int action = e.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN && oriGramAlbumDragOwnsTouch) {
+                    clearOriGramAlbumDrag();
+                    oriGramAlbumDragOwnsTouch = oriGramAlbumDragCancelChild = false;
+                }
+                if (!oriGramAlbumDragOwnsTouch) return super.dispatchTouchEvent(e);
+                if (oriGramAlbumDragCancelChild) {
+                    oriGramAlbumDragCancelChild = false;
+                    MotionEvent cancel = MotionEvent.obtain(e);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(cancel);
+                    cancel.recycle();
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                }
+                if (action == MotionEvent.ACTION_MOVE && e.getPointerCount() == 1) {
+                    moveOriGramAlbumDrag(e.getX(), e.getY());
+                } else if (action == MotionEvent.ACTION_UP) {
+                    moveOriGramAlbumDrag(e.getX(), e.getY());
+                    finishOriGramAlbumDrag();
+                    oriGramAlbumDragOwnsTouch = false;
+                } else if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
+                    clearOriGramAlbumDrag();
+                    if (action == MotionEvent.ACTION_CANCEL) oriGramAlbumDragOwnsTouch = false;
+                }
+                return true;
             }
 
             @Override
@@ -12584,9 +12598,6 @@ public class ChatActivity extends BaseFragment implements
                     org.telegram.messenger.OriGramSettingsStrings.ogText("selection_more_actions"));
             more.addSubItem(origram_select_range, R.drawable.origram_select_message_range,
                     org.telegram.messenger.OriGramSettingsStrings.ogText("select_message_range_action"), getResourceProvider());
-            more.addSubItem(origram_reorder_published_album, R.drawable.tabs_reorder,
-                    getString(R.string.OriGramPublishedAlbumReorder), getResourceProvider());
-            more.hideSubItem(origram_reorder_published_album);
             actionModeViews.add(more);
             more.setVisibility(canOriGramSelectRange() ? View.VISIBLE : View.GONE);
         } else {
@@ -22919,7 +22930,7 @@ public class ChatActivity extends BaseFragment implements
     private boolean oriGramCanReorderPublishedAlbum(MessageObject.GroupedMessages group) {
         return chatMode == MODE_DEFAULT && currentEncryptedChat == null && !isReport()
                 && !inPreviewMode && !isInsideContainer && !isPeerNoForwards()
-                && OriGramPublishedAlbumReorderSheet.canReorder(group, currentChat, dialog_id);
+                && OriGramPublishedAlbumReorder.canReorder(group, currentChat, dialog_id);
     }
 
     private MessageObject.GroupedMessages oriGramSelectedReorderGroup() {
@@ -22936,10 +22947,113 @@ public class ChatActivity extends BaseFragment implements
         return group;
     }
 
-    private void openOriGramPublishedAlbumReorder(MessageObject.GroupedMessages group) {
-        if (getParentActivity() == null || !oriGramCanReorderPublishedAlbum(group)) return;
-        showDialog(new OriGramPublishedAlbumReorderSheet(getParentActivity(), currentAccount,
-                dialog_id, currentChat, group, getResourceProvider()));
+    private OriGramAlbumDragOverlay oriGramAlbumDrag;
+    private MessageObject.GroupedMessages oriGramAlbumDragGroup;
+    private MessageObject oriGramAlbumDragAnchor, oriGramAlbumDragTarget;
+    private ArrayList<MessageObject> oriGramAlbumDragOrder, oriGramAlbumDragSelected;
+    private boolean oriGramAlbumDragOwnsTouch, oriGramAlbumDragCancelChild, oriGramAlbumSaving;
+
+    private boolean beginOriGramAlbumDrag(View view, float x, float y) {
+        if (oriGramAlbumSaving || oriGramAlbumDrag != null || chatListView == null || !actionBar.isActionModeShowed()
+                || !(view instanceof ChatMessageCell) || isFiltered() || hasTextSelection()) return false;
+        final ChatMessageCell cell = (ChatMessageCell) view;
+        final MessageObject anchor = cell.getMessageObject();
+        if (anchor == null || selectedMessagesIds[0].indexOfKey(anchor.getId()) < 0) return false;
+        final MessageObject.GroupedMessages group = oriGramSelectedReorderGroup();
+        if (group == null || !group.messages.contains(anchor)) return false;
+        final RectF bounds = OriGramAlbumDragOverlay.bounds(cell);
+        final float fingerX = cell.getX() + x, fingerY = cell.getY() + y;
+        if (!bounds.contains(fingerX, fingerY)) return false;
+        final ArrayList<MessageObject> original = new ArrayList<>(group.messages);
+        Collections.sort(original, (a, b) -> Integer.compare(a.getId(), b.getId()));
+        final ArrayList<MessageObject> selected = new ArrayList<>();
+        for (MessageObject msg : original) if (selectedMessagesIds[0].indexOfKey(msg.getId()) >= 0) selected.add(msg);
+        // A whole selected album cannot be moved inside itself. Preserve normal selection in that case.
+        if (selected.isEmpty() || selected.size() == original.size()) return false;
+        chatListView.stopScroll();
+        oriGramAlbumDragGroup = group;
+        oriGramAlbumDragAnchor = anchor;
+        oriGramAlbumDragOrder = original;
+        oriGramAlbumDragSelected = selected;
+        oriGramAlbumDragTarget = null;
+        oriGramAlbumDrag = new OriGramAlbumDragOverlay(cell, bounds, fingerX, fingerY,
+                getThemedColor(Theme.key_windowBackgroundWhiteBlueText), selected.size());
+        oriGramAlbumDrag.setBounds(0, 0, chatListView.getWidth(), chatListView.getHeight());
+        chatListView.getOverlay().add(oriGramAlbumDrag);
+        oriGramAlbumDragOwnsTouch = true;
+        oriGramAlbumDragCancelChild = true;
+        if (chatListView.getParent() != null) chatListView.getParent().requestDisallowInterceptTouchEvent(true);
+        view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        return true;
+    }
+
+    private void moveOriGramAlbumDrag(float x, float y) {
+        if (oriGramAlbumDrag == null) return;
+        MessageObject target = null;
+        RectF targetBounds = null;
+        for (int i = 0; i < chatListView.getChildCount(); i++) {
+            View v = chatListView.getChildAt(i);
+            if (!(v instanceof ChatMessageCell)) continue;
+            ChatMessageCell cell = (ChatMessageCell) v;
+            MessageObject msg = cell.getMessageObject();
+            if (msg == null || !oriGramAlbumDragOrder.contains(msg) || oriGramAlbumDragSelected.contains(msg)) continue;
+            RectF bounds = OriGramAlbumDragOverlay.bounds(cell);
+            if (bounds.contains(x, y)) {
+                target = msg;
+                targetBounds = bounds;
+                break;
+            }
+        }
+        if (target != oriGramAlbumDragTarget && target != null) chatListView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+        oriGramAlbumDragTarget = target;
+        oriGramAlbumDrag.move(x, y, targetBounds);
+    }
+
+    private void clearOriGramAlbumDrag() {
+        if (oriGramAlbumDrag != null) {
+            oriGramAlbumDrag.release();
+            if (chatListView != null) chatListView.getOverlay().remove(oriGramAlbumDrag);
+        }
+        oriGramAlbumDrag = null;
+        oriGramAlbumDragGroup = null;
+        oriGramAlbumDragAnchor = oriGramAlbumDragTarget = null;
+        oriGramAlbumDragOrder = oriGramAlbumDragSelected = null;
+        if (chatListView != null && chatListView.getParent() != null)
+            chatListView.getParent().requestDisallowInterceptTouchEvent(false);
+    }
+
+    private void finishOriGramAlbumDrag() {
+        if (oriGramAlbumDrag == null) return;
+        final MessageObject.GroupedMessages group = oriGramAlbumDragGroup;
+        final ArrayList<MessageObject> reordered = oriGramAlbumDragTarget == null ? null
+                : org.telegram.ui.iv.ArticleMediaOrder.reorder(oriGramAlbumDragOrder,
+                        oriGramAlbumDragSelected, oriGramAlbumDragAnchor, oriGramAlbumDragOrder.indexOf(oriGramAlbumDragTarget));
+        clearOriGramAlbumDrag();
+        if (reordered == null || getParentActivity() == null || !oriGramCanReorderPublishedAlbum(group)) return;
+        new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                .setTitle(getString(R.string.OriGramPublishedAlbumReorder))
+                .setMessage(getString(R.string.OriGramPublishedAlbumReorderConfirm))
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .setPositiveButton(getString(R.string.Save), (d, which) -> {
+                    if (oriGramAlbumSaving || !oriGramCanReorderPublishedAlbum(group)) return;
+                    oriGramAlbumSaving = true;
+                    for (int a = 0; a < 2; a++) {
+                        selectedMessagesIds[a].clear();
+                        selectedMessagesCanCopyIds[a].clear();
+                        selectedMessagesCanStarIds[a].clear();
+                    }
+                    hideActionMode();
+                    updatePinnedMessageView(true);
+                    updateVisibleRows();
+                    boolean started = OriGramPublishedAlbumReorder.apply(currentAccount, dialog_id, currentChat, group,
+                            reordered, error -> {
+                                oriGramAlbumSaving = false;
+                                if (error != 0 && !isFinished && getParentActivity() != null) {
+                                    BulletinFactory.of(this).createErrorBulletin(getString(error)).show();
+                                }
+                            });
+                    if (!started) oriGramAlbumSaving = false;
+                }).show();
     }
 
     private void updateOriGramRangeAction() {
@@ -22948,12 +23062,9 @@ public class ChatActivity extends BaseFragment implements
         if (item != null) {
             // Bounded check: at most the ten messages belonging to one album.
             final boolean range = canOriGramSelectRange();
-            final boolean reorder = oriGramSelectedReorderGroup() != null;
             if (range) item.showSubItem(origram_select_range);
             else item.hideSubItem(origram_select_range);
-            if (reorder) item.showSubItem(origram_reorder_published_album);
-            else item.hideSubItem(origram_reorder_published_album);
-            item.setVisibility(range || reorder ? View.VISIBLE : View.GONE);
+            item.setVisibility(range ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -35269,6 +35380,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void hideActionMode() {
+        clearOriGramAlbumDrag();
         if (actionBar != null) {
             if (!actionBar.isActionModeShowed()) {
                 return;
@@ -38839,11 +38951,6 @@ public class ChatActivity extends BaseFragment implements
                 } else {
                     ReportBottomSheet.openMessage(ChatActivity.this, selectedObject);
                 }
-                break;
-            }
-            case OPTION_ORIGRAM_REORDER_PUBLISHED_ALBUM: {
-                final MessageObject.GroupedMessages group = selectedObjectGroup;
-                AndroidUtilities.runOnUIThread(() -> openOriGramPublishedAlbumReorder(group), 150);
                 break;
             }
             case OPTION_ORIGRAM_SHOW_IN_CHAT: {
@@ -51155,14 +51262,6 @@ public class ChatActivity extends BaseFragment implements
             items.add(0, getString(R.string.ShowInChat));
             options.add(0, OPTION_ORIGRAM_SHOW_IN_CHAT);
             icons.add(0, R.drawable.msg_viewintopic);
-        }
-
-        if (oriGramCanReorderPublishedAlbum(groupedMessages)) {
-            int index = options.indexOf(OPTION_EDIT);
-            index = index < 0 ? 0 : index + 1;
-            items.add(index, getString(R.string.OriGramPublishedAlbumReorder));
-            options.add(index, OPTION_ORIGRAM_REORDER_PUBLISHED_ALBUM);
-            icons.add(index, R.drawable.tabs_reorder);
         }
 
         int nativeCopy = options.indexOf(OPTION_COPY);
