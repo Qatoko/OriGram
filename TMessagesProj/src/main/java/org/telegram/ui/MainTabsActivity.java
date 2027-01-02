@@ -581,9 +581,29 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             AndroidUtilities.runOnUIThread(this, OriGramSystemIconInstaller.UPDATE_POLL_MS);
         }
     };
+    // Navigation priority is independent of order and of the active tab.
+    static int oriGramUpdateTab(int account) {
+        MessagesController controller = MessagesController.getInstance(account);
+        int hidden = oriGramTabVisibilityOverrides();
+        if (org.telegram.messenger.OriGramMainTabOrder.visible(INDEX_SETTINGS, controller.newsFeedAllowed(), controller.callsTabShown(), hidden))
+            return INDEX_SETTINGS;
+        if (org.telegram.messenger.OriGramMainTabOrder.visible(INDEX_PROFILE, controller.newsFeedAllowed(), controller.callsTabShown(), hidden))
+            return INDEX_PROFILE;
+        return -1;
+    }
+
+    private int updateBadgeTab = -2;
     private void refreshOrigramBadge(boolean animated) {
-        if (tabs == null || tabs[INDEX_PROFILE] == null) return;
-        tabs[INDEX_PROFILE].setCounter(OriGramSystemIconInstaller.hasUnseenUpdate(currentAccount) ? "!" : null, false, animated);
+        if (tabs == null || tabs[INDEX_PROFILE] == null || tabs[INDEX_SETTINGS] == null) return;
+        boolean unseen = OriGramSystemIconInstaller.hasUnseenUpdate(currentAccount);
+        int target = unseen && !oriGramCapsuleHidden ? oriGramUpdateTab(currentAccount) : -1;
+        if (updateBadgeTab != target) {
+            tabs[INDEX_SETTINGS].setCounter(target == INDEX_SETTINGS ? "!" : null, false, animated);
+            tabs[INDEX_PROFILE].setCounter(target == INDEX_PROFILE ? "!" : null, false, animated);
+            updateBadgeTab = target;
+        }
+        if (dialogsActivity != null) dialogsActivity.setOriGramUpdateNavigationBadge(unseen && target < 0 && oriGramDrawer == null);
+        if (oriGramDrawer != null) oriGramDrawer.setUpdateNavigationBadge(unseen && target < 0);
     }
 
     private void checkContactsTabBadge() {
@@ -626,6 +646,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView = new MainTabsLayout(context, resourceProvider);
         tabsView.configureMainCapsuleGeometry();
 
+        updateBadgeTab = -2;
         tabs = new GlassTabView[org.telegram.messenger.OriGramMainTabOrder.COUNT];
         boolean labels = oriGramTabLabelsVisible();
         for (int i = 0; i < tabs.length; i++) {
@@ -1247,6 +1268,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         menu.addGap();
         menu.add(R.drawable.msg_settings_old, getString(R.string.Settings), () -> openOriGramTabAction(INDEX_SETTINGS, null));
+        OriGramSystemIconInstaller.setNavigationBadge(menu.getLast(),
+                OriGramSystemIconInstaller.hasUnseenUpdate(currentAccount) && oriGramUpdateTab(currentAccount) < 0, getResourceProvider());
         menu.add(R.drawable.outline_saved_24, getString(R.string.SavedMessages), () -> openOriGramTabAction(INDEX_SAVED, null));
         if (org.telegram.messenger.OriGramMainTabOrder.visible(INDEX_DRAFTS, newsTabShown, callsTabShown, oriGramTabVisibilityOverrides())) {
             menu.add(R.drawable.filled_fab_compose_32, OriGramAttachmentDraftsActivity.title(),
@@ -1276,7 +1299,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (oriGramDrawer != null) return true;
         org.telegram.ui.Components.OriGramDrawer drawer =
                 new org.telegram.ui.Components.OriGramDrawer(contentView.getContext(), resourceProvider,
-                        currentAccount, fromRight, () -> oriGramDrawer = null);
+                        currentAccount, fromRight, () -> {
+                            oriGramDrawer = null;
+                            refreshOrigramBadge(false);
+                        });
         oriGramDrawer = drawer;
         final int drawerAccount = currentAccount;
         final long drawerOwner = UserConfig.getInstance(drawerAccount).getClientUserId();
@@ -1380,6 +1406,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             source.oriGramSetDrawerMuteState(did, mute);
         });
         if (showProfile) drawer.setProfileAction(this::openProfileFromSettings);
+        refreshOrigramBadge(false);
         contentView.addView(drawer, LayoutHelper.createFrame(-1, -1));
         drawer.bringToFront();
         if (!gesture) drawer.open();
@@ -1776,6 +1803,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 tabs[id].setImportantForAccessibility(visible ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
                         : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             }
+            refreshOrigramBadge(animated);
         }
     }
 
