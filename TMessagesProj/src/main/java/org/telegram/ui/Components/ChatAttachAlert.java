@@ -1674,6 +1674,22 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     final boolean articlePicker;
+    private ChatAttachAlert nestedArticlePicker;
+
+    public void showNestedArticlePicker(ChatAttachAlert child) {
+        if (child == null || isDismissed()) return;
+        if (nestedArticlePicker != null && nestedArticlePicker.isShowing()
+                && !nestedArticlePicker.isDismissed()) return;
+        nestedArticlePicker = child;
+        child.setPreserveHostKeyboard(true);
+        child.setFocusable(false);
+        child.show();
+    }
+
+    private ChatAttachAlert activeNestedArticlePicker() {
+        return nestedArticlePicker != null && nestedArticlePicker.isShowing()
+                && !nestedArticlePicker.isDismissed() ? nestedArticlePicker : null;
+    }
     public static final int REQUEST_ARTICLE_CAMERA_PERMISSION = 24073;
     public static final int REQUEST_ARTICLE_AUDIO_PERMISSION = 24074;
     private boolean articleAudioPermissionRequested;
@@ -3929,9 +3945,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // Without an IME the established Activity animation callback is
         // sufficient. Only compete with the IME while the host owns input.
         final boolean needed = oriGramBackWindowStarted && !isDismissed()
-                && isOriGramChatAttachment() && !isFocusable() && hostOwnsWindowFocus
+                && !isFocusable() && hostOwnsWindowFocus
                 && !oriGramAttachmentMinimized && owner instanceof LaunchActivity
-                && (oriGramChatKeyboardMode || isOriGramHostImeVisible());
+                && (articlePicker && preservesHostKeyboard()
+                    || isOriGramChatAttachment() && (oriGramChatKeyboardMode || isOriGramHostImeVisible()));
         if (!needed) {
             if (oriGramHostPriorityBackCleanup != null) {
                 oriGramHostPriorityBackCleanup.run();
@@ -14936,6 +14953,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     public OriGramSheetMotion.BackMotion createOriGramBackMotion() {
+        final ChatAttachAlert nested = activeNestedArticlePicker();
+        if (nested != null) {
+            final OriGramSheetMotion.BackMotion motion = nested.createOriGramBackMotion();
+            return motion != null ? motion : OriGramSheetMotion.BackMotion.consume(container, nested::onBackPressed);
+        }
         if (supportsOriGramAttachmentBack() && !isDismissed() && passcodeView.getVisibility() != View.VISIBLE
                 && (isOriGramAttachmentImeVisible() || oriGramAttachmentMinimized && oriGramChatKeyboardMode)) {
             return OriGramSheetMotion.BackMotion.consume(container, this::hideOriGramAttachmentIme);
@@ -15001,6 +15023,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     public void onBackPressed() {
+        final ChatAttachAlert nested = activeNestedArticlePicker();
+        if (nested != null) {
+            nested.onBackPressed();
+            return;
+        }
         if (oriGramGalleryMinimizing || oriGramGalleryExpanding) return;
         if (passcodeView.getVisibility() == View.VISIBLE) {
             if (getOwnerActivity() != null) {
@@ -15193,7 +15220,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         gramSendDismissalInProgress = currentAttachLayout == gramLayout && gramLayout != null && gramLayout.hasQueuedSend();
-        final boolean ownsInput = !isOriGramChatAttachment() || isFocusable();
+        final boolean ownsInput = !isOriGramChatAttachment() && !preservesHostKeyboard() || isFocusable();
         if (ownsInput && !gramSendDismissalInProgress && commentTextView != null) {
             hideSoftInput(commentTextView.getEditText());
         }

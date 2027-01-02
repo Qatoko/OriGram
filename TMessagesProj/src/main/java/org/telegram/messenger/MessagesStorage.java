@@ -14509,6 +14509,41 @@ public class MessagesStorage extends BaseController {
         }
     }
 
+    public void oriGramStoreQueuedArticleEdit(TLRPC.Message message, String folder, Utilities.Callback<Boolean> ready) {
+        storageQueue.postRunnable(() -> {
+            boolean written = false;
+            SQLiteCursor row = null;
+            try {
+                final ArrayList<TLRPC.Message> messages = new ArrayList<>();
+                messages.add(message);
+                putMessagesInternal(messages, true, true, 0, false, ChatActivity.MODE_DEFAULT, 0);
+                row = database.queryFinalized("SELECT data FROM messages_v2 WHERE mid = ? AND uid = ? LIMIT 1",
+                        message.id, MessageObject.getDialogId(message));
+                if (row.next()) {
+                    final NativeByteBuffer data = row.byteBufferValue(0);
+                    if (data != null) {
+                        try {
+                            final TLRPC.Message stored = TLRPC.Message.TLdeserialize(data, data.readInt32(true), true);
+                            if (stored != null) {
+                                stored.readAttachPath(data, getUserConfig().clientUserId);
+                                written = stored.params != null && folder.equals(stored.params.get(
+                                        org.telegram.ui.iv.OriGramArticleUploadPlan.CLEANUP_PARAM));
+                            }
+                        } finally {
+                            data.reuse();
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            } finally {
+                if (row != null) row.dispose();
+            }
+            final boolean result = written;
+            AndroidUtilities.runOnUIThread(() -> ready.run(result));
+        });
+    }
+
     public void putMessages(ArrayList<TLRPC.Message> messages, boolean withTransaction, boolean useQueue, boolean doNotUpdateDialogDate, int downloadMask, int mode, long threadMessageId) {
         putMessages(messages, withTransaction, useQueue, doNotUpdateDialogDate, downloadMask, false, mode, threadMessageId);
     }

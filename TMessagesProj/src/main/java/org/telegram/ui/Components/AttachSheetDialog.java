@@ -135,6 +135,16 @@ public abstract class AttachSheetDialog extends Dialog {
     private boolean canDismissWithTouchOutside = true;
 
     private boolean focusable;
+    private boolean preserveHostKeyboard;
+
+    public final void setPreserveHostKeyboard(boolean preserve) {
+        preserveHostKeyboard = preserve;
+        writeSoftInputParams();
+    }
+
+    public final boolean preservesHostKeyboard() {
+        return preserveHostKeyboard;
+    }
     private boolean oriGramChatKeyboardPassthrough;
     private boolean oriGramActivityBackRouting;
 
@@ -1497,7 +1507,7 @@ public abstract class AttachSheetDialog extends Dialog {
             flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
         } else if (focusable) {
             flags &= ~WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
-        } else if (oriGramActivityBackRouting) {
+        } else if (oriGramActivityBackRouting || preserveHostKeyboard) {
             // NOT_FOCUSABLE alone keeps this overlay above the host IME.
             // The existing passthrough branch deliberately places it below.
             flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
@@ -1642,7 +1652,9 @@ public abstract class AttachSheetDialog extends Dialog {
         long duration = 0;
         onDismissAnimationStart();
         if (!allowCustomAnimation || !onCustomCloseAnimation()) {
-            hideSoftInput(container.findFocus() != null ? container.findFocus() : container);
+            if (focusable || !preserveHostKeyboard) {
+                hideSoftInput(container.findFocus() != null ? container.findFocus() : container);
+            }
             currentSheetAnimationType = 2;
             currentSheetAnimation = new AnimatorSet();
             final ArrayList<Animator> animators = new ArrayList<>();

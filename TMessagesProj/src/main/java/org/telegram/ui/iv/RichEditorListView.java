@@ -97,6 +97,11 @@ public class RichEditorListView extends UniversalRecyclerView {
         void onHistoryChanged();
         BaseFragment attachmentHost();
         default void openNestedAttachment(Runnable open) { open.run(); }
+        default void showNestedAttachment(ChatAttachAlert alert) {
+            alert.setPreserveHostKeyboard(true);
+            alert.setFocusable(false);
+            alert.show();
+        }
         void onSlashSuggest(RichTextCell cell, String query);
         void onListScrolled(int dy);
         void onListLayoutUpdated();
@@ -112,6 +117,7 @@ public class RichEditorListView extends UniversalRecyclerView {
     private Theme.ResourcesProvider resourcesProvider;
     private Delegate delegate;
     private MessageObject fileRefParentObject;
+    private OriGramArticleUploadPlan queuedArticleSource;
     private boolean adaptiveLinkDialogs = true;
 
     TLGen_RichMessage loadedRichMessage;
@@ -152,7 +158,40 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     public void setFileRefParentObject(MessageObject messageObject) {
+        if (queuedArticleSource != null) queuedArticleSource.releaseFromEditor();
+        queuedArticleSource = null;
         fileRefParentObject = messageObject;
+        if (messageObject == null || messageObject.messageOwner == null || messageObject.messageOwner.params == null) return;
+        final String manifest = messageObject.messageOwner.params.get(OriGramArticleUploadPlan.PARAM);
+        if (manifest == null) return;
+        try {
+            queuedArticleSource = OriGramArticleUploadPlan.decode(currentAccount, messageObject.messageOwner.rich_message, manifest);
+            queuedArticleSource.retainForEditor();
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    boolean hasQueuedArticleSource() {
+        return queuedArticleSource != null;
+    }
+
+    private MediaUploadState restoreQueuedArticleAsset(MediaUploadState media, long id) {
+        final OriGramArticleUploadPlan.Asset asset = queuedArticleSource == null ? null : queuedArticleSource.findAsset(id);
+        if (asset != null) {
+            media.state = MediaUploadState.STATE_UPLOADING;
+            media.localPath = asset.path;
+            if (asset.width > 0) media.width = asset.width;
+            if (asset.height > 0) media.height = asset.height;
+            if (asset.duration > 0) media.duration = asset.duration;
+        }
+        return media;
+    }
+
+    private boolean isQueuedArticleAsset(MediaUploadState media) {
+        if (queuedArticleSource == null) return false;
+        final long id = media.photo != null ? media.photo.id : media.document != null ? media.document.id : 0;
+        return queuedArticleSource.findAsset(id) != null;
     }
 
     public void setAdaptiveLinkDialogs(boolean adaptive) {
@@ -597,6 +636,10 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     public void destroy() {
+        if (queuedArticleSource != null) {
+            queuedArticleSource.releaseFromEditor();
+            queuedArticleSource = null;
+        }
         attachmentContentGeneration++;
         cancelExternalCameraRequest();
         externalDocumentGeneration++;
@@ -678,7 +721,7 @@ public class RichEditorListView extends UniversalRecyclerView {
             media.state = MediaUploadState.STATE_DONE;
             media.document = doc;
             media.audioDisplayDocument = doc;
-            return media;
+            return restoreQueuedArticleAsset(media, doc.id);
         } else if (block instanceof TL_iv.pageBlockDocument) {
             final TLRPC.Document doc = findLoadedDocument(((TL_iv.pageBlockDocument) block).document_id);
             if (doc == null) return null;
@@ -686,7 +729,7 @@ public class RichEditorListView extends UniversalRecyclerView {
             media.isDocument = true;
             media.state = MediaUploadState.STATE_DONE;
             media.document = doc;
-            return media;
+            return restoreQueuedArticleAsset(media, doc.id);
         } else if (block instanceof TL_iv.pageBlockVideo) {
             final TLRPC.Document doc = findLoadedDocument(((TL_iv.pageBlockVideo) block).video_id);
             if (doc == null) return null;
@@ -704,7 +747,7 @@ public class RichEditorListView extends UniversalRecyclerView {
                     break;
                 }
             }
-            return media;
+            return restoreQueuedArticleAsset(media, doc.id);
         } else if (block instanceof TL_iv.pageBlockPhoto) {
             final TLRPC.Photo photo = findLoadedPhoto(((TL_iv.pageBlockPhoto) block).photo_id);
             if (photo == null) return null;
@@ -717,7 +760,7 @@ public class RichEditorListView extends UniversalRecyclerView {
                 media.width = big.w;
                 media.height = big.h;
             }
-            return media;
+            return restoreQueuedArticleAsset(media, photo.id);
         }
         return null;
     }
@@ -3184,8 +3227,7 @@ public class RichEditorListView extends UniversalRecyclerView {
             }
         });
         picker.init();
-        picker.setFocusable(true);
-        picker.show();
+        delegate.showNestedAttachment(picker);
     }
 
     private final RichMathCell.Delegate mathDelegate = new RichMathCell.Delegate() {
@@ -5592,8 +5634,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         });
         alert.init();
         if (initialLayoutType != 0) alert.openAttachLayoutForType(initialLayoutType);
-        alert.setFocusable(true);
-        alert.show();
+        delegate.showNestedAttachment(alert);
     }
 
     private boolean attachSelection(ChatAttachAlert alert, BlockRow target, MediaUploadState original) {
@@ -7283,7 +7324,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         for (BlockRow row : rows) pending.addAll(mediasOf(row));
         pending.addAll(replacements.keySet());
         for (MediaUploadState media : pending) {
-            if (media == null || !media.isPending() || uploaders.containsKey(media)
+            if (media == null || !media.isPending() || isQueuedArticleAsset(media) || uploaders.containsKey(media)
                     || converters.containsKey(media) || !isReadableArticleFile(media.localPath)) continue;
             final BlockRow row = activeMediaOwner(media);
             if (row == null) continue;
@@ -7336,7 +7377,9 @@ public class RichEditorListView extends UniversalRecyclerView {
                         if (media == null || media.state == MediaUploadState.STATE_EMPTY) continue;
                         final boolean local = media.isPending() || media.state == MediaUploadState.STATE_ERROR
                                 && isReadableArticleFile(media.localPath);
-                        if (!local && !media.isReady()) return null;
+                        if (!local && (!media.isReady()
+                                || media.photo != null && media.photo.id < 0 && media.photo.access_hash == 0
+                                || media.document != null && media.document.id < 0 && media.document.access_hash == 0)) return null;
                         final TL_iv.PageBlock previousBlock = gallery ? galleryItems(original.block).get(i) : original.block;
                         TL_iv.PageBlock item = previousBlock;
                         MediaUploadState frozen = media;

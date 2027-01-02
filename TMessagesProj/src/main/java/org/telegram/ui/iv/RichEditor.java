@@ -1889,7 +1889,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         // even if it contains only text or already uploaded media.
         final boolean pendingUploads = listView.hasPendingUploads();
         if (scheduleDate == 0 && oriGramCanQueueArticle()
-                && (pendingUploads || oriGramArticleOffline())) {
+                && (pendingUploads || oriGramArticleOffline() || listView.hasQueuedArticleSource())) {
             if (listView.hasLocalArticlePreparation()) {
                 listView.showArticleLocalPreparation();
                 return;

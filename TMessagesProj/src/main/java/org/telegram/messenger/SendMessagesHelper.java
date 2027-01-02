@@ -8886,6 +8886,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 || DialogObject.isEncryptedDialog(selected.getDialogId())
                 || selected.messageOwner.fwd_from != null
                 || selected.messageOwner.random_id == 0) return null;
+        final OriGramArticleOutboxEntry queuedArticle = oriGramArticleOutbox.get(selected.messageOwner.random_id);
+        if (queuedArticle != null && selected.messageOwner.rich_message != null
+                && queuedArticle.object.getDialogId() == selected.getDialogId()) {
+            return queuedArticle.storageReady && !queuedArticle.handoff
+                    ? oriGramPendingSnapshot(queuedArticle.object, true) : null;
+        }
         final OriGramPendingEdit existing = oriGramPendingEdits.get(selected.messageOwner.random_id);
         if (existing != null && !existing.cancelled && !existing.submitted
                 && existing.dialogId == selected.getDialogId()) {
@@ -11273,6 +11279,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 || !selected.isOutOwner() || DialogObject.isEncryptedDialog(selected.getDialogId())
                 || oriGramFindArticleEdit(selected.getDialogId(), selected.getId(), selected.messageOwner.random_id) != null) return false;
         if (selected.getId() > 0) return true;
+        final OriGramArticleOutboxEntry queued = oriGramArticleOutbox.get(selected.messageOwner.random_id);
+        if (queued != null && !queued.handoff) {
+            return queued.storageReady && queued.object.getDialogId() == selected.getDialogId();
+        }
         final OriGramPendingEdit state = oriGramFindPendingMediaEdit(selected);
         return state != null && state.article && !state.cancelled && !state.submitted;
     }
@@ -11282,8 +11292,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     public boolean oriGramApplyPreparedArticleEdit(MessageObject selected, OriGramArticleUploadPlan plan,
                                                     Utilities.Callback<Boolean> accepted) {
         if (plan == null || !oriGramCanQueuePreparedArticleEdit(selected)) return false;
+        final OriGramArticleOutboxEntry queuedArticle = oriGramArticleOutbox.get(selected.messageOwner.random_id);
+        if (selected.getId() < 0 && queuedArticle != null && !queuedArticle.handoff) {
+            return oriGramReplaceQueuedArticle(selected, queuedArticle, plan, accepted);
+        }
         final OriGramPendingEdit pending = selected.getId() < 0 ? oriGramFindPendingMediaEdit(selected) : null;
-        final TLRPC.Message source = pending != null && pending.serverId > 0 ? pending.confirmedMessage : selected.messageOwner;
+        final TLRPC.Message source = pending == null ? selected.messageOwner
+                : pending.serverId > 0 ? pending.confirmedMessage : pending.originalMessage;
         final TLRPC.Message original = oriGramCloneArticleMessage(source);
         if (original == null) return false;
         final long dialogId = selected.getDialogId();
@@ -11674,6 +11689,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (oriGramArticleOutbox.containsKey(randomId)) return;
         final OriGramArticleOutboxEntry entry = new OriGramArticleOutboxEntry(object);
         oriGramArticleOutbox.put(randomId, entry);
+        oriGramRegisterPendingEdit(object, true);
         putToUploadingMessages(object);
         // This barrier runs after the ordinary outgoing-row write enqueued
         // above. Recovery uses the same row and never creates another send.
@@ -11682,6 +11698,60 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             entry.storageReady = true;
             oriGramStartArticleUpload(entry);
         }));
+    }
+
+    // Before any send RPC exists, an article is simply one outgoing row.
+    // Replace that row in place, keeping its ID, random ID, date and reply.
+    // Never cancel/recreate a message or rewrite a request after handoff.
+    private boolean oriGramReplaceQueuedArticle(MessageObject selected, OriGramArticleOutboxEntry old,
+            OriGramArticleUploadPlan plan, Utilities.Callback<Boolean> accepted) {
+        if (old.handoff || !old.storageReady || oriGramArticleOutbox.get(old.randomId) != old) return false;
+        final TLRPC.Message source = old.object.messageOwner;
+        if (source.params == null || selected.messageOwner.params == null
+                || !TextUtils.equals(source.params.get(OriGramArticleUploadPlan.PARAM),
+                        selected.messageOwner.params.get(OriGramArticleUploadPlan.PARAM))) return false;
+        try {
+            final TLRPC.Message copy = oriGramCloneArticleMessage(source);
+            if (copy == null) return false;
+            final String oldFolder = source.params.get(OriGramArticleUploadPlan.CLEANUP_PARAM);
+            copy.rich_message = plan.rich;
+            copy.params.put(OriGramArticleUploadPlan.PARAM, plan.encode());
+            copy.params.put(OriGramArticleUploadPlan.CLEANUP_PARAM, plan.getFolderToken());
+            copy.params.remove(OriGramArticleUploadPlan.USERS_PARAM);
+            final MessageObject updated = new MessageObject(currentAccount, copy, old.object.replyMessageObject, true, true);
+            updated.copyStableParams(old.object);
+            updated.forceUpdate = true;
+            final OriGramArticleOutboxEntry replacement = new OriGramArticleOutboxEntry(updated);
+            oriGramArticleOutbox.put(old.randomId, replacement);
+            if (old.plan != null) old.plan.cancel();
+            old.plan = null;
+            old.resolving = false;
+            getMessagesStorage().oriGramStoreQueuedArticleEdit(copy, plan.getFolderToken(), written -> {
+                if (oriGramArticleOutbox.get(old.randomId) != replacement) {
+                    accepted.run(false);
+                    return;
+                }
+                if (!written) {
+                    oriGramArticleOutbox.put(old.randomId, old);
+                    oriGramStartArticleUpload(old);
+                    accepted.run(false);
+                    return;
+                }
+                replacement.storageReady = true;
+                oriGramRegisterPendingEdit(updated, true);
+                putToUploadingMessages(updated);
+                final ArrayList<MessageObject> update = new ArrayList<>();
+                update.add(updated);
+                getNotificationCenter().postNotificationName(NotificationCenter.replaceMessagesObjects, updated.getDialogId(), update);
+                Utilities.globalQueue.postRunnable(() -> OriGramArticleUploadPlan.deleteStagedFiles(currentAccount, oldFolder));
+                accepted.run(true);
+                oriGramStartArticleUpload(replacement);
+            });
+            return true;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
     }
 
     private void oriGramStartArticleUpload(OriGramArticleOutboxEntry entry) {
@@ -11861,6 +11931,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
     private boolean oriGramApplyArticleEdit(MessageObject selected, TLGen_RichMessage rich,
             ArrayList<TLGen_InputUser> users, BaseFragment fragment) {
+        if (selected.getId() < 0 && oriGramArticleOutbox.containsKey(selected.messageOwner.random_id)) return false;
+        if (rich.photos != null) for (TLRPC.Photo photo : rich.photos) {
+            if (photo.id < 0 && photo.access_hash == 0) return false;
+        }
+        if (rich.documents != null) for (TLRPC.Document doc : rich.documents) {
+            if (doc.id < 0 && doc.access_hash == 0) return false;
+        }
         final OriGramPendingEdit state = oriGramFindPendingMediaEdit(selected);
         if (state == null) {
             if (selected.getId() <= 0 && !selected.isEphemeral() && !selected.isQuickReply()) return false;

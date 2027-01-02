@@ -109,12 +109,52 @@ public final class OriGramArticleUploadPlan {
         }
     }
 
+    private static final java.util.HashMap<String, Integer> editorLeases = new java.util.HashMap<>();
+    private static final java.util.HashSet<String> deferredCleanup = new java.util.HashSet<>();
+
+    Asset findAsset(long id) {
+        for (Asset asset : assets) if (asset.id == id) return asset;
+        return null;
+    }
+
+    void retainForEditor() {
+        if (folder == null) return;
+        synchronized (editorLeases) {
+            final String key = account + ":" + folder;
+            final Integer count = editorLeases.get(key);
+            editorLeases.put(key, count == null ? 1 : count + 1);
+        }
+    }
+
+    void releaseFromEditor() {
+        if (folder == null) return;
+        final boolean cleanup;
+        synchronized (editorLeases) {
+            final String key = account + ":" + folder;
+            final Integer count = editorLeases.get(key);
+            if (count != null && count > 1) {
+                editorLeases.put(key, count - 1);
+                return;
+            }
+            editorLeases.remove(key);
+            cleanup = deferredCleanup.remove(key);
+        }
+        if (cleanup) org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> deleteStagedFiles(account, folder));
+    }
+
     public static void deleteStagedFiles(int account, String token) {
         if (token == null) return;
-        try {
-            deleteFolder(ownedFolder(account, token));
-        } catch (IOException e) {
-            FileLog.e(e);
+        synchronized (editorLeases) {
+            final String key = account + ":" + token;
+            if (editorLeases.containsKey(key)) {
+                deferredCleanup.add(key);
+                return;
+            }
+            try {
+                deleteFolder(ownedFolder(account, token));
+            } catch (IOException e) {
+                FileLog.e(e);
+            }
         }
     }
 

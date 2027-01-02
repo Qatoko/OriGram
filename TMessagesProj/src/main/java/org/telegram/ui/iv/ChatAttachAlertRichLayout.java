@@ -93,16 +93,6 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     private AlertDialog discardPrompt;
     private boolean oriGramArticlePreparing;
     private int oriGramArticlePrepareGeneration;
-    private Runnable pendingNestedAttachment;
-    private final Runnable openNestedAttachment = this::runNestedAttachment;
-
-    private void runNestedAttachment() {
-        final Runnable next = pendingNestedAttachment;
-        pendingNestedAttachment = null;
-        if (next != null && isAttachedToWindow() && !parentAlert.isDismissed()
-                && parentAlert.getCurrentAttachLayout() == this && !oriGramArticlePreparing) next.run();
-    }
-
     private int currentItemTop;
     private int lockedItemTop = -1, automaticEdge = -1;
     private boolean heightLocked, restoreAutomaticPending, bodyStopsAtFullscreen, bodyGestureCandidate;
@@ -134,28 +124,10 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
             @Override public void onHistoryChanged() { updateHistoryButtons(); updateSendButtonLocked(); }
             @Override public BaseFragment attachmentHost() { return parentAlert.baseFragment; }
             @Override public void openNestedAttachment(Runnable open) {
-                if (oriGramArticlePreparing || pendingNestedAttachment != null) return;
-                // Keep the host's IME animation in its own window. Opening
-                // another focusable dialog mid-resize steals its inset stream.
-                final boolean ime = keyboardVisible || parentAlert.isImeTargetVisible()
-                        || parentAlert.isKeyboardVisible();
-                final boolean emoji = emojiViewVisible || emojiSearchOpened;
-                final View focused = listView.findFocus();
-                if (emoji) hideEmojiPopup();
-                if (focused != null) {
-                    parentAlert.hideSoftInput(focused);
-                    requestFocus();
-                }
-                pendingNestedAttachment = open;
-                if (ime) {
-                    // The transition-end callback normally opens it. A bounded
-                    // fallback covers keyboards that never deliver an end event.
-                    postDelayed(openNestedAttachment, 420);
-                } else if (emoji) {
-                    postOnAnimation(openNestedAttachment);
-                } else {
-                    openNestedAttachment.run();
-                }
+                if (!oriGramArticlePreparing) open.run();
+            }
+            @Override public void showNestedAttachment(ChatAttachAlert alert) {
+                parentAlert.showNestedArticlePicker(alert);
             }
             @Override public void onSlashSuggest(RichTextCell cell, String query) {
                 if (commandSuggestions == null) {
@@ -418,8 +390,6 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     @Override
     public boolean onDismiss() {
         if (oriGramArticlePreparing) return true;
-        pendingNestedAttachment = null;
-        removeCallbacks(openNestedAttachment);
         if (listView != null) {
             listView.clearContent();
         }
@@ -744,11 +714,6 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     @Override
     public boolean onBackPressed() {
         if (oriGramArticlePreparing) return true;
-        if (pendingNestedAttachment != null) {
-            pendingNestedAttachment = null;
-            removeCallbacks(openNestedAttachment);
-            return true;
-        }
         if (menu != null && menu.isShown()) {
             menu.dismiss();
             menu = null;
@@ -1165,10 +1130,6 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         keyboardVisible = parentAlert.isImeTargetVisible();
         layoutBottomPanels();
         updateToolbarTopOffset();
-        if (!keyboardVisible && pendingNestedAttachment != null) {
-            removeCallbacks(openNestedAttachment);
-            postOnAnimation(openNestedAttachment);
-        }
     }
 
     @Override
@@ -1283,8 +1244,6 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
 
     @Override
     public void onHide() {
-        pendingNestedAttachment = null;
-        removeCallbacks(openNestedAttachment);
         if (oriGramArticlePreparing) {
             oriGramArticlePreparing = false;
             ++oriGramArticlePrepareGeneration;
@@ -1836,8 +1795,6 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     public void onDestroy() {
         oriGramArticlePreparing = false;
         ++oriGramArticlePrepareGeneration;
-        pendingNestedAttachment = null;
-        removeCallbacks(openNestedAttachment);
         if (discardPrompt != null) {
             if (discardPrompt.isShowing()) discardPrompt.dismiss();
             discardPrompt = null;
