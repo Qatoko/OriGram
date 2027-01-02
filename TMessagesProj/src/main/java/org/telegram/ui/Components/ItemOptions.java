@@ -380,8 +380,12 @@ public class ItemOptions {
     }
 
     public void openSwipeback(ItemOptions options) {
+        openSwipeback(options, false);
+    }
+
+    public void openSwipeback(ItemOptions options, boolean fromLeft) {
         dontDismiss();
-        lastLayout.getSwipeBack().openForeground(options.foregroundIndex);
+        lastLayout.getSwipeBack().openForeground(options.foregroundIndex, fromLeft);
     }
 
     public void closeSwipeback() {
