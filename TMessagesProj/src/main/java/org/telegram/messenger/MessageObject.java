@@ -12323,7 +12323,7 @@ public class MessageObject {
     }
 
     public boolean canEditMessage(TLGen_Chat chat) {
-        return !isEphemeralAndNotWelcome() && canEditMessage(currentAccount, messageOwner, chat, scheduled);
+        return !oriGramPendingEditPreview && !isEphemeralAndNotWelcome() && canEditMessage(currentAccount, messageOwner, chat, scheduled);
     }
 
     public boolean canEditMessageScheduleTime(TLGen_Chat chat) {
