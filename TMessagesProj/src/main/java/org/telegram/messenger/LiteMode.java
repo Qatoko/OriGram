@@ -100,6 +100,31 @@ public class LiteMode {
     private static int value;
     private static boolean loaded;
 
+    public static final int ORIGRAM_GLASS_OFF = 0, ORIGRAM_GLASS_NATIVE = 1, ORIGRAM_GLASS_LIQUID = 2;
+    private static int oriGramGlassMode = ORIGRAM_GLASS_NATIVE;
+    private static final String ORIGRAM_GLASS_MODE_KEY = "origram_glass_mode";
+
+    public static int getOriGramGlassMode() {
+        if (!loaded) loadPreference();
+        return oriGramGlassMode;
+    }
+
+    public static void setOriGramGlassMode(int mode) {
+        if (!loaded) loadPreference();
+        mode = MathUtils.clamp(mode, ORIGRAM_GLASS_OFF, ORIGRAM_GLASS_LIQUID);
+        if (oriGramGlassMode == mode) return;
+        oriGramGlassMode = mode;
+        MessagesController.getGlobalMainSettings().edit().putInt(ORIGRAM_GLASS_MODE_KEY, mode).apply();
+        GlassEngine.refreshOriGramGlassSettings();
+    }
+
+    private static int withOriGramGlassMode(int flags) {
+        flags &= ~(FLAG_CHAT_BLUR | FLAG_LIQUID_GLASS);
+        // Liquid is a reserved mode for the future; it currently uses native frost.
+        if (oriGramGlassMode != ORIGRAM_GLASS_OFF && isBlurSupported()) flags |= FLAG_CHAT_BLUR;
+        return flags;
+    }
+
     public static int getValue() {
         return getValue(false);
     }
@@ -113,13 +138,13 @@ public class LiteMode {
                 if (!lastPowerSaverApplied) {
                     onPowerSaverApplied(lastPowerSaverApplied = true);
                 }
-                return PRESET_POWER_SAVER;
+                return withOriGramGlassMode(PRESET_POWER_SAVER);
             }
             if (lastPowerSaverApplied) {
                 onPowerSaverApplied(lastPowerSaverApplied = false);
             }
         }
-        return value;
+        return ignorePowerSaving ? value : withOriGramGlassMode(value);
     }
 
     private static final long BATTERY_LEVEL_QUERY_INTERVAL = 60 * 1000;
@@ -344,6 +369,12 @@ public class LiteMode {
 
         int prevValue = value;
         value = preferences.getInt("lite_mode6", defaultValue);
+        if (!preferences.contains(ORIGRAM_GLASS_MODE_KEY)) {
+            oriGramGlassMode = (value & FLAG_CHAT_BLUR) != 0 ? ORIGRAM_GLASS_NATIVE : ORIGRAM_GLASS_OFF;
+            preferences.edit().putInt(ORIGRAM_GLASS_MODE_KEY, oriGramGlassMode).apply();
+        } else {
+            oriGramGlassMode = MathUtils.clamp(preferences.getInt(ORIGRAM_GLASS_MODE_KEY, ORIGRAM_GLASS_NATIVE), ORIGRAM_GLASS_OFF, ORIGRAM_GLASS_LIQUID);
+        }
         if (loaded) {
             onFlagsUpdate(prevValue, value);
         }
