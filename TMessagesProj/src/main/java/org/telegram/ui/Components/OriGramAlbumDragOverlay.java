@@ -8,7 +8,6 @@ import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
-import android.view.View;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ImageReceiver;
@@ -22,7 +21,7 @@ public final class OriGramAlbumDragOverlay extends Drawable {
     private final RectF source, target = new RectF(), floating = new RectF();
     private final OriGramGestureFollow followX, followY;
     private final Bitmap thumbnail;
-    private final int accent, count;
+    private final int accent;
     private final float grabX, grabY;
 
     public static RectF bounds(ChatMessageCell cell) {
@@ -63,10 +62,9 @@ public final class OriGramAlbumDragOverlay extends Drawable {
         }
     }
 
-    public OriGramAlbumDragOverlay(ChatMessageCell cell, RectF source, float x, float y, int accent, int count) {
+    public OriGramAlbumDragOverlay(ChatMessageCell cell, RectF source, float x, float y, int accent) {
         this.source = new RectF(source);
         this.accent = accent;
-        this.count = count;
         grabX = x - source.left;
         grabY = y - source.top;
         thumbnail = capture(cell, source);
@@ -107,16 +105,7 @@ public final class OriGramAlbumDragOverlay extends Drawable {
             canvas.drawBitmap(thumbnail, null, floating, paint);
         }
         canvas.restoreToCount(save);
-        if (count > 1 || thumbnail == null) {
-            final float cx = floating.right - AndroidUtilities.dp(14), cy = floating.top + AndroidUtilities.dp(14);
-            paint.setColor(accent);
-            canvas.drawCircle(cx, cy, AndroidUtilities.dp(13), paint);
-            paint.setColor(0xffffffff);
-            paint.setTextSize(AndroidUtilities.dp(12));
-            paint.setTypeface(AndroidUtilities.bold());
-            paint.setTextAlign(Paint.Align.CENTER);
-            canvas.drawText(Integer.toString(count), cx, cy - (paint.ascent() + paint.descent()) / 2f, paint);
-        }
+
     }
 
     public void release() {
