@@ -53,6 +53,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
@@ -863,16 +864,66 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
 
     @Override
     public void onMenuItemClick(int id) {
-        if (id == done_button) {
-            if (todo) {
-                onTodoDoneButtonClick();
-            } else {
-                onPollDoneButtonClick();
-            }
+        if (id != done_button || !doneItemEnabled) return;
+        final ChatActivity chatActivity = (ChatActivity) parentAlert.baseFragment;
+        if (chatActivity.isInScheduleMode()) {
+            showSchedulePicker(chatActivity);
+        } else {
+            sendWithOptions(true, 0);
         }
     }
 
-    private void onTodoDoneButtonClick() {
+    private boolean canSendForm() {
+        return !destroyed && !parentAlert.isDismissed() && doneItemEnabled
+                && parentAlert.getCurrentAttachLayout() == this && delegate != null;
+    }
+
+    private void showSchedulePicker(ChatActivity chatActivity) {
+        if (!canSendForm()) return;
+        parentAlert.trackScheduleDatePicker(AlertsCreator.createScheduleDatePickerDialog(
+                chatActivity.getParentActivity(), chatActivity.getDialogId(),
+                (notify, scheduleDate, scheduleRepeatPeriod) -> sendWithOptions(notify, scheduleDate),
+                resourcesProvider));
+    }
+
+    boolean showSendOptions(View anchor) {
+        if (!canSendForm() || !(parentAlert.baseFragment instanceof ChatActivity)) return false;
+        final ChatActivity chatActivity = (ChatActivity) parentAlert.baseFragment;
+        if (chatActivity.isInScheduleMode() || chatActivity.isQuickRepliesOrWelcomeMessagesMode()) return false;
+        final TLGen_User user = chatActivity.getCurrentUser();
+        final boolean self = UserObject.isUserSelf(user);
+        final boolean canSchedule = chatActivity.canScheduleMessage();
+        if (!canSchedule && self) return false;
+        final ItemOptions options = ItemOptions.makeOptions(parentAlert.container, resourcesProvider, anchor).dontFocus();
+        if (canSchedule) {
+            options.add(R.drawable.msg_calendar2, getString(self ? R.string.SetReminder : R.string.ScheduleMessage),
+                    () -> showSchedulePicker(chatActivity));
+            if (!self && chatActivity.getDialogId() > 0 && user != null && !user.bot
+                    && user.status != null && !(user.status instanceof TLGen_UserStatus_userStatusEmpty)
+                    && !(user.status instanceof TLGen_UserStatus_userStatusOnline)
+                    && !(user.status instanceof TLGen_UserStatus_userStatusRecently)
+                    && !(user.status instanceof TLGen_UserStatus_userStatusLastMonth)
+                    && !(user.status instanceof TLGen_UserStatus_userStatusLastWeek)) {
+                options.add(R.drawable.msg_online, getString(R.string.SendWhenOnline), () -> sendWithOptions(true, 0x7FFFFFFE));
+            }
+        }
+        if (!self) {
+            options.add(R.drawable.input_notify_off, getString(R.string.SendWithoutSound), () -> sendWithOptions(false, 0));
+        }
+        options.show();
+        return true;
+    }
+
+    private void sendWithOptions(boolean notify, int scheduleDate) {
+        if (!canSendForm()) return;
+        if (todo) {
+            onTodoDoneButtonClick(notify, scheduleDate);
+        } else {
+            onPollDoneButtonClick(notify, scheduleDate);
+        }
+    }
+
+    private void onTodoDoneButtonClick(boolean notify, int scheduleDate) {
         CharSequence questionText = getFixedString(questionString);
         CharSequence[] questionCharSequence = new CharSequence[]{questionText};
         ArrayList<TLRPC.MessageEntity> questionEntities = MediaDataController.getInstance(parentAlert.currentAccount).getEntities(questionCharSequence, true);
@@ -918,24 +969,17 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             task.id = 1 + todo.todo.list.size();
             todo.todo.list.add(task);
         }
-        ChatActivity chatActivity = (ChatActivity) parentAlert.baseFragment;
         AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), 1 + parentAlert.getAdditionalMessagesCount(), payStars -> {
-            if (chatActivity.isInScheduleMode()) {
-                AlertsCreator.createScheduleDatePickerDialog(chatActivity.getParentActivity(), chatActivity.getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> {
-                    delegate.sendPoll(todo, null, null, null, notify, scheduleDate, payStars);
-                    parentAlert.dismiss(true);
-                });
-            } else {
-                delegate.sendPoll(todo, null, null, null, true, 0, payStars);
-                parentAlert.dismiss(true);
-            }
+            if (!canSendForm()) return;
+            delegate.sendPoll(todo, null, null, null, notify, scheduleDate, payStars);
+            parentAlert.dismiss(true);
         });
     }
 
     private boolean smoothScrollToOption = false;
     private int showMediaHintIndexAfterSmoothScroll = -1;
 
-    private void onPollDoneButtonClick() {
+    private void onPollDoneButtonClick(boolean notify, int scheduleDate) {
         if (quizPoll && !doneItemEnabled) {
             int checksCount = 0;
             for (int a = 0; a < answersChecks.length; a++) {
@@ -1048,17 +1092,10 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                 poll.results.flags |= 16;
             }
         }
-        ChatActivity chatActivity = (ChatActivity) parentAlert.baseFragment;
         AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), 1 + parentAlert.getAdditionalMessagesCount(), payStars -> {
-            if (chatActivity.isInScheduleMode()) {
-                AlertsCreator.createScheduleDatePickerDialog(chatActivity.getParentActivity(), chatActivity.getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> {
-                    delegate.sendPoll(poll, descriptionString, attachedMedia, correctAnswers, notify, scheduleDate, payStars);
-                    parentAlert.dismiss(true);
-                });
-            } else {
-                delegate.sendPoll(poll, descriptionString, attachedMedia, correctAnswers, true, 0, payStars);
-                parentAlert.dismiss(true);
-            }
+            if (!canSendForm()) return;
+            delegate.sendPoll(poll, descriptionString, attachedMedia, correctAnswers, notify, scheduleDate, payStars);
+            parentAlert.dismiss(true);
         });
     }
 
