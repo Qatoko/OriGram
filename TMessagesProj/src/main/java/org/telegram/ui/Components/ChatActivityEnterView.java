@@ -4633,7 +4633,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
             };
             attachButton.setScaleType(ImageView.ScaleType.CENTER);
-            ThemeBind.colorFilter(attachButton, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
+            ThemeBind.colorFilter(attachButton, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
             attachButton.setImageResource(R.drawable.msg_input_attach2);
             ThemeBind.selectorBackground(attachButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
             messageEditTextContainer.addView(attachButton, LayoutHelper.createFrame(DEFAULT_HEIGHT, DEFAULT_HEIGHT, Gravity.BOTTOM | Gravity.RIGHT));
@@ -17561,7 +17561,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             // compact mode: the composer's other icons read the same as the paperclip
             final boolean compact = Theme.isCompactMode(resourcesProvider);
             setIosIconLayer(botButton, compact, iosIconLayerPaint);
-            setIosIconLayer(notifyButton, compact, iosIconLayerPaint);
+            setIosIconLayer(notifyButton, true, iosIconLayerPaint);
             for (View v : extraVibrantIcons) {
                 setIosIconLayer(v, compact, iosIconLayerPaint);
             }
