@@ -17502,7 +17502,21 @@ public class MessagesStorage extends BaseController {
                                         message.out = oldMessage.out;
                                     }
                                     MessageObject.keepViaBot(oldMessage, message);
-                                    if (!sameMedia) {
+                                    // An ordinary album edit can exchange media between two existing
+                                    // message IDs. The old file may still belong to another slot, and
+                                    // cancelling its download here leaves that slot with a stale thumb.
+                                    // Let normal cache eviction handle replaced album media instead.
+                                    final boolean keepAlbumMediaCache = oldMessage.grouped_id != 0
+                                            && oldMessage.grouped_id == message.grouped_id
+                                            && oldMessage.media != null && message.media != null
+                                            && oldMessage.media.ttl_seconds == 0 && message.media.ttl_seconds == 0
+                                            && oldMessage.ttl == 0 && message.ttl == 0
+                                            && !oldMessage.noforwards && !message.noforwards
+                                            && (oldMessage.media instanceof TLRPC.TL_messageMediaPhoto
+                                                || oldMessage.media instanceof TLRPC.TL_messageMediaDocument)
+                                            && (message.media instanceof TLRPC.TL_messageMediaPhoto
+                                                || message.media instanceof TLRPC.TL_messageMediaDocument);
+                                    if (!sameMedia && !keepAlbumMediaCache) {
                                         addFilesToDelete(oldMessage, filesToDelete, idsToDelete, namesToDelete, false);
                                     }
                                     NativeByteBuffer customParams = cursor.byteBufferValue(6);
