@@ -629,7 +629,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                         }
                     }
                     MediaDataController.getInstance(currentAccount).markFeaturedStickersAsRead(true, true);
-                    showDialog(new EmojiPacksAlert(StickersActivity.this, getParentActivity(), getResourceProvider(), inputStickerSets));
+                    showDialog(new EmojiPacksAlert(StickersActivity.this, getParentActivity(), getResourceProvider(), inputStickerSets, true));
                 } else {
                     TrendingStickersLayout.Delegate trendingDelegate = new TrendingStickersLayout.Delegate() {
                         @Override
