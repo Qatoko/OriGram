@@ -818,6 +818,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
         private boolean retriedToSend;
         private volatile boolean oriGramFinalGroupRequestStarted;
+        // Keep upload indices stable until every file is ready.
+        private ArrayList<Long> oriGramAlbumOrder;
         public boolean[] retriedToSendArray;
 
         public boolean getRetriedToSend(int index) {
@@ -7807,6 +7809,127 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         });
     }
 
+    private DelayedMessage oriGramFindReorderableAlbum(MessageObject selected) {
+        if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()
+                || selected == null || selected.messageOwner == null || selected.currentAccount != currentAccount
+                || selected.getId() >= 0 || !selected.isSending() || selected.messageOwner.grouped_id == 0
+                || selected.scheduled || selected.isEphemeral() || selected.isSecretMedia()
+                || DialogObject.isEncryptedDialog(selected.getDialogId())) return null;
+        final long groupId = selected.messageOwner.grouped_id;
+        for (ArrayList<DelayedMessage> pending : delayedMessages.values()) {
+            for (DelayedMessage group : pending) {
+                if (group.type != 4 || group.groupId != groupId || group.peer != selected.getDialogId()
+                        || group.scheduled || group.paidMedia || group.pollMedia || group.sendEncryptedRequest != null
+                        || group.oriGramFinalGroupRequestStarted
+                        || !(group.sendRequest instanceof TLMethod_messages_sendMultiMedia)) continue;
+                final TLMethod_messages_sendMultiMedia request = (TLMethod_messages_sendMultiMedia) group.sendRequest;
+                final int size = group.messageObjects.size();
+                if (size < 2 || group.messages.size() != size || request.multi_media.size() != size
+                        || group.finalGroupMessage != group.messageObjects.get(size - 1).getId()
+                        || request.allow_paid_stars != 0 || (request.flags & (1024 | 131072)) != 0
+                        || group.retriedToSend || group.retriedToSendArray != null
+                        || !oriGramAlbumArraysMatch(group, size)) continue;
+                boolean valid = true, found = false, waiting = false;
+                for (int i = 0; i < size; i++) {
+                    final MessageObject object = group.messageObjects.get(i);
+                    final TLRPC.Message message = group.messages.get(i);
+                    final TLGen_InputSingleMedia item = request.multi_media.get(i);
+                    if (object == null || message == null || item == null || object.messageOwner != message
+                            || object.getId() >= 0 || !object.isSending() || !object.isOutOwner()
+                            || object.scheduled || object.isEphemeral() || object.isSecretMedia()
+                            || object.getDialogId() != group.peer || message.grouped_id != groupId
+                            || message.reqId != 0 || message.random_id == 0 || message.random_id != item.random_id
+                            || message.fwd_from != null || Boolean.TRUE.equals(group.livePhotoIndexes.get(i))
+                            || (object.type != MessageObject.TYPE_PHOTO && object.type != MessageObject.TYPE_VIDEO)) {
+                        valid = false;
+                        break;
+                    }
+                    if (object.getId() == selected.getId() && message.random_id == selected.messageOwner.random_id) found = true;
+                    if ((item.media instanceof TLRPC.TL_inputMediaUploadedPhoto || item.media instanceof TLRPC.TL_inputMediaUploadedDocument)
+                            && item.media.file == null && uploadMessages.get(message.id) == message
+                            && !isSendingMessage(message.id)) waiting = true;
+                }
+                if (valid && found && waiting) return group;
+            }
+        }
+        return null;
+    }
+
+    private boolean oriGramAlbumArraysMatch(DelayedMessage group, int size) {
+        return group.originalPaths.size() == size && group.parentObjects.size() == size
+                && group.inputMedias.size() == size && group.locations.size() == size
+                && group.httpLocations.size() == size && group.videoEditedInfos.size() == size
+                && group.pollIndexes.size() == size && group.livePhotoIndexes.size() == size;
+    }
+
+    public boolean oriGramCanReorderUploadingAlbum(MessageObject object) {
+        return oriGramFindReorderableAlbum(object) != null;
+    }
+
+    public boolean oriGramCanExchangeUploadingAlbum(MessageObject first, MessageObject second) {
+        if (first == null || second == null || first.getId() == second.getId()) return false;
+        final DelayedMessage group = oriGramFindReorderableAlbum(first);
+        return group != null && group == oriGramFindReorderableAlbum(second);
+    }
+
+    public boolean oriGramExchangeUploadingAlbum(MessageObject first, MessageObject second) {
+        if (!oriGramCanExchangeUploadingAlbum(first, second)) return false;
+        final DelayedMessage group = oriGramFindReorderableAlbum(first);
+        if (group == null) return false;
+        final ArrayList<Long> order = group.oriGramAlbumOrder == null ? new ArrayList<>() : new ArrayList<>(group.oriGramAlbumOrder);
+        if (order.isEmpty()) {
+            for (TLRPC.Message item : group.messages) order.add(item.random_id);
+        }
+        final int a = order.indexOf(first.messageOwner.random_id);
+        final int b = order.indexOf(second.messageOwner.random_id);
+        if (a < 0 || b < 0) return false;
+        java.util.Collections.swap(order, a, b);
+        group.oriGramAlbumOrder = order;
+        return true;
+    }
+
+    private static <T> void oriGramPermuteAlbumList(ArrayList<T> list, int[] order) {
+        final ArrayList<T> copy = new ArrayList<>(list);
+        for (int i = 0; i < order.length; i++) list.set(i, copy.get(order[i]));
+    }
+
+    private void oriGramApplyAlbumOrderAtDispatch(DelayedMessage group, TLMethod<?> request) {
+        if (group == null || group.oriGramAlbumOrder == null || group.oriGramFinalGroupRequestStarted
+                || !(request instanceof TLMethod_messages_sendMultiMedia) || request != group.sendRequest) return;
+        final ArrayList<Long> desired = group.oriGramAlbumOrder;
+        group.oriGramAlbumOrder = null;
+        final TLMethod_messages_sendMultiMedia multi = (TLMethod_messages_sendMultiMedia) request;
+        final int size = group.messages.size();
+        if (desired.size() != size || group.messageObjects.size() != size || multi.multi_media.size() != size
+                || !oriGramAlbumArraysMatch(group, size) || group.retriedToSendArray != null) return;
+        final int[] order = new int[size];
+        final boolean[] used = new boolean[size];
+        for (int i = 0; i < size; i++) {
+            int index = -1;
+            for (int j = 0; j < size; j++) {
+                if (group.messages.get(j).random_id == desired.get(i)) { index = j; break; }
+            }
+            if (index < 0 || used[index] || multi.multi_media.get(index).random_id != desired.get(i)
+                    || group.messageObjects.get(index).messageOwner != group.messages.get(index)) return;
+            used[index] = true;
+            order[i] = index;
+        }
+        // All uploads are complete at this boundary. Move every parallel
+        // array together so acknowledgements and retries match random_id.
+        oriGramPermuteAlbumList(multi.multi_media, order);
+        oriGramPermuteAlbumList(group.messageObjects, order);
+        oriGramPermuteAlbumList(group.messages, order);
+        oriGramPermuteAlbumList(group.originalPaths, order);
+        oriGramPermuteAlbumList(group.parentObjects, order);
+        oriGramPermuteAlbumList(group.inputMedias, order);
+        oriGramPermuteAlbumList(group.locations, order);
+        oriGramPermuteAlbumList(group.httpLocations, order);
+        oriGramPermuteAlbumList(group.videoEditedInfos, order);
+        oriGramPermuteAlbumList(group.pollIndexes, order);
+        oriGramPermuteAlbumList(group.livePhotoIndexes, order);
+        group.finalGroupMessage = group.messageObjects.get(size - 1).getId();
+    }
+
     public static final class OriGramUploadCaption {
         public final String text;
         private final MessageObject object;
@@ -8049,6 +8172,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     protected void performSendMessageRequestMulti(final TLMethod<?> request, final ArrayList<MessageObject> msgObjs, final ArrayList<String> originalPaths, final ArrayList<Object> parentObjects, DelayedMessage delayedMessage, boolean scheduled) {
+        oriGramApplyAlbumOrderAtDispatch(delayedMessage, request);
         if (delayedMessage != null) delayedMessage.oriGramFinalGroupRequestStarted = true;
         for (int a = 0, size = msgObjs.size(); a < size; a++) {
             putToSendingMessages(msgObjs.get(a).messageOwner, scheduled);
