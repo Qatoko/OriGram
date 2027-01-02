@@ -60,6 +60,7 @@ import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.tgnet.tl.TL_keyboard;
 import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
+import org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay;
 import org.telegram.ui.ActionBar.FloatingToolbar;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -424,6 +425,11 @@ public class RichEditorListView extends UniversalRecyclerView {
 
     @Override
     protected void onDetachedFromWindow() {
+        if (articleMediaMenuOverlay != null) {
+            articleMediaMenuOverlay.close(false);
+            AndroidUtilities.removeFromParent(articleMediaMenuOverlay);
+            articleMediaMenuOverlay = null;
+        }
         cancelArticleMediaDrag();
         articleDragOwnsTouch = false;
         articleDragCancelChild = false;
@@ -4105,6 +4111,24 @@ public class RichEditorListView extends UniversalRecyclerView {
             this.y = this.downY = y;
             this.lastFrame = started;
         }
+    }
+
+    private SimpleActionBarMenuOverlay articleMediaMenuOverlay;
+
+    SimpleActionBarMenuOverlay getArticleMediaMenuOverlay() {
+        if (!(getParent() instanceof android.view.ViewGroup)) return null;
+        final android.view.ViewGroup root = (android.view.ViewGroup) getParent();
+        if (articleMediaMenuOverlay == null) {
+            articleMediaMenuOverlay = new SimpleActionBarMenuOverlay(getContext());
+            root.addView(articleMediaMenuOverlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        }
+        return articleMediaMenuOverlay;
+    }
+
+    boolean closeArticleMediaMenu() {
+        if (articleMediaMenuOverlay == null || articleMediaMenuOverlay.getVisibility() != View.VISIBLE) return false;
+        articleMediaMenuOverlay.close(true);
+        return true;
     }
 
     private ArticleMediaDrag articleDrag;
