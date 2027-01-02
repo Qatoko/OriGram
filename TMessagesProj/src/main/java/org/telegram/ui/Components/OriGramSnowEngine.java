@@ -418,7 +418,7 @@ public final class OriGramSnowEngine {
         pineDensity = Math.max(100, Math.min(170, p.getInt("pine_density", 130)));
         garlandAround = p.getBoolean("garland_around", false);
         pineAround = p.getBoolean("pine_around", false);
-        lastWeatherTab = Math.max(0, Math.min(6, p.getInt("last_weather_tab", 0)));
+        lastWeatherTab = Math.max(0, Math.min(8, p.getInt("last_weather_tab", 6)));
         lastWeatherEffect = Math.max(0, Math.min(5, p.getInt("last_weather_effect", 0)));
         particleType = Math.max(0, Math.min(2, p.getInt("particle_type", 1)));
         capGrowthSpeed = Math.max(1, Math.min(100, p.getInt("cap_growth_speed", 50)));
@@ -589,7 +589,7 @@ public final class OriGramSnowEngine {
     public static int getLastWeatherTab() { load(); return lastWeatherTab; }
     public static int getLastWeatherEffect() { load(); return lastWeatherEffect; }
     public static void rememberWeatherTab(int tab) {
-        load(); lastWeatherTab = Math.max(0, Math.min(6, tab));
+        load(); lastWeatherTab = Math.max(0, Math.min(8, tab));
         if (lastWeatherTab < 6) lastWeatherEffect = lastWeatherTab;
         prefs().edit().putInt("last_weather_tab", lastWeatherTab)
                 .putInt("last_weather_effect", lastWeatherEffect).apply();
