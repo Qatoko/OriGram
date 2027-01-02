@@ -7736,6 +7736,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         private final ArrayList<Long> albumMembers;
         public final boolean album;
 
+        public MessageObject getMessageObject() { return object; }
+
         private OriGramUploadCaption(MessageObject object, TLRPC.TL_messages_sendMedia request) {
             this.object = object;
             this.request = request;
@@ -7858,20 +7860,38 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public boolean oriGramApplyUploadCaption(OriGramUploadCaption snapshot, String caption) {
+        return oriGramApplyUploadCaption(snapshot, caption, null);
+    }
+
+    public boolean oriGramApplyUploadCaption(OriGramUploadCaption snapshot, String caption, ArrayList<TLRPC.MessageEntity> entities) {
         if (snapshot == null || caption == null
                 || caption.codePointCount(0, caption.length()) > getMessagesController().getCaptionMaxLengthLimit()) return false;
         final OriGramUploadCaption live = oriGramGetUploadCaption(snapshot.object);
         if (live == null || live.request != snapshot.request || live.albumItem != snapshot.albumItem
                 || !java.util.Objects.equals(live.albumMembers, snapshot.albumMembers)
                 || !live.text.equals(snapshot.text)) return false;
-        if (live.text.equals(caption)) return true;
+        final ArrayList<TLRPC.MessageEntity> newEntities = entities == null ? new ArrayList<>() : new ArrayList<>(entities);
+        if (live.text.equals(caption) && newEntities.isEmpty()) return true;
 
         // Preserve the local message ID, random_id, media, upload and all
-        // routing fields. Only the plain caption changes.
-        if (live.album) live.albumItem.message = caption;
-        else ((TLRPC.TL_messages_sendMedia) live.request).message = caption;
+        // routing fields. Only the caption and its entities change.
+        if (live.album) {
+            live.albumItem.message = caption;
+            live.albumItem.entities = new ArrayList<>(newEntities);
+            if (newEntities.isEmpty()) live.albumItem.flags &= ~1;
+            else live.albumItem.flags |= 1;
+        } else {
+            final TLRPC.TL_messages_sendMedia req = (TLRPC.TL_messages_sendMedia) live.request;
+            req.message = caption;
+            req.entities = new ArrayList<>(newEntities);
+            if (newEntities.isEmpty()) req.flags &= ~8;
+            else req.flags |= 8;
+        }
         final MessageObject object = live.object;
         object.messageOwner.message = caption;
+        object.messageOwner.entities = new ArrayList<>(newEntities);
+        if (newEntities.isEmpty()) object.messageOwner.flags &= ~128;
+        else object.messageOwner.flags |= 128;
         object.caption = null;
         object.generateCaption();
         ArrayList<TLRPC.Message> messages = new ArrayList<>();
