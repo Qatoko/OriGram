@@ -567,9 +567,13 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             }
             float y = (touchY - view.getTop()) / view.getHeight();
             boolean join = !OriGramDrawerLayout.isBlock(source) && !OriGramDrawerLayout.isBlock(e.key())
-                    && y >= .25f && y <= .75f;
+                    && OriGramReorderFollow.isMergeTarget(view, touchX, touchY);
             boolean before = join ? touchX < (view.getLeft() + view.getRight()) / 2f : y < .5f;
-            if (OriGramDrawerLayout.canMove(currentAccount, source, e.key(), join)) return new Drop(e.key(), join, before);
+            if (join) {
+                if (OriGramDrawerLayout.canMove(currentAccount, source, e.key(), true)) return new Drop(e.key(), true, before);
+                return null;
+            }
+            if (OriGramDrawerLayout.canMove(currentAccount, source, e.key(), false)) return new Drop(e.key(), false, before);
             return null;
         }
         return null;
@@ -1034,19 +1038,9 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         @Override protected void dispatchDraw(Canvas canvas) {
             super.dispatchDraw(canvas);
             Drop drop = candidate;
-            if (drop == null || drop.target == null || !drop.target.equals(key)) return;
-            paint.setColor(Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider()));
-            paint.setStrokeWidth(dp(2));
-            if (drop.join) {
-                paint.setStyle(Paint.Style.STROKE);
-                canvas.drawRoundRect(dp(3), dp(3), getWidth() - dp(3), getHeight() - dp(3), dp(12), dp(12), paint);
-                paint.setStyle(Paint.Style.FILL);
-                float x = drop.before ? dp(4) : getWidth() - dp(4);
-                canvas.drawLine(x, dp(12), x, getHeight() - dp(12), paint);
-            } else {
-                float y = drop.before ? dp(3) : getHeight() - dp(3);
-                canvas.drawLine(dp(8), y, getWidth() - dp(8), y, paint);
-            }
+            if (drop == null || !drop.join || drop.target == null || !drop.target.equals(key) || key.equals(source)) return;
+            OriGramReorderFollow.drawDropOutline(canvas, paint, this,
+                    Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider()), dp(2), dp(14));
         }
     }
 
