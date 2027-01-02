@@ -715,8 +715,23 @@ public final class OriGramMessageMenuEditor extends Dialog {
             body.setPadding(gap, 0, gap, gap);
             body.setClipChildren(true);
             body.setClipToPadding(true);
-            RecyclerView list = new RecyclerView(context);
-            list.setLayoutManager(new LinearLayoutManager(context));
+            CompactMenuAdapter adapter = new CompactMenuAdapter(config, entries, provider, overflow, control::refresh);
+            RecyclerView list = new RecyclerView(context) {
+                @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                    adapter.trackTouch(this, event);
+                    return super.dispatchTouchEvent(event);
+                }
+                @Override protected void onDetachedFromWindow() {
+                    adapter.cancelDrag();
+                    super.onDetachedFromWindow();
+                }
+            };
+            GridLayoutManager grid = new GridLayoutManager(context, GRID_SPANS);
+            grid.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+                @Override public int getSpanSize(int position) { return adapter.spanSize(position); }
+            });
+            list.setLayoutManager(grid);
+            list.setItemAnimator(null);
             list.setNestedScrollingEnabled(false);
             list.setVerticalScrollBarEnabled(false);
             list.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -724,7 +739,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
             list.setClipToPadding(true);
             list.setVerticalFadingEdgeEnabled(true);
             list.setFadingEdgeLength(dp(OriGramSettingsCapsules.CONTROL_SIDE_PADDING_DP));
-            CompactMenuAdapter adapter = new CompactMenuAdapter(config, entries, provider, overflow, control::refresh);
             list.setAdapter(adapter);
             adapter.attach(list);
             body.addView(list, new LinearLayout.LayoutParams(-1, dp(350)));
@@ -745,6 +759,22 @@ public final class OriGramMessageMenuEditor extends Dialog {
         private final java.util.HashMap<String, String> groups;
         private int activeCount;
         private ItemTouchHelper drag;
+        private RecyclerView.ViewHolder lifted;
+        private String source;
+        private Drop candidate, released;
+        private float touchX, touchY, startX, startY;
+        private boolean cancelled, ended;
+        private int dragGeneration;
+
+        private static final class Drop {
+            final String key;
+            final boolean join, before;
+            Drop(String key, boolean join, boolean before) {
+                this.key = key;
+                this.join = join;
+                this.before = before;
+            }
+        }
 
         CompactMenuAdapter(SharedPreferences config, Entry[] entries, Theme.ResourcesProvider provider,
                            boolean overflow, Runnable changed) {
@@ -764,45 +794,163 @@ public final class OriGramMessageMenuEditor extends Dialog {
             setHasStableIds(true);
         }
 
+        int spanSize(int position) {
+            if (!groupable(position)) return GRID_SPANS;
+            return GRID_SPANS / Math.max(1, groupEndAt(position) - groupStartAt(position) + 1);
+        }
+
+        void trackTouch(RecyclerView list, MotionEvent event) {
+            touchX = event.getX();
+            touchY = event.getY();
+            if (lifted == null) return;
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN
+                    || event.getPointerCount() != 1) {
+                cancelled = ended = true;
+                candidate = released = null;
+                invalidateTargets(list);
+            } else if (!cancelled && action == MotionEvent.ACTION_MOVE) {
+                updateCandidate(list);
+            } else if (!cancelled && action == MotionEvent.ACTION_UP) {
+                ended = true;
+                released = findDrop(list);
+                candidate = null;
+                invalidateTargets(list);
+            }
+        }
+
+        void cancelDrag() {
+            cancelled = ended = true;
+            candidate = released = null;
+            dragGeneration++;
+            if (lifted != null) lifted.itemView.setAlpha(1f);
+            lifted = null;
+            source = null;
+        }
+
+        private int positionOf(String key) {
+            if (key == null) return -1;
+            for (int i = 0; i < activeCount; i++) if (key.equals(rows.get(i).key)) return i;
+            return -1;
+        }
+
+        private Drop findDrop(RecyclerView list) {
+            int from = positionOf(source);
+            if (from < 0 || Math.hypot(touchX - startX, touchY - startY) < dp(14)) return null;
+            for (int i = 0; i < list.getChildCount(); i++) {
+                View child = list.getChildAt(i);
+                int to = list.getChildAdapterPosition(child);
+                if (to < 0 || to >= activeCount || child.getWidth() == 0 || child.getHeight() == 0
+                        || touchX < child.getLeft() || touchX > child.getRight()
+                        || touchY < child.getTop() || touchY > child.getBottom()) continue;
+                String target = rows.get(to).key;
+                boolean center = groupable(from) && groupable(to)
+                        && OriGramReorderFollow.isMergeTarget(child, touchX, touchY);
+                if (center) {
+                    if (from == to) return null;
+                    boolean same = groups.get(source) != null && groups.get(source).equals(groups.get(target));
+                    if (!same && groupEndAt(to) - groupStartAt(to) + 1 >= MAX_HORIZONTAL) return null;
+                    return new Drop(target, true, touchX < (child.getLeft() + child.getRight()) / 2f);
+                }
+                if (from == to && groupStartAt(from) == groupEndAt(from)) return null;
+                return new Drop(target, false, touchY < (child.getTop() + child.getBottom()) / 2f);
+            }
+            return null;
+        }
+
+        private void invalidateTargets(RecyclerView list) {
+            for (int i = 0; i < list.getChildCount(); i++) list.getChildAt(i).invalidate();
+        }
+
+        private void updateCandidate(RecyclerView list) {
+            if (lifted == null || cancelled || ended) return;
+            Drop next = findDrop(list);
+            boolean same = candidate == null ? next == null : next != null
+                    && candidate.key.equals(next.key) && candidate.join == next.join && candidate.before == next.before;
+            if (same) return;
+            candidate = next;
+            invalidateTargets(list);
+        }
+
+        private void applyDrop(String moved, Drop drop) {
+            int from = positionOf(moved), to = positionOf(drop.key);
+            if (from < 0 || to < 0) return;
+            if (drop.join && (!groupable(from) || !groupable(to) || from == to)) return;
+            int oldStart = groupStartAt(from), oldEnd = groupEndAt(from);
+            Entry item = rows.remove(from);
+            activeCount--;
+            groups.remove(moved);
+            int index;
+            if (from == to) {
+                index = drop.before ? oldStart : oldEnd;
+            } else {
+                to = positionOf(drop.key);
+                if (drop.join) {
+                    String group = groups.get(drop.key);
+                    if (group == null) group = java.util.UUID.randomUUID().toString();
+                    groups.put(drop.key, group);
+                    groups.put(moved, group);
+                    index = drop.before ? to : to + 1;
+                } else {
+                    index = drop.before ? groupStartAt(to) : groupEndAt(to) + 1;
+                }
+            }
+            rows.add(Math.max(0, Math.min(activeCount, index)), item);
+            activeCount++;
+            save();
+            notifyDataSetChanged();
+        }
+
         void attach(RecyclerView list) {
-            drag = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0) {
+            drag = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(
+                    ItemTouchHelper.UP | ItemTouchHelper.DOWN | ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT, 0) {
                 private final OriGramReorderFollow follow = new OriGramReorderFollow();
                 @Override public boolean isLongPressDragEnabled() { return false; }
                 @Override public int getMovementFlags(RecyclerView recycler, RecyclerView.ViewHolder holder) {
                     int pos = holder.getAdapterPosition();
                     return pos >= 0 && pos < activeCount ? super.getMovementFlags(recycler, holder) : 0;
                 }
-                @Override public boolean canDropOver(RecyclerView recycler, RecyclerView.ViewHolder from, RecyclerView.ViewHolder to) {
-                    int pos = to.getAdapterPosition();
-                    return pos >= 0 && pos < activeCount;
-                }
                 @Override public boolean onMove(RecyclerView recycler, RecyclerView.ViewHolder from, RecyclerView.ViewHolder to) {
-                    int a = from.getAdapterPosition(), b = to.getAdapterPosition();
-                    if (a < 0 || b < 0 || a >= activeCount || b >= activeCount || a == b) return false;
-                    String source = rows.get(a).key, target = rows.get(b).key;
-                    String sourceGroup = groups.get(source), targetGroup = groups.get(target);
-                    if (sourceGroup == null || !sourceGroup.equals(targetGroup)) {
-                        groups.remove(source);
-                        if (targetGroup != null) {
-                            if (a < b) while (b + 1 < activeCount && targetGroup.equals(groups.get(rows.get(b + 1).key))) b++;
-                            else while (b > 0 && targetGroup.equals(groups.get(rows.get(b - 1).key))) b--;
-                        }
-                    }
-                    rows.add(b, rows.remove(a));
-                    notifyItemMoved(a, b);
-                    save();
-                    return true;
+                    return false;
                 }
                 @Override public void onSwiped(RecyclerView.ViewHolder holder, int direction) {}
+                @Override public void onSelectedChanged(RecyclerView.ViewHolder holder, int state) {
+                    super.onSelectedChanged(holder, state);
+                    if (state != ItemTouchHelper.ACTION_STATE_DRAG || holder == null) return;
+                    int pos = holder.getAdapterPosition();
+                    if (pos < 0 || pos >= activeCount) return;
+                    lifted = holder;
+                    source = rows.get(pos).key;
+                    startX = touchX;
+                    startY = touchY;
+                    candidate = released = null;
+                    cancelled = ended = false;
+                    dragGeneration++;
+                    holder.itemView.setAlpha(.86f);
+                }
                 @Override public void onChildDraw(Canvas canvas, RecyclerView recycler, RecyclerView.ViewHolder holder,
                         float dx, float dy, int state, boolean active) {
                     super.onChildDraw(canvas, recycler, holder, dx, dy, state, active);
                     follow.draw(recycler, holder, dx, dy, state, active);
+                    if (active && lifted == holder) updateCandidate(recycler);
                 }
                 @Override public void clearView(RecyclerView recycler, RecyclerView.ViewHolder holder) {
                     follow.clear(holder);
                     super.clearView(recycler, holder);
-                    recycler.post(() -> notifyDataSetChanged());
+                    holder.itemView.setAlpha(1f);
+                    if (lifted != holder) return;
+                    final String moved = source;
+                    final Drop drop = cancelled ? null : released;
+                    final int generation = dragGeneration;
+                    candidate = released = null;
+                    invalidateTargets(recycler);
+                    recycler.post(() -> {
+                        if (generation != dragGeneration || lifted != holder) return;
+                        lifted = null;
+                        source = null;
+                        if (!cancelled && drop != null && recycler.isAttachedToWindow()
+                                && recycler.isShown()) applyDrop(moved, drop);
+                    });
                 }
             });
             drag.attachToRecyclerView(list);
@@ -845,7 +993,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
 
         private void toggle(int pos) {
-            if (pos < 0 || pos >= rows.size() || pos < activeCount && activeCount <= 1) return;
+            if (lifted != null || pos < 0 || pos >= rows.size() || pos < activeCount && activeCount <= 1) return;
             Entry e = rows.remove(pos);
             if (pos < activeCount) {
                 activeCount--;
@@ -880,115 +1028,67 @@ public final class OriGramMessageMenuEditor extends Dialog {
             return pos;
         }
 
-        private boolean canJoin(int pos) {
-            return groupable(pos) && groupable(pos - 1)
-                    && (joinedToPrevious(pos)
-                    || groupEndAt(pos) - groupStartAt(pos - 1) + 1 <= MAX_HORIZONTAL);
-        }
-
-        private void toggleGroup(int pos) {
-            if (!canJoin(pos)) return;
-            if (joinedToPrevious(pos)) {
-                // Split at this boundary, preserving the groups on both sides.
-                int end = groupEndAt(pos);
-                String group = java.util.UUID.randomUUID().toString();
-                for (int i = pos; i <= end; i++) groups.put(rows.get(i).key, group);
-            } else {
-                int start = groupStartAt(pos - 1), end = groupEndAt(pos);
-                String group = java.util.UUID.randomUUID().toString();
-                for (int i = start; i <= end; i++) groups.put(rows.get(i).key, group);
-            }
-            save();
-            notifyDataSetChanged();
-        }
-
         @Override public int getItemCount() { return rows.size(); }
         @Override public long getItemId(int position) { return rows.get(position).key.hashCode(); }
 
         @Override public CompactMenuHolder onCreateViewHolder(ViewGroup parent, int type) {
             Context context = parent.getContext();
-            FrameLayout row = new FrameLayout(context);
+            FrameLayout row = new FrameLayout(context) {
+                private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                @Override protected void dispatchDraw(Canvas canvas) {
+                    super.dispatchDraw(canvas);
+                    Drop drop = candidate;
+                    if (drop == null || !drop.join || drop.key.equals(source) || !drop.key.equals(getTag())) return;
+                    OriGramReorderFollow.drawDropOutline(canvas, paint, this,
+                            Theme.getColor(Theme.key_featuredStickers_addButton, provider), dp(2), dp(14));
+                }
+            };
             row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             RecyclerView.LayoutParams rowParams = new RecyclerView.LayoutParams(-1, dp(OriGramSettingsCapsules.CONTROL_MIN_HEIGHT_DP));
             rowParams.bottomMargin = dp(OriGramSettingsCapsules.ROW_SIDE_DP);
             row.setLayoutParams(rowParams);
             OriGramToggleButton action = new OriGramToggleButton(context, provider, "");
             action.setFlatMenuStyle(true);
-            action.setPadding(dp(40), action.getPaddingTop(), dp(40), action.getPaddingBottom());
             row.addView(action, new FrameLayout.LayoutParams(-1, -1));
-            ImageView grip = new ImageView(context);
-            grip.setImageResource(R.drawable.origram_menu_reorder);
-            grip.setScaleType(ImageView.ScaleType.CENTER);
-            grip.setColorFilter(Theme.getColor(Theme.key_dialogTextGray2, provider));
-            grip.setContentDescription(localized("Изменить порядок", "Reorder"));
-            row.addView(grip, new FrameLayout.LayoutParams(dp(40), -1, Gravity.LEFT));
-            View groupButton = new View(context) {
-                private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-                @Override protected void onDraw(Canvas canvas) {
-                    super.onDraw(canvas);
-                    paint.setColor(isSelected()
-                            ? OriGramSettingsCapsules.selectionLabelColor(provider, true)
-                            : Theme.getColor(Theme.key_dialogTextGray2, provider));
-                    paint.setStyle(android.graphics.Paint.Style.STROKE);
-                    paint.setStrokeWidth(dp(1.5f));
-                    float x = getWidth() / 2f, y = getHeight() / 2f;
-                    float gap = dp(2), half = dp(8), h = dp(5);
-                    canvas.drawRoundRect(x - half, y - h, x - gap, y + h, dp(2), dp(2), paint);
-                    canvas.drawRoundRect(x + gap, y - h, x + half, y + h, dp(2), dp(2), paint);
-                    if (isSelected()) canvas.drawLine(x - gap, y, x + gap, y, paint);
-                }
-            };
-            groupButton.setClickable(true);
-            groupButton.setFocusable(true);
-            row.addView(groupButton, new FrameLayout.LayoutParams(dp(40), -1, Gravity.RIGHT));
-            CompactMenuHolder holder = new CompactMenuHolder(row, grip, action, groupButton);
-            groupButton.setOnClickListener(v -> toggleGroup(holder.getAdapterPosition()));
+            CompactMenuHolder holder = new CompactMenuHolder(row, action);
             action.setOnClickListener(v -> toggle(holder.getAdapterPosition()));
-            action.setOnLongClickListener(v -> {
+            View.OnLongClickListener hold = v -> {
                 int pos = holder.getAdapterPosition();
-                if (pos < 0 || pos >= activeCount || drag == null) return false;
+                if (pos < 0 || pos >= activeCount || drag == null || lifted != null) return false;
                 drag.startDrag(holder);
-                return true;
-            });
-            grip.setOnTouchListener((v, event) -> {
-                int pos = holder.getAdapterPosition();
-                if (event.getActionMasked() != MotionEvent.ACTION_DOWN || pos < 0 || pos >= activeCount || drag == null) return false;
-                drag.startDrag(holder);
-                return true;
-            });
+                return lifted == holder;
+            };
+            action.setOnLongClickListener(hold);
+            row.setOnLongClickListener(hold);
             return holder;
         }
 
         @Override public void onBindViewHolder(CompactMenuHolder holder, int position) {
             Entry e = rows.get(position);
             boolean enabled = position < activeCount;
-            holder.action.setText(e == REACTION_ENTRY ? localized("Реакции", "Reactions") : displayLabel(e, overflow));
+            boolean compact = spanSize(position) < GRID_SPANS;
+            holder.itemView.setTag(e.key);
+            String label = e == REACTION_ENTRY ? localized("Реакции", "Reactions") : displayLabel(e, overflow);
+            holder.action.setText(label);
             holder.action.setLabelIcon(e.icon);
             holder.action.setChecked(enabled);
-            holder.grip.setVisibility(enabled ? View.VISIBLE : View.INVISIBLE);
-            holder.grip.setEnabled(enabled);
-            boolean joined = joinedToPrevious(position);
-            boolean canJoin = canJoin(position);
-            holder.groupButton.setVisibility(groupable(position) && groupable(position - 1) ? View.VISIBLE : View.INVISIBLE);
-            holder.groupButton.setEnabled(canJoin);
-            holder.groupButton.setAlpha(canJoin ? 1f : .30f);
-            holder.groupButton.setSelected(joined);
-            holder.groupButton.setContentDescription(joined
-                    ? localized("Разделить горизонтальный ряд", "Split horizontal row")
-                    : localized("Объединить с предыдущим в ряд", "Join previous action in row"));
-            holder.groupButton.invalidate();
+            holder.action.setTextSize(compact ? 12 : OriGramSettingsCapsules.CONTROL_TITLE_SP);
+            int padding = dp(compact ? 3 : OriGramSettingsCapsules.CONTROL_SIDE_PADDING_DP);
+            holder.action.setPadding(padding, 0, padding, 0);
+            RecyclerView.LayoutParams lp = (RecyclerView.LayoutParams) holder.itemView.getLayoutParams();
+            int height = dp(compact ? 64 : OriGramSettingsCapsules.CONTROL_MIN_HEIGHT_DP);
+            if (lp.height != height) {
+                lp.height = height;
+                holder.itemView.setLayoutParams(lp);
+            }
         }
     }
 
     private static final class CompactMenuHolder extends RecyclerView.ViewHolder {
-        final ImageView grip;
         final OriGramToggleButton action;
-        final View groupButton;
-        CompactMenuHolder(View item, ImageView grip, OriGramToggleButton action, View groupButton) {
+        CompactMenuHolder(View item, OriGramToggleButton action) {
             super(item);
-            this.grip = grip;
             this.action = action;
-            this.groupButton = groupButton;
         }
     }
 
@@ -1132,8 +1232,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private String groupCandidate, pendingGroup;
     private boolean groupReady, groupReleased;
     private float dragTouchX, dragTouchY, groupStartX, groupStartY;
-    private int groupHoverGeneration;
-    private Runnable groupHoverCallback;
+
     private final Paint groupHintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final LinearLayout root, panel, additions;
     private final ScrollView additionsScroll;
@@ -1921,7 +2020,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     finishQuickMotion(false);
                     if (type == MotionEvent.ACTION_MOVE) updateGroupCandidate(groupingDrag);
                     else if (type == MotionEvent.ACTION_UP) {
-                        pendingGroup = groupReady ? groupCandidate : null;
+                        pendingGroup = findGroupCandidate(groupingDrag);
                         groupReleased = true;
                         clearGroupHint();
                     } else if (type == MotionEvent.ACTION_CANCEL) {
@@ -2052,16 +2151,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 canvas.clipPath(previewClip);
                 if (previewMorph == null) {
                     super.dispatchDraw(canvas);
-                    if (groupCandidate != null && groupReady) {
-                        String hint = tr("Объединить", "Merge");
-                        groupHintPaint.setTextSize(dp(13));
-                        groupHintPaint.setTextAlign(Paint.Align.CENTER);
-                        float hw = groupHintPaint.measureText(hint) / 2f + dp(12);
-                        groupHintPaint.setColor(color(Theme.key_dialogBackground));
-                        canvas.drawRoundRect(getWidth() / 2f - hw, dp(4), getWidth() / 2f + hw, dp(32), dp(14), dp(14), groupHintPaint);
-                        groupHintPaint.setColor(color(Theme.key_featuredStickers_addButton));
-                        canvas.drawText(hint, getWidth() / 2f, dp(22), groupHintPaint);
-                    }
+
                 } else {
                     previewMorph.draw(canvas);
                 }
@@ -2595,10 +2685,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         for (int i = 0; i < preview.getChildCount(); i++) {
             View child = preview.getChildAt(i);
             if (child == source.itemView) continue;
-            float cx = (child.getLeft() + child.getRight()) / 2f;
-            float cy = (child.getTop() + child.getBottom()) / 2f;
-            if (Math.abs(dragTouchX - cx) > child.getWidth() * .46f
-                    || Math.abs(dragTouchY - cy) > child.getHeight() * .30f) continue;
+            if (!OriGramReorderFollow.isMergeTarget(child, dragTouchX, dragTouchY)) continue;
             String candidate = keyAt(preview.getChildAdapterPosition(child));
             if (canGroup(key, candidate)) return candidate;
         }
@@ -2609,37 +2696,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
         String next = findGroupCandidate(holder);
         if (java.util.Objects.equals(groupCandidate, next)) return;
         groupCandidate = next;
-        groupReady = false;
-        int generation = ++groupHoverGeneration;
+        groupReady = next != null;
+        if (groupReady) holder.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
         preview.invalidate();
         previewHost.invalidate();
         for (int i = 0; i < preview.getChildCount(); i++) preview.getChildAt(i).invalidate();
-        cancelGroupHover();
-        if (next != null) {
-            groupHoverCallback = () -> {
-                groupHoverCallback = null;
-                if (generation != groupHoverGeneration || groupingDrag != holder
-                        || !preview.isAttachedToWindow()
-                        || !next.equals(findGroupCandidate(holder))) return;
-                groupReady = true;
-                holder.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
-                previewHost.invalidate();
-                for (int i = 0; i < preview.getChildCount(); i++) preview.getChildAt(i).invalidate();
-            };
-            preview.postDelayed(groupHoverCallback, 180);
-        }
-    }
-
-    private void cancelGroupHover() {
-        if (groupHoverCallback != null) {
-            preview.removeCallbacks(groupHoverCallback);
-            groupHoverCallback = null;
-        }
     }
 
     private void clearGroupHint() {
-        cancelGroupHover();
-        groupHoverGeneration++;
         groupCandidate = null;
         groupReady = false;
         previewHost.invalidate();
@@ -4335,11 +4399,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 canvas.drawLine(getWidth() - dp(1), dp(10), getWidth() - dp(1), getHeight() - dp(10), rowPaint);
             }
             if (!artworkOnly && groupCandidate != null && ("morph:action:" + groupCandidate).equals(getTag())) {
-                rowPaint.setColor(ColorUtils.setAlphaComponent(color(Theme.key_featuredStickers_addButton), groupReady ? 255 : 130));
-                rowPaint.setStyle(Paint.Style.STROKE);
-                rowPaint.setStrokeWidth(dp(2));
-                canvas.drawRoundRect(dp(2), dp(2), getWidth() - dp(2), getHeight() - dp(2), dp(10), dp(10), rowPaint);
-                rowPaint.setStyle(Paint.Style.FILL);
+                OriGramReorderFollow.drawDropOutline(canvas, rowPaint, this,
+                        color(Theme.key_featuredStickers_addButton), dp(2), dp(14));
             }
             if (swipeSave != -1) canvas.restoreToCount(swipeSave);
         }
