@@ -2456,7 +2456,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
-                if (id == -1 && appliedHeaderCamera) {
+                if (id == -1 && appliedSpecOwner instanceof ChatAttachAlertDocumentLayout
+                        && ((ChatAttachAlertDocumentLayout) appliedSpecOwner).usesLeftHeaderSort()) {
+                    ((ChatAttachAlertDocumentLayout) appliedSpecOwner).toggleHeaderSort();
+                } else if (id == -1 && appliedHeaderCamera) {
                     if (currentAttachLayout == photoLayout && nextAttachLayout == null && photoLayout != null) {
                         finishOriGramChatKeyboard(true);
                         photoLayout.openCameraFromHeader();
@@ -12982,9 +12985,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         final boolean locationHeader = owner == locationLayout;
         // Keep the search layout's left inset stable while its field animates.
-        final int backIcon = spec.camera ? R.drawable.camera : spec.backIcon != 0 ? spec.backIcon : R.drawable.ic_ab_back;
+        final boolean leftSort = owner instanceof ChatAttachAlertDocumentLayout
+                && ((ChatAttachAlertDocumentLayout) owner).usesLeftHeaderSort();
+        final int backIcon = leftSort ? ((ChatAttachAlertDocumentLayout) owner).getSortIcon()
+                : spec.camera ? R.drawable.camera : spec.backIcon != 0 ? spec.backIcon : R.drawable.ic_ab_back;
         appliedHeaderCamera = spec.camera;
-        simpleActionBar.setFlatSheetBackButtonVisible(spec.camera || owner instanceof ChatAttachAlertDocumentLayout && ((ChatAttachAlertDocumentLayout) owner).hasSharedFolderBack());
+        simpleActionBar.setFlatSheetBackButtonVisible(leftSort || spec.camera || owner instanceof ChatAttachAlertDocumentLayout && ((ChatAttachAlertDocumentLayout) owner).hasSharedFolderBack());
         if (oriGramGalleryHeaderCount != null) {
             final int count = owner == photoLayout && usesUnifiedMediaSheet(owner)
                     ? photoLayout.getSelectedItemsCount() : 0;
@@ -13003,7 +13009,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             oriGramGalleryHeaderCount.setVisibility(showCount ? View.VISIBLE : View.GONE);
             // The action bar measures the count and the album title as one pill.
         }
-        simpleActionBar.getBackButton().setContentDescription(getString(spec.camera ? R.string.AccDescrInstantCamera : R.string.AccDescrGoBack));
+        simpleActionBar.getBackButton().setContentDescription(getString(leftSort ? R.string.AccDescrContactSorting : spec.camera ? R.string.AccDescrInstantCamera : R.string.AccDescrGoBack));
         if (backIcon != appliedBackIcon || locationHeader && ownerChanged) {
             if (backIcon != 0 && appliedBackIcon != 0 && animated) {
                 simpleActionBar.setBackButtonImageAnimated(backIcon);
@@ -13085,7 +13091,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final View back = simpleActionBar.getBackButton();
         if (back != null) {
             final boolean locationHeader = appliedSpecOwner == locationLayout && locationLayout != null;
-            final float backAlpha = appliedHeaderCamera || appliedSpecOwner instanceof ChatAttachAlertDocumentLayout && ((ChatAttachAlertDocumentLayout) appliedSpecOwner).hasSharedFolderBack() ? 1f : locationHeader || isSharedListAttachment(appliedSpecOwner) ? simpleActionBar.getSearchFactor()
+            final float backAlpha = appliedHeaderCamera || appliedSpecOwner instanceof ChatAttachAlertDocumentLayout && (((ChatAttachAlertDocumentLayout) appliedSpecOwner).hasSharedFolderBack() || ((ChatAttachAlertDocumentLayout) appliedSpecOwner).usesLeftHeaderSort()) ? 1f : locationHeader || isSharedListAttachment(appliedSpecOwner) ? simpleActionBar.getSearchFactor()
                     : usesUnifiedMediaSheet(appliedSpecOwner) ? 0f : m.pin;
             if (back.getAlpha() != backAlpha) {
                 back.setAlpha(backAlpha);
