@@ -862,6 +862,12 @@ public final class OriGramSettingsCapsules {
                         && includedView.test(view),
                 type -> included.test(type), AndroidUtilities.dp(SECTION_SIDE_DP), AndroidUtilities.dp(SECTION_RADIUS_DP),
                 (canvas, rect, top, bottom, alpha) -> {
+                    // A settings section spans the list, even if its first
+                    // attached row is measured at wrap-content width.
+                    final int inset = AndroidUtilities.dp(SECTION_SIDE_DP);
+                    rect.left = list.getPaddingLeft() + inset;
+                    rect.right = list.getWidth() - list.getPaddingRight() - inset;
+                    if (rect.right <= rect.left) return;
                     paint.setColor(Theme.multAlpha(sectionSurfaceColor(provider), alpha));
                     if (top.equals(bottom)) {
                         canvas.drawRoundRect(rect, top, top, paint);
