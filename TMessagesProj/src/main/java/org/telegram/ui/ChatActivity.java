@@ -25632,7 +25632,7 @@ public class ChatActivity extends BaseFragment implements
             if (oldMessage == null && oldMessagesDict != null) {
                 oldMessage = oldMessagesDict.get(messageId);
             }
-            if (loadIndex == 0 && messageId < 0 && chatMode == MODE_DEFAULT) {
+            if (loadIndex == 0 && chatMode == MODE_DEFAULT) {
                 final MessageObject preview = getSendMessagesHelper().oriGramGetPendingEditPreview(obj, messageId, obj.messageOwner.random_id);
                 if (preview != null) obj = preview;
             }
@@ -31540,7 +31540,7 @@ public class ChatActivity extends BaseFragment implements
         LongSparseArray<MessageObject.GroupedMessages> newGroups = null;
         for (int a = 0; a < messageObjects.size(); a++) {
             MessageObject messageObject = messageObjects.get(a);
-            if (loadIndex == 0 && chatMode == MODE_DEFAULT && messageObject.getId() < 0) {
+            if (loadIndex == 0 && chatMode == MODE_DEFAULT) {
                 final MessageObject preview = getSendMessagesHelper().oriGramGetPendingEditPreview(messageObject,
                         messageObject.getId(), messageObject.messageOwner.random_id);
                 if (preview != null) messageObject = preview;
