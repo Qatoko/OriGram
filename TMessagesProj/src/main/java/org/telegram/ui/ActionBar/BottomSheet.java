@@ -1721,9 +1721,12 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         container = new ContainerView(getContext()) {
             @Override
             public boolean drawChild(Canvas canvas, View child, long drawingTime) {
-                // Custom sheets sometimes draw past their measured bounds.
-                // Keep the system bar clear even when a child disables clipping.
-                int safeBottom = child == containerView ? getOriGramPanelSafeBottomInset() : 0;
+                // The resting layout keeps controls above the navigation inset.
+                // During a downward drag or dismiss animation the whole sheet
+                // must travel behind the transparent system gesture indicator,
+                // rather than disappearing at a stationary clipping boundary.
+                int safeBottom = child == containerView && child.getTranslationY() <= 0f
+                        ? getOriGramPanelSafeBottomInset() : 0;
                 int save = canvas.save();
                 try {
                     if (safeBottom > 0) {
