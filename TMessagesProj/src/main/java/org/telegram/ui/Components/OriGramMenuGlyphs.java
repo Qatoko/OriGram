@@ -16,7 +16,7 @@ public final class OriGramMenuGlyphs {
     private OriGramMenuGlyphs() {}
 
     public static Drawable chevron() {
-        return new Glyph("M9,5 L16,12 L9,19", 18, 1.9f);
+        return new Glyph("M9,5 L16,12 L9,19", 18, 2.4f);
     }
 
     public static Drawable create(int icon) {
