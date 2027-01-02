@@ -8,6 +8,7 @@ import android.net.Uri;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
@@ -99,6 +100,7 @@ public class NewsAds {
         public int firstAfterPosts = 1, postsBetween = DEFAULT_POSTS_BETWEEN;
         private boolean loading, exhausted, spacingSet;
         private int requestId = -1;
+        private int requestGeneration;
 
         public Queue(int account, boolean forYou) {
             this.account = account;
@@ -115,14 +117,17 @@ public class NewsAds {
 
         /** Asks for more ads, unless some wait, a request runs or the server had none this session. */
         public void load(int classGuid, Runnable onLoaded) {
-            if (loading || exhausted || !pending.isEmpty()) return;
+            if (isHidden() || loading || exhausted || !pending.isEmpty()) return;
+            final int generation = ++requestGeneration;
             loading = true;
             TLMethod_feed_getSponsoredMessages req = new TLMethod_feed_getSponsoredMessages();
             req.for_you = forYou;
             ConnectionsManager connections = ConnectionsManager.getInstance(account);
             requestId = connections.sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, error) -> {
+                if (generation != requestGeneration) return;
                 requestId = -1;
                 loading = false;
+                if (isHidden()) return;
                 if (!(res instanceof TLGen_messages_SponsoredMessages_sponsoredMessages) || res.messages.isEmpty()) {
                     // No ads (or an error): nothing more this session.
                     exhausted = true;
@@ -143,6 +148,18 @@ public class NewsAds {
                 if (onLoaded != null) onLoaded.run();
             });
             if (classGuid != 0) connections.bindRequestToGuid(requestId, classGuid);
+        }
+
+        /** Discard sponsored rows and any stale in-flight response when the preference changes. */
+        public void reset() {
+            ++requestGeneration;
+            if (requestId != -1) ConnectionsManager.getInstance(account).cancelRequest(requestId, true);
+            requestId = -1;
+            loading = exhausted = spacingSet = false;
+            pending.clear();
+            placed.clear();
+            firstAfterPosts = 1;
+            postsBetween = DEFAULT_POSTS_BETWEEN;
         }
 
         /** The feed opened again: the server is asked anew even if it had no ads. */
@@ -168,7 +185,7 @@ public class NewsAds {
         }
 
         public void markViewed(Ad ad) {
-            if (ad == null || ad.viewed) return;
+            if (isHidden() || ad == null || ad.viewed) return;
             ad.viewed = true;
             TLMethod_messages_viewSponsoredMessage req = new TLMethod_messages_viewSponsoredMessage();
             req.random_id = ad.message.random_id;
@@ -176,7 +193,7 @@ public class NewsAds {
         }
 
         public void markClicked(Ad ad, boolean media) {
-            if (ad == null) return;
+            if (isHidden() || ad == null) return;
             TLMethod_messages_clickSponsoredMessage req = new TLMethod_messages_clickSponsoredMessage();
             req.random_id = ad.message.random_id;
             req.media = media;
@@ -186,9 +203,13 @@ public class NewsAds {
 
     // MARK: settings
 
+    public static boolean isHidden() {
+        return SharedConfig.MessageOption.HIDE_SPONSORED_MESSAGES.enabled();
+    }
+
     public static int getDesign() {
-        // The feed's ads wear Post only; Card and Banner stay in the code, out of the menu.
-        return DESIGN_POST;
+        // The feed uses the same hide-sponsored preference as chats.
+        return isHidden() ? DESIGN_OFF : DESIGN_POST;
     }
 
     public static void setDesign(int design) {
