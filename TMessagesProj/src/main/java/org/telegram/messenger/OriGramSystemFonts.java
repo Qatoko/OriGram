@@ -40,7 +40,9 @@ public final class OriGramSystemFonts {
         String id = requestedId(context);
         boolean system = requested(context);
         Variation variation = variation(context, id);
-        if (id.isEmpty()) return new Selection(system, id, variation, null, Collections.emptyMap());
+        if (id.isEmpty()) {
+            return new Selection(system, id, variation, system ? null : telegramRegular(context), Collections.emptyMap());
+        }
         File file = file(context, id);
         List<OriGramFontAxes.Axis> axes = axes(context, id);
         Typeface normal = styled(file, axes, variation, 400, false);
@@ -76,7 +78,32 @@ public final class OriGramSystemFonts {
         Selection prepared = prepare(context);
         if (prepared != null) publish(prepared);
     }
-    public static boolean active() { Selection current = selection; return current.system || current.regular != null; }
+    // Active means an override of the Telegram font.
+    public static boolean active() { Selection current = selection; return current.system || !current.id.isEmpty(); }
+    public static boolean telegramSelected() {
+        Selection current = selection;
+        return !current.system && current.id.isEmpty() && current.regular != null;
+    }
+
+    private static volatile Typeface telegramRegular;
+
+    public static Typeface telegramRegular(Context context) {
+        Typeface face = telegramRegular;
+        if (face == null) {
+            synchronized (OriGramSystemFonts.class) {
+                face = telegramRegular;
+                if (face == null) {
+                    try {
+                        face = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.origram_roboto_regular);
+                        telegramRegular = face;
+                    } catch (RuntimeException e) {
+                        FileLog.e(e);
+                    }
+                }
+            }
+        }
+        return face;
+    }
     public static boolean requested(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false);
     }
@@ -87,7 +114,7 @@ public final class OriGramSystemFonts {
     /** Called under AndroidUtilities' existing font cache lock; null means keep the asset. */
     static Typeface resolve(String path) {
         Selection current = selection;
-        if (!current.system && current.regular == null) return null;
+        if (!current.system && current.id.isEmpty()) return null;
         OriGramFontPolicy.Face face = OriGramFontPolicy.resolve(path);
         if (face == null) return null;
         if (current.regular != null && "sans-serif".equals(face.family)) {
@@ -279,7 +306,7 @@ public final class OriGramSystemFonts {
         if (Build.VERSION.SDK_INT >= 28) return Typeface.create(base, weight, italic);
         return Typeface.create(base, (weight >= 500 ? Typeface.BOLD : Typeface.NORMAL) | (italic ? Typeface.ITALIC : 0));
     }
-    /** Regular text in shared chat and interface paints. Null preserves platform defaults. */
+    /** Regular text for Telegram/custom; null intentionally selects the platform default in Android mode. */
     public static Typeface regular() { return selection.regular; }
     public static boolean pending(Context context) {
         return !matches(context, selection);

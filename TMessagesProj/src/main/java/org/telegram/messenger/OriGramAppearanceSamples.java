@@ -121,7 +121,8 @@ public final class OriGramAppearanceSamples {
             if (!id.isEmpty()) {
                 return OriGramSystemFonts.previewFaces(app, id, variation);
             }
-            Typeface regular = system ? Typeface.create("sans-serif", Typeface.NORMAL) : Typeface.DEFAULT;
+            Typeface regular = system ? Typeface.create("sans-serif", Typeface.NORMAL) : OriGramSystemFonts.telegramRegular(app);
+            if (regular == null) regular = Typeface.DEFAULT;
             Typeface medium = system ? OriGramSystemFonts.weighted(regular, 500, false)
                     : asset(app, AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM, Typeface.DEFAULT_BOLD);
             Typeface bold = system ? OriGramSystemFonts.weighted(regular, 700, false) : medium;

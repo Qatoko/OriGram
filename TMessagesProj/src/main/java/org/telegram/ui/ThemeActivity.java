@@ -293,6 +293,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 try {
                     if (fontReady) {
                         AndroidUtilities.applyOriGramFonts(nextFont);
+                        ((LaunchActivity) activity).applyOriGramTextTheme();
                         Theme.applyOriGramFontPaints();
                     }
                     if (iconReady) {
@@ -8784,7 +8785,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     } else if (position == systemFontRow && currentType == THEME_TYPE_BASIC) {
                         boolean requested = org.telegram.messenger.OriGramSystemFonts.requested(cell.getContext());
                         String value = ogText(requested ? "system_font_android" : "system_font_telegram");
-                        if (requested != org.telegram.messenger.OriGramSystemFonts.active()) value += " · " + ogText("icon_pack_pending");
+                        if (org.telegram.messenger.OriGramSystemFonts.pending(cell.getContext())) value += " · " + ogText("icon_pack_pending");
                         cell.setTextAndValue(ogText("system_font_title"), value, false);
                     } else if (position == localEmojiRow && currentType == THEME_TYPE_BASIC) {
                         String value = org.telegram.messenger.OriGramLocalEmoji.requestedName(cell.getContext());

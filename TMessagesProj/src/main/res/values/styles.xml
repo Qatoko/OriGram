@@ -93,6 +93,19 @@
         <item name="android:background">@null</item>
     </style>
 
+    <!-- Applied only in Telegram font mode. -->
+    <style name="OriGramTelegramFontTextView" parent="MyTextViewStyle">
+        <item name="android:fontFamily">@font/origram_roboto_regular</item>
+    </style>
+    <style name="OriGramTelegramFontTheme" parent="">
+        <item name="android:fontFamily">@font/origram_roboto_regular</item>
+        <item name="android:textViewStyle">@style/OriGramTelegramFontTextView</item>
+    </style>
+    <style name="OriGramPlatformFontTheme" parent="">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textViewStyle">@style/MyTextViewStyle</item>
+    </style>
+
     <!-- POPUP -->
 
     <style name="PopupAnimation" parent="android:Animation" mce_bogus="1">

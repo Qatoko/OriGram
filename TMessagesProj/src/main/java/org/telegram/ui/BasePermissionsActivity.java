@@ -27,6 +27,28 @@ import org.telegram.ui.Components.AlertsCreator;
 
 public class BasePermissionsActivity extends FragmentActivity {
     private volatile OriGramIconResources iconResources;
+    private boolean oriGramTelegramThemeApplied;
+
+    @Override
+    protected void onApplyThemeResource(Resources.Theme theme, int resId, boolean first) {
+        super.onApplyThemeResource(theme, resId, first);
+        applyOriGramTextTheme(theme);
+    }
+
+    public void applyOriGramTextTheme() {
+        applyOriGramTextTheme(getTheme());
+    }
+
+    private void applyOriGramTextTheme(Resources.Theme theme) {
+        if (android.os.Build.VERSION.SDK_INT < 26 || theme == null) return;
+        if (org.telegram.messenger.OriGramSystemFonts.telegramSelected()) {
+            theme.applyStyle(R.style.OriGramTelegramFontTheme, true);
+            oriGramTelegramThemeApplied = true;
+        } else if (oriGramTelegramThemeApplied) {
+            theme.applyStyle(R.style.OriGramPlatformFontTheme, true);
+            oriGramTelegramThemeApplied = false;
+        }
+    }
 
     @Override
     public Resources getResources() {

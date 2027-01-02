@@ -4157,6 +4157,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             compactForwardBoldPaint.setTypeface(AndroidUtilities.bold());
             compactForwardTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         }
+        compactHeaderBoldPaint.setTypeface(AndroidUtilities.bold());
+        compactForwardBoldPaint.setTypeface(AndroidUtilities.bold());
+        compactHeaderTextPaint.setTypeface(Theme.chat_replyTextPaint.getTypeface());
+        compactForwardTextPaint.setTypeface(Theme.chat_replyTextPaint.getTypeface());
         final float replySize = Theme.chat_msgTextPaint.getTextSize() * COMPACT_REPLY_TEXT_SCALE;
         compactHeaderBoldPaint.setTextSize(replySize);
         compactHeaderTextPaint.setTextSize(replySize);

@@ -7930,7 +7930,8 @@ public class Theme {
                     chat_ephemeralPaint,
                     chat_contextResult_descriptionTextPaint,
                     chat_actionTextPaint2,
-                    chat_actionTextPaint3}) {
+                    chat_actionTextPaint3,
+                    profile_aboutTextPaint}) {
                 if (paint != null) paint.setTypeface(regular);
             }
             for (TextPaint paint : new TextPaint[]{
@@ -7960,7 +7961,8 @@ public class Theme {
                     chat_actionTextPaint,
                     chat_unlockExtendedMediaTextPaint,
                     chat_contextResult_titleTextPaint,
-                    chat_commentTextPaint}) {
+                    chat_commentTextPaint,
+                    chat_livePaint}) {
                 if (paint != null) paint.setTypeface(emphasis);
             }
             if (dialogs_namePaint != null) for (TextPaint paint : dialogs_namePaint) if (paint != null) paint.setTypeface(emphasis);
@@ -8138,7 +8140,7 @@ public class Theme {
             chat_audioTimePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_audioTimePaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             chat_livePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-            chat_livePaint.setTypeface(Typeface.DEFAULT_BOLD);
+            chat_livePaint.setTypeface(AndroidUtilities.bold());
             chat_audioTitlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             chat_audioTitlePaint.setTypeface(AndroidUtilities.bold());
             chat_audioPerformerPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -8911,6 +8913,7 @@ public class Theme {
     public static void createProfileResources(Context context) {
         if (profile_verifiedDrawable == null) {
             profile_aboutTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            profile_aboutTextPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
 
             Resources resources = context.getResources();
 

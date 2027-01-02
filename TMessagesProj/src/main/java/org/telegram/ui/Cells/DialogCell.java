@@ -832,6 +832,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         int maxWidth = Math.min(dp(150), Math.min((int) (getMeasuredWidth() * .36f), messageWidth - dp(65)));
         if (maxWidth < dp(35)) return 0;
         if (oriGramActivityPaint == null) oriGramActivityPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        oriGramActivityPaint.setTypeface(Theme.dialogs_timePaint.getTypeface());
         oriGramActivityPaint.setTextSize(dp(11));
         CharSequence text = TextUtils.ellipsize(oriGramActivityText, oriGramActivityPaint, maxWidth, TextUtils.TruncateAt.END);
         int width = Math.max(1, (int) Math.ceil(Layout.getDesiredWidth(text, oriGramActivityPaint)));

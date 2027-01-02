@@ -264,11 +264,8 @@ public class AndroidUtilities {
     public static Typeface bold() {
         synchronized (typefaceCache) {
             if (mediumTypeface == null) {
-                if (!OriGramSystemFonts.active() && SharedConfig.useSystemBoldFont && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    mediumTypeface = Typeface.create(null, 500, false);
-                } else {
-                    mediumTypeface = getTypeface(TYPEFACE_ROBOTO_MEDIUM);
-                }
+                // The selected font mode owns emphasis as well as regular text.
+                mediumTypeface = getTypeface(TYPEFACE_ROBOTO_MEDIUM);
             }
             return mediumTypeface;
         }
