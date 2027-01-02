@@ -23,6 +23,7 @@ import androidx.core.graphics.ColorUtils;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.R;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.CheckBox2;
@@ -40,6 +41,8 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
     public boolean checkViewLeft;
     public CheckBox2 checkView;
     private ImageView rightIcon;
+    private ImageView oriGramSecondaryArrow;
+    private int oriGramSecondaryInset;
     private BackupImageView backupImageView;
 
     private int textColor;
@@ -138,6 +141,31 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
     private int oriGramPaddingLeft, oriGramPaddingTop, oriGramPaddingRight, oriGramPaddingBottom;
     private CharSequence oriGramOriginalDescription;
 
+    /** Separate left-side action; it remains available in compact horizontal rows. */
+    public void setOriGramSecondaryAction(CharSequence description, Runnable action) {
+        if (oriGramSecondaryArrow == null) {
+            oriGramSecondaryArrow = new ImageView(getContext());
+            oriGramSecondaryArrow.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            oriGramSecondaryArrow.setImageResource(R.drawable.msg_arrowright);
+            oriGramSecondaryArrow.setPadding(dp(5), 0, dp(5), 0);
+            oriGramSecondaryArrow.setColorFilter(iconColor, PorterDuff.Mode.SRC_IN);
+            oriGramSecondaryArrow.setBackground(Theme.createSelectorDrawable(Theme.multAlpha(textColor, .12f), 2));
+            addView(oriGramSecondaryArrow, LayoutHelper.createFrame(32, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+            oriGramSecondaryInset = dp(32);
+            FrameLayout.LayoutParams iconParams = (FrameLayout.LayoutParams) imageView.getLayoutParams();
+            if ((iconParams.gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.LEFT) {
+                iconParams.leftMargin += oriGramSecondaryInset;
+                imageView.setLayoutParams(iconParams);
+            }
+            textView.setPadding(textView.getPaddingLeft() + oriGramSecondaryInset,
+                    textView.getPaddingTop(), textView.getPaddingRight(), textView.getPaddingBottom());
+            if (subtextView != null) subtextView.setPadding(subtextView.getPaddingLeft() + oriGramSecondaryInset,
+                    subtextView.getPaddingTop(), subtextView.getPaddingRight(), subtextView.getPaddingBottom());
+        }
+        oriGramSecondaryArrow.setContentDescription(description);
+        oriGramSecondaryArrow.setOnClickListener(v -> action.run());
+    }
+
     public boolean canUseOriGramIconOnly() {
         return imageView.getVisibility() == VISIBLE && checkView == null
                 && backupImageView == null && (subtextView == null || subtextView.getVisibility() != VISIBLE)
@@ -159,11 +187,19 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
             setPadding(0, 0, 0, 0);
             setMinimumWidth(0);
             imageView.setLayoutParams(LayoutHelper.createFrame(40, 40, Gravity.CENTER));
+            if (oriGramSecondaryArrow != null) {
+                oriGramSecondaryArrow.setLayoutParams(LayoutHelper.createFrame(24, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+                imageView.setTranslationX(dp(8));
+            }
             textView.setVisibility(GONE);
             setContentDescription(textView.getText());
             updateSelectorBackground(false, false);
         } else {
             imageView.setLayoutParams(oriGramOriginalIconParams);
+            if (oriGramSecondaryArrow != null) {
+                oriGramSecondaryArrow.setLayoutParams(LayoutHelper.createFrame(32, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+                imageView.setTranslationX(0f);
+            }
             oriGramOriginalIconParams = null;
             textView.setVisibility(oriGramOriginalTextVisibility);
             setMinimumWidth(oriGramOriginalMinimumWidth);
