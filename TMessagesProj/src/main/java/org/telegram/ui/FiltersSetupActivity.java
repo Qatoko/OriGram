@@ -792,7 +792,8 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                 return !(child instanceof FilterCell) || ((FilterCell) child).getDraggingProgress() <= 0;
             }
         };
-        listView.setSections();
+        OriGramSettingsCapsules.install(listView, getResourceProvider(),
+                type -> type != VIEW_TYPE_SHADOW && type != VIEW_TYPE_HINT);
         listView.setClipChildren(false);
         DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
         itemAnimator.setDurations(350);
@@ -835,8 +836,10 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
             }
         });
 
+        // The initial rows are built before listView exists. Register the forced
+        // sections now, including when opening without the tags highlight.
+        updateRows(false);
         if (highlightTags) {
-            updateRows(false);
             highlightTags = false;
             listView.scrollToPosition(folderTagsPosition);
             AndroidUtilities.runOnUIThread(() -> {
@@ -1344,6 +1347,10 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                     view = suggestedFilterCell;
                     break;
             }
+            // Every section row must use the full decorated width, even when
+            // its heading or illustration has a small intrinsic width.
+            view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
             return new RecyclerListView.Holder(view);
         }
 
