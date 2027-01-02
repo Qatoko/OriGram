@@ -4402,16 +4402,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private void updatePanelTitle() {
             int target = pendingTab >= 0 ? pendingTab : selectedTab;
             titleMotion.show(panelTitle, resetMode ? resetText("effects_reset_hint")
-                    : tabTitle(target), resetMode ? 15 : 20, target,
-                    new View[]{wallpaperSearchButton}, new boolean[]{target == 1});
+                    : tabTitle(target), resetMode ? 15 : 20, target);
             if (!standaloneChatUi) {
-                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) headerTabs.getLayoutParams();
-                int margin = target == 1 ? dp(46) : 0;
-                if (lp.rightMargin != margin) {
-                    lp.rightMargin = margin;
-                    headerTabs.setLayoutParams(lp);
-                    headerTabs.revealSelected();
-                }
+                headerTabs.setSideActions(null, false, wallpaperSearchButton, target == 1, !closing);
                 applyTabColorFrame();
             }
             resetButton.setActive(resetMode);
