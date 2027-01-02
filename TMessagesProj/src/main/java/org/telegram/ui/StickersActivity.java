@@ -911,20 +911,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         }
 
         private CharSequence settingLabel(CharSequence title, CharSequence value) {
-            if (TextUtils.isEmpty(value)) return title;
-            SpannableStringBuilder text = new SpannableStringBuilder(title);
-            text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            text.append('\n');
-            int start = text.length();
-            text.append(value);
-            text.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            text.setSpan(new android.text.style.CharacterStyle() {
-                @Override public void updateDrawState(android.text.TextPaint paint) {
-                    paint.setColor(org.telegram.ui.Components.OriGramSettingsCapsules.secondaryTextColor(provider));
-                }
-            }, start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            return text;
+            return org.telegram.ui.Components.OriGramSettingsCapsules.labelWithHint(title, value, provider);
         }
 
         @Override public void updateColors() {
