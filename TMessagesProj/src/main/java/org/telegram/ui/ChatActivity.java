@@ -23033,6 +23033,48 @@ public class ChatActivity extends BaseFragment implements
                 && OriGramPublishedAlbumReorder.canLift(message, currentChat, dialog_id);
     }
 
+    private boolean oriGramCanLiftUploadingMedia(MessageObject message) {
+        return chatMode == MODE_DEFAULT && currentEncryptedChat == null && !isReport()
+                && !inPreviewMode && !isInsideContainer && !isPeerNoForwards()
+                && message != null && message.getDialogId() == dialog_id
+                && getSendMessagesHelper().oriGramCanReorderUploadingAlbum(message);
+    }
+
+    private boolean oriGramCanLiftMedia(MessageObject message) {
+        return oriGramCanLiftUploadingMedia(message) || oriGramCanLiftPublishedMedia(message);
+    }
+
+    private boolean oriGramCanExchangeDraggedMedia(MessageObject first, MessageObject second) {
+        if (oriGramAlbumDragPending) {
+            return oriGramCanLiftUploadingMedia(first) && oriGramCanLiftUploadingMedia(second)
+                    && getSendMessagesHelper().oriGramCanExchangeUploadingAlbum(first, second);
+        }
+        return oriGramCanLiftPublishedMedia(first) && oriGramCanLiftPublishedMedia(second)
+                && OriGramPublishedAlbumReorder.canExchange(first, second, currentChat, dialog_id);
+    }
+
+    private boolean oriGramSwapUploadingAlbum(MessageObject first, MessageObject second) {
+        final MessageObject.GroupedMessages group = getValidGroupedMessage(first);
+        if (group == null || group != getValidGroupedMessage(second)) return false;
+        final int firstGroup = group.messages.indexOf(first), secondGroup = group.messages.indexOf(second);
+        final int firstRow = messages.indexOf(first), secondRow = messages.indexOf(second);
+        if (firstGroup < 0 || secondGroup < 0 || firstRow < 0 || secondRow < 0) return false;
+        if (!getSendMessagesHelper().oriGramExchangeUploadingAlbum(first, second)) return false;
+        // Update the visible album without touching the send helper's upload arrays.
+        java.util.Collections.swap(group.messages, firstGroup, secondGroup);
+        java.util.Collections.swap(messages, firstRow, secondRow);
+        final ArrayList<MessageObject> day = messagesByDays.get(first.dateKey);
+        if (day != null && TextUtils.equals(first.dateKey, second.dateKey)) {
+            final int a = day.indexOf(first), b = day.indexOf(second);
+            if (a >= 0 && b >= 0) java.util.Collections.swap(day, a, b);
+        }
+        group.calculate();
+        if (chatAdapter != null) chatAdapter.notifyDataSetChanged(true);
+        updateVisibleRows();
+        return true;
+    }
+
+    private boolean oriGramAlbumDragPending;
     private OriGramAlbumDragOverlay oriGramAlbumDrag;
     private ViewGroup oriGramAlbumDragHost;
     private ChatMessageCell oriGramAlbumLiftedCell;
@@ -23126,7 +23168,7 @@ public class ChatActivity extends BaseFragment implements
             if (!(v instanceof ChatMessageCell)) continue;
             ChatMessageCell cell = (ChatMessageCell) v;
             MessageObject msg = cell.getMessageObject();
-            if (!oriGramCanLiftPublishedMedia(msg) || !OriGramAlbumDragOverlay.bounds(cell).contains(x, y)) continue;
+            if (!oriGramCanLiftMedia(msg) || !OriGramAlbumDragOverlay.bounds(cell).contains(x, y)) continue;
             for (int j = 0; j < selectedMessagesIds[0].size(); j++) {
                 MessageObject selected = selectedMessagesIds[0].valueAt(j);
                 if (selected != null && selected.messageOwner != null && selected.getDialogId() == msg.getDialogId()
@@ -23142,12 +23184,14 @@ public class ChatActivity extends BaseFragment implements
                 || !(view instanceof ChatMessageCell) || isFiltered() || hasTextSelection()) return false;
         final ChatMessageCell cell = (ChatMessageCell) view;
         final MessageObject anchor = cell.getMessageObject();
-        if (!oriGramCanLiftPublishedMedia(anchor)
-                || OriGramPublishedAlbumReorder.isBusy(currentAccount, dialog_id)) return false;
+        final boolean pending = oriGramCanLiftUploadingMedia(anchor);
+        if (!pending && (!oriGramCanLiftPublishedMedia(anchor)
+                || OriGramPublishedAlbumReorder.isBusy(currentAccount, dialog_id))) return false;
         final RectF bounds = OriGramAlbumDragOverlay.bounds(cell);
         final float fingerX = cell.getX() + x, fingerY = cell.getY() + y;
         if (!bounds.contains(fingerX, fingerY)) return false;
         chatListView.stopScroll();
+        oriGramAlbumDragPending = pending;
         oriGramAlbumDragAnchor = anchor;
         oriGramAlbumDragTarget = null;
         oriGramAlbumDrag = new OriGramAlbumDragOverlay(cell, bounds, fingerX, fingerY);
@@ -23216,7 +23260,7 @@ public class ChatActivity extends BaseFragment implements
             if (!(v instanceof ChatMessageCell)) continue;
             ChatMessageCell cell = (ChatMessageCell) v;
             MessageObject msg = cell.getMessageObject();
-            if (!oriGramCanLiftPublishedMedia(msg) || !OriGramPublishedAlbumReorder.canExchange(oriGramAlbumDragAnchor, msg, currentChat, dialog_id)) continue;
+            if (!oriGramCanExchangeDraggedMedia(oriGramAlbumDragAnchor, msg)) continue;
             RectF bounds = OriGramAlbumDragOverlay.bounds(cell);
             if (bounds.contains(x, y)) {
                 target = msg;
@@ -23250,6 +23294,7 @@ public class ChatActivity extends BaseFragment implements
         oriGramAlbumDrag = null;
         oriGramAlbumDragHost = null;
         oriGramAlbumDragAnchor = oriGramAlbumDragTarget = null;
+        oriGramAlbumDragPending = false;
         if (chatListView != null) chatListView.invalidate();
         if (chatListView != null && chatListView.getParent() != null)
             chatListView.getParent().requestDisallowInterceptTouchEvent(false);
@@ -23259,8 +23304,8 @@ public class ChatActivity extends BaseFragment implements
         stopOriGramAlbumAutoScroll();
         if (oriGramAlbumDrag == null) return;
         final MessageObject anchor = oriGramAlbumDragAnchor, target = oriGramAlbumDragTarget;
-        final boolean pair = oriGramCanLiftPublishedMedia(anchor) && oriGramCanLiftPublishedMedia(target)
-                && OriGramPublishedAlbumReorder.canExchange(anchor, target, currentChat, dialog_id);
+        final boolean pending = oriGramAlbumDragPending;
+        final boolean pair = oriGramCanExchangeDraggedMedia(anchor, target);
         RectF targetBounds = null;
         if (target != null) for (int i = 0; i < chatListView.getChildCount(); i++) {
             View v = chatListView.getChildAt(i);
@@ -23285,8 +23330,15 @@ public class ChatActivity extends BaseFragment implements
         oriGramAlbumLanding = true;
         oriGramAlbumDrag.land(targetBounds, () -> {
             clearOriGramAlbumDrag();
-            if (!valid || oriGramAlbumSaving || getParentActivity() == null
-                    || !oriGramCanLiftPublishedMedia(anchor) || !oriGramCanLiftPublishedMedia(target)) return;
+            if (!valid || oriGramAlbumSaving || getParentActivity() == null) return;
+            if (pending) {
+                if (!oriGramSwapUploadingAlbum(anchor, target)) return;
+                hideActionMode();
+                updatePinnedMessageView(true);
+                updateVisibleRows();
+                return;
+            }
+            if (!oriGramCanLiftPublishedMedia(anchor) || !oriGramCanLiftPublishedMedia(target)) return;
             oriGramAlbumSaving = true;
             for (int i = 0; i < 2; i++) {
                 selectedMessagesIds[i].clear();
@@ -35977,7 +36029,7 @@ public class ChatActivity extends BaseFragment implements
 
         // an on-chain offer's card has its Decline in this menu: a long press opens it too, not the selection mode
         final boolean onchainOfferCard = message.messageOwner != null && message.messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftOnchainOffer;
-        if (single || type < 2 || type == 20 || onchainOfferCard) {
+        if (single || type < 2 && !(type == -1 && oriGramCanLiftUploadingMedia(message)) || type == 20 || onchainOfferCard) {
             if (getParentActivity() == null) {
                 return false;
             }
