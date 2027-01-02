@@ -43,6 +43,17 @@ public final class OriGramIllustratedHeading extends LinearLayout implements The
         updateColors();
     }
 
+    @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        // RecyclerView may give a wrap-content row an AT_MOST width.
+        // Section headings are full-width, never sized to their label or icon.
+        if (getParent() instanceof androidx.recyclerview.widget.RecyclerView
+                && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) {
+            widthMeasureSpec = MeasureSpec.makeMeasureSpec(
+                    MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY);
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+    }
+
     public void setText(CharSequence text) {
         title.setText(text);
     }
