@@ -12715,8 +12715,9 @@ public class ChatActivity extends BaseFragment implements
                     org.telegram.messenger.OriGramSettingsStrings.ogText("selection_more_actions"));
             more.addSubItem(origram_select_range, R.drawable.origram_select_message_range,
                     org.telegram.messenger.OriGramSettingsStrings.ogText("select_message_range_action"), getResourceProvider());
+            more.setSubMenuOverlayProvider(this::getSimpleMenuOverlay);
             actionModeViews.add(more);
-            more.setVisibility(canOriGramSelectRange() ? View.VISIBLE : View.GONE);
+            more.setVisibility(hasOriGramRangeAdditions() ? View.VISIBLE : View.GONE);
         } else {
             actionModeViews.add(actionMode.addItemWithWidth(edit, R.drawable.msg_edit, dp(48), LocaleController.getString(R.string.Edit)));
             actionModeViews.add(actionMode.addItemWithWidth(star, R.drawable.msg_fave, dp(48), LocaleController.getString(R.string.AddToFavorites)));
@@ -23108,6 +23109,23 @@ public class ChatActivity extends BaseFragment implements
         return new int[]{Math.min(start, end), Math.max(start, end)};
     }
 
+    private boolean isOriGramRangeAddition(MessageObject object) {
+        return isOriGramRangeMessage(object) && selectedMessagesIds[0].indexOfKey(object.getId()) < 0;
+    }
+
+    /** The overflow is useful only when the loaded interval contains a selectable, unselected message. */
+    private boolean hasOriGramRangeAdditions() {
+        int[] bounds = oriGramRangeBounds();
+        if (bounds == null || bounds[1] - bounds[0] <= 1) return false;
+        // Match the action's bounded scan. A larger interval cannot be selected
+        // synchronously; preserve the existing limit feedback for useful ranges.
+        final int end = Math.min(bounds[1], bounds[0] + 301);
+        for (int i = bounds[0] + 1; i < end; i++) {
+            if (isOriGramRangeAddition(messages.get(i))) return true;
+        }
+        return false;
+    }
+
     private boolean oriGramCanLiftPublishedMedia(MessageObject message) {
         return chatMode == MODE_DEFAULT && currentEncryptedChat == null && !isReport()
                 && !inPreviewMode && !isInsideContainer && !isPeerNoForwards()
@@ -23454,8 +23472,25 @@ public class ChatActivity extends BaseFragment implements
         if (actionBar == null || selectedMessagesCountTextView == null || !actionBar.isActionModeShowed()) return;
         ActionBarMenuItem item = actionBar.createActionMode().getItem(origram_selection_more);
         if (item != null) {
-            // Bounded check: at most the ten messages belonging to one album.
-            final boolean range = canOriGramSelectRange();
+            final boolean range = hasOriGramRangeAdditions();
+            item.setEnabled(range);
+            if (!range) {
+                final SimpleActionBarMenuOverlay overlay = actionBar.getOpenMenuOverlay();
+                if (overlay != null && overlay.isShown(item)) {
+                    // Keep the anchor and menu contents measured until the
+                    // native reverse morph ends, then remove the now-useless button.
+                    overlay.setOnClosed(() -> {
+                        if (actionBar != null && actionBar.isActionModeShowed()) {
+                            updateOriGramRangeAction();
+                        } else {
+                            item.hideSubItem(origram_select_range);
+                            item.setVisibility(View.GONE);
+                        }
+                    });
+                    if (overlay.isOpened()) overlay.close(true);
+                    return;
+                }
+            }
             if (range) item.showSubItem(origram_select_range);
             else item.hideSubItem(origram_select_range);
             item.setVisibility(range ? View.VISIBLE : View.GONE);
@@ -23474,7 +23509,7 @@ public class ChatActivity extends BaseFragment implements
         ArrayList<MessageObject> additions = new ArrayList<>();
         for (int i = bounds[0] + 1; i < bounds[1]; i++) {
             MessageObject object = messages.get(i);
-            if (!isOriGramRangeMessage(object) || selectedMessagesIds[0].indexOfKey(object.getId()) >= 0) continue;
+            if (!isOriGramRangeAddition(object)) continue;
             additions.add(object);
             if (additions.size() > 98) {
                 BulletinFactory.of(this).createErrorBulletin(

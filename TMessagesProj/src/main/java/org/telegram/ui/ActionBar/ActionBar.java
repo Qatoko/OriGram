@@ -336,9 +336,18 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             out.inset(p, p);
             return true;
         }
+        final View itemMenu = (View) item.getParent();
+        if (itemMenu != null && itemMenu == actionMode) {
+            // Action mode has its own layout, padding and translation. Start
+            // the native morph at the actual overflow button, not the normal header.
+            final float cx = itemMenu.getX() + item.getX() + item.getWidth() / 2f;
+            final float cy = itemMenu.getY() + item.getY() + item.getHeight() / 2f;
+            final float half = Math.min(dp(46), Math.min(item.getWidth(), item.getHeight())) / 2f;
+            out.set(cx - half, cy - half, cx + half, cy + half);
+            return false;
+        }
         final int s = dp(46);
         final float half = s / 2f;
-        final View itemMenu = (View) item.getParent();
         final float cx = (itemMenu != null ? itemMenu.getX() : 0) + item.getX() + item.getWidth() / 2f;
         final float cy = getHeight() - extraHeight - (getCurrentActionBarHeight() + s) / 2f + half;
         out.set(cx - half, cy - half, cx + half, cy + half);
