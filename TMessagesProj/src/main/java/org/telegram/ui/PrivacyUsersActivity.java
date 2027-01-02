@@ -869,13 +869,17 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                     bulkText("Удалённые", "Deleted"), bulkText("Группы", "Groups"), bulkText("Каналы", "Channels")};
             int[] icons = {R.drawable.msg_contacts, R.drawable.origram_filter_bots, R.drawable.msg_delete,
                     R.drawable.msg_groups, R.drawable.msg_channel};
-            View[] rows = new View[2];
-            for (int line = 0; line < 2; line++) {
+            // Keep the longer category label in the wider two-button row.
+            // Category indices remain unchanged for the persisted filter mask.
+            int[][] layout = {{0, 1, 3}, {4, 2}};
+            View[] rows = new View[layout.length];
+            for (int line = 0; line < layout.length; line++) {
                 LinearLayout row = new LinearLayout(context);
                 row.setOrientation(HORIZONTAL);
                 rows[line] = row;
                 addView(row, new LinearLayout.LayoutParams(-1, -2));
-                for (int i = line == 0 ? 0 : 3; i < (line == 0 ? 3 : 5); i++) {
+                for (int column = 0; column < layout[line].length; column++) {
+                    int i = layout[line][column];
                     final int category = 1 << i;
                     OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(),
                             labels[i]);
@@ -886,7 +890,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                     button.setMinHeight(dp(40));
                     button.setOnClickListener(v -> toggleBlockedCategory(category));
                     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-                    if (i != (line == 0 ? 0 : 3)) lp.leftMargin = dp(OriGramSettingsCapsules.ROW_SIDE_DP);
+                    if (column > 0) lp.leftMargin = dp(OriGramSettingsCapsules.ROW_SIDE_DP);
                     row.addView(button, lp);
                     buttons[i] = button;
                 }
