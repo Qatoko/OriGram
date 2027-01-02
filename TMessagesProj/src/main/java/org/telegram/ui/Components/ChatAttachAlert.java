@@ -11345,7 +11345,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final float bodyTop = attachmentVisualTop(m);
         sheetChrome.clipToBody(canvas, m, bodyTop);
         final float top = bodyTop + Math.max(0f, m.headerRowTop + m.headerRowHeight - bodyTop) * (1f - full);
-        final float bottom = isOriGramCompactAttachment(m) ? m.containerHeight - m.insetBottom : m.containerHeight;
+        // Match the gallery at every sheet height, including the compact stop.
+        // The same clip is used by the visible list and the glass capture.
+        final float bottom = m.containerHeight - m.insetBottom * (1f - galleryNavigationReveal(m));
         canvas.clipRect(m.columnLeft, top, m.columnRight, bottom);
     }
 
