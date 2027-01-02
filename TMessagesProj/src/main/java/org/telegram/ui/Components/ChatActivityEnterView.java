@@ -8016,7 +8016,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         }, 120);
     }
 
-    /** The ordinary action uses the saved language; its left arrow opens the language page. */
+    /** The ordinary action uses the saved language; its right arrow opens the language page. */
     private void addOriGramDraftTranslationItem(ItemOptions options, CharSequence label,
                                                 java.util.function.Supplier<DraftTranslationScope> capture) {
         final int provider = SharedConfig.translationProvider();
@@ -8051,7 +8051,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         Runnable openLanguages = () -> {
             pending[0] = capture.get();
             if (pending[0] != null) {
-                options.openSwipeback(languagePage, true);
+                options.openSwipeback(languagePage);
                 options.dismiss(); // Arrow clicks do not go through the ordinary row dismissal.
             } else {
                 options.dismiss();
