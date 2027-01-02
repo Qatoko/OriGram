@@ -81,6 +81,11 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         return -1;
     }
     private static String tabLabel(int kind) {
+        if (kind == COMMON) {
+            String language = OriGramSettingsStrings.language();
+            if ("ru".equals(language)) return "Общие";
+            if ("en".equals(language)) return "General";
+        }
         if (kind == DECORATIONS) return "ru".equals(OriGramSettingsStrings.language()) ? "Украшения" : "Decorations";
         return text(EFFECT_LABELS[kind]);
     }
