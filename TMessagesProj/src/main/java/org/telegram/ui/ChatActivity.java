@@ -38334,8 +38334,14 @@ public class ChatActivity extends BaseFragment implements
         }
 
         if (messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.rich_message != null) {
+            final TLGen_RichMessage article = SendMessagesHelper.oriGramCopyArticleForEdit(messageObject.messageOwner.rich_message);
+            if (article == null) {
+                BulletinFactory.of(this).createErrorBulletin(
+                        org.telegram.messenger.OriGramSettingsStrings.ogText("upload_caption_expired")).show();
+                return;
+            }
             presentFragment(
-                new RichEditor(messageObject.messageOwner.rich_message)
+                new RichEditor(article)
                     .setChatActivity(this)
                     .setEditing(messageObject)
             );
