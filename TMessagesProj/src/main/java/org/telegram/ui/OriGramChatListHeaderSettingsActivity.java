@@ -618,8 +618,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     static View createOverviewSample(Context context, Theme.ResourcesProvider provider, int account) {
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setBackground(Theme.createRoundRectDrawable(dp(16), Theme.getColor(Theme.key_windowBackgroundWhite, provider)));
-        content.setClipToOutline(true);
+        // The shared overview card supplies the themed surface and clipping.
         String title = usesFolderTitle() ? ogText("list_header_sample_folder") : "OriGram";
         for (boolean stories : new boolean[]{false, true}) {
             // Same ActionBar, order and story renderer as the full editor.
