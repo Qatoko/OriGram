@@ -29,6 +29,8 @@ import java.util.UUID;
  */
 public final class OriGramArticleUploadPlan {
     public static final String PARAM = "oriGramArticleUploadPlan";
+    public static final String CLEANUP_PARAM = "oriGramArticleOutboxFolder";
+    public static final String USERS_PARAM = "oriGramArticleInputUsers";
     private static final int VERSION = 1;
     public static final int PHOTO = 1, VIDEO = 2, AUDIO = 3, DOCUMENT = 4;
     private static final int MAX_ASSETS = 1000;
@@ -72,6 +74,48 @@ public final class OriGramArticleUploadPlan {
 
     public ArrayList<TLGen_InputUser> getUsers() {
         return new ArrayList<>(users);
+    }
+
+    public String getFolderToken() {
+        return folder;
+    }
+
+    public String encodeUsers() {
+        final SerializedData data = new SerializedData();
+        try {
+            data.writeInt32(users.size());
+            for (TLGen_InputUser user : users) user.serializeToStream(data);
+            return Base64.encodeToString(data.toByteArray(), Base64.NO_WRAP);
+        } finally {
+            data.cleanup();
+        }
+    }
+
+    public static ArrayList<TLGen_InputUser> decodeUsers(String encoded) {
+        if (encoded == null) return null;
+        final SerializedData data = new SerializedData(Base64.decode(encoded, Base64.NO_WRAP));
+        try {
+            int count = data.readInt32(true);
+            if (count < 0 || count > 10000) throw new IllegalArgumentException("Invalid article users");
+            final ArrayList<TLGen_InputUser> users = new ArrayList<>();
+            for (int i = 0; i < count; i++) {
+                final TLGen_InputUser user = TLGen_InputUser.TLdeserialize(data, data.readInt32(true), true);
+                if (user == null) throw new IllegalArgumentException("Invalid article user");
+                users.add(user);
+            }
+            return users;
+        } finally {
+            data.cleanup();
+        }
+    }
+
+    public static void deleteStagedFiles(int account, String token) {
+        if (token == null) return;
+        try {
+            deleteFolder(ownedFolder(account, token));
+        } catch (IOException e) {
+            FileLog.e(e);
+        }
     }
 
     private static File root(int account) {
@@ -304,11 +348,7 @@ public final class OriGramArticleUploadPlan {
     /** Only after the owner has durably retired the outbox entry or cancelled it. */
     public void deleteStagedFiles() {
         if (folder == null) return;
-        try {
-            deleteFolder(ownedFolder(account, folder));
-        } catch (IOException e) {
-            FileLog.e(e);
-        }
+        deleteStagedFiles(account, folder);
     }
 
     private static void deleteFolder(File dir) {
