@@ -10,16 +10,16 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tlgen.*;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.Arrays;
 
 /** Two-slot media exchange, following SlopGram PublishedAlbumSwap.
  * Captions, entities, replies and reactions stay on their original messages.
  * Every edit is followed by a server read before deciding on recovery. */
 public final class OriGramPublishedAlbumReorder {
-    private static final HashSet<String> activeAlbums = new HashSet<>();
+    private static final HashMap<String, OriGramPublishedAlbumReorder> activeExchanges = new HashMap<>();
     private final int account;
-    private final long dialogId, groupId;
+    private final long dialogId;
     private final TLGen_Chat chat;
     private final MessagesController controller;
     private final Item a, b;
@@ -34,15 +34,24 @@ public final class OriGramPublishedAlbumReorder {
     private interface PairResult { void complete(Item left, Item right); }
     private enum Phase { FIRST, SECOND, SECOND_RETRY, ROLLBACK, ROLLBACK_RETRY, FINAL }
 
-    private static String key(int account, long did, long group) { return account + ":" + did + ":" + group; }
-    public static boolean isBusy(int account, long did, long group) {
-        synchronized (activeAlbums) { return activeAlbums.contains(key(account, did, group)); }
+    private static String key(int account, long did) { return account + ":" + did; }
+    public static boolean isBusy(int account, long did) {
+        synchronized (activeExchanges) { return activeExchanges.containsKey(key(account, did)); }
+    }
+
+    /** Storage must not evict files while a two-slot exchange is being applied. */
+    public static boolean isExchangingSlot(int account, long did, int mid) {
+        synchronized (activeExchanges) {
+            OriGramPublishedAlbumReorder tx = activeExchanges.get(key(account, did));
+            return tx != null && (tx.a.id == mid || tx.b.id == mid);
+        }
     }
 
     private static int kind(MessageObject msg) {
         if (msg == null || msg.messageOwner == null || msg.messageOwner.media == null
                 || msg.isLivePhoto() || msg.isEphemeral() || msg.isSecretMedia() || msg.isSponsored()
-                || msg.messageOwner.noforwards || msg.messageOwner.media.ttl_seconds != 0
+                || msg.messageOwner.noforwards || msg.isHiddenSensitive() || msg.hasMediaSpoilers()
+                || msg.messageOwner.ttl != 0 || msg.messageOwner.media.ttl_seconds != 0
                 || msg.messageOwner.media.video_cover != null || msg.messageOwner.media.video_timestamp != 0
                 || !msg.canEditMedia()) return 0;
         if (msg.messageOwner.media instanceof TLRPC.TL_messageMediaPhoto && msg.getPhoto() != null
@@ -53,6 +62,17 @@ public final class OriGramPublishedAlbumReorder {
         if (msg.isMusic()) return 2;
         if (msg.isDocument()) return 3;
         return 0;
+    }
+
+    public static boolean canLift(MessageObject msg, TLGen_Chat chat, long did) {
+        return msg != null && msg.messageOwner != null && msg.getId() > 0 && !msg.scheduled
+                && msg.getDialogId() == did && !msg.isSending() && !msg.isEditing()
+                && msg.canEditMessage(chat) && kind(msg) != 0;
+    }
+
+    public static boolean canExchange(MessageObject first, MessageObject second, TLGen_Chat chat, long did) {
+        return canLift(first, chat, did) && canLift(second, chat, did)
+                && first.getId() != second.getId() && kind(first) == kind(second);
     }
 
     public static boolean canReorder(MessageObject.GroupedMessages group, TLGen_Chat chat, long did) {
@@ -75,11 +95,12 @@ public final class OriGramPublishedAlbumReorder {
 
     private static final class Item {
         final int id, type;
-        final long mediaId;
+        final long mediaId, groupId;
         final boolean spoiler;
         final TLRPC.InputMedia input;
         Item(TLRPC.Message msg, boolean prepare) {
             id = msg.id;
+            groupId = msg.grouped_id;
             TLRPC.MessageMedia m = msg.media;
             if (m == null || m.ttl_seconds != 0 || m.live_photo || m.video_cover != null || m.video_timestamp != 0)
                 throw new IllegalArgumentException("unsupported media");
@@ -97,14 +118,16 @@ public final class OriGramPublishedAlbumReorder {
         }
     }
 
-    public static boolean exchange(int account, long did, TLGen_Chat chat, MessageObject.GroupedMessages group,
+    public static boolean exchange(int account, long did, TLGen_Chat chat,
                                    MessageObject first, MessageObject second, Completion completion) {
-        if (!canReorder(group, chat, did) || first == null || second == null || first == second
-                || !group.messages.contains(first) || !group.messages.contains(second)) return false;
+        if (!canExchange(first, second, chat, did)) return false;
         final OriGramPublishedAlbumReorder tx;
         try { tx = new OriGramPublishedAlbumReorder(account, did, chat, first, second, completion); }
         catch (RuntimeException e) { return false; }
-        synchronized (activeAlbums) { if (!activeAlbums.add(tx.key)) return false; }
+        synchronized (activeExchanges) {
+            if (activeExchanges.containsKey(tx.key)) return false;
+            activeExchanges.put(tx.key, tx);
+        }
         tx.fetch(true, (left, right) -> {
             if (left == null || !left.same(tx.a) || !right.same(tx.b)) {
                 tx.finish(R.string.OriGramPublishedAlbumReorderChanged);
@@ -121,8 +144,7 @@ public final class OriGramPublishedAlbumReorder {
     private OriGramPublishedAlbumReorder(int account, long did, TLGen_Chat chat, MessageObject first,
                                          MessageObject second, Completion completion) {
         this.account = account; dialogId = did; this.chat = chat; this.completion = completion;
-        groupId = first.messageOwner.grouped_id;
-        key = key(account, did, groupId);
+        key = key(account, did);
         controller = MessagesController.getInstance(account);
         a = new Item(first.messageOwner, false); b = new Item(second.messageOwner, false);
         ids = new ArrayList<>(Arrays.asList(a.id, b.id));
@@ -189,10 +211,10 @@ public final class OriGramPublishedAlbumReorder {
                     try {
                         if (error == null && response instanceof TLGen_messages_Messages) {
                             for (TLRPC.Message msg : ((TLGen_messages_Messages) response).messages) {
-                                if (msg.grouped_id != groupId || MessageObject.getDialogId(msg) != dialogId
+                                if (MessageObject.getDialogId(msg) != dialogId || msg.noforwards || msg.ttl != 0
                                         || prepare && !MessageObject.canEditMessage(account, msg, chat, false)) continue;
-                                if (msg.id == a.id) left = new Item(msg, prepare);
-                                if (msg.id == b.id) right = new Item(msg, prepare);
+                                if (msg.id == a.id && msg.grouped_id == a.groupId) left = new Item(msg, prepare);
+                                if (msg.id == b.id && msg.grouped_id == b.groupId) right = new Item(msg, prepare);
                             }
                         }
                     } catch (RuntimeException ignored) { left = right = null; }
@@ -260,8 +282,13 @@ public final class OriGramPublishedAlbumReorder {
                 AndroidUtilities.runOnUIThread(() -> {
                     if (edited || error == R.string.OriGramPublishedAlbumReorderChanged)
                         controller.reloadMessages(ids, dialogId, 0);
-                    synchronized (activeAlbums) { activeAlbums.remove(key); }
-                    completion.complete(error);
+                    // Keep the reservation until the edit writes already queued by processUpdates
+                    // have finished, so single-message exchanges also retain their media cache.
+                    org.telegram.messenger.MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() ->
+                        AndroidUtilities.runOnUIThread(() -> {
+                            synchronized (activeExchanges) { activeExchanges.remove(key); }
+                            completion.complete(error);
+                        }));
                 });
             }
         });
