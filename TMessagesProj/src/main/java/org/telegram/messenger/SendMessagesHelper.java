@@ -35,6 +35,7 @@ import android.provider.OpenableColumns;
 import android.text.Spannable;
 import android.text.TextUtils;
 import android.util.Base64;
+import org.telegram.ui.iv.OriGramArticleUploadPlan;
 import android.util.Log;
 import android.util.Pair;
 import android.util.SparseArray;
@@ -988,10 +989,15 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             getNotificationCenter().addObserver(SendMessagesHelper.this, NotificationCenter.httpFileDidLoad);
             getNotificationCenter().addObserver(SendMessagesHelper.this, NotificationCenter.fileLoaded);
             getNotificationCenter().addObserver(SendMessagesHelper.this, NotificationCenter.fileLoadFailed);
+            getNotificationCenter().addObserver(SendMessagesHelper.this, NotificationCenter.didUpdateConnectionState);
         });
     }
 
     public void cleanup() {
+        for (OriGramArticleOutboxEntry entry : oriGramArticleOutbox.values()) {
+            if (entry.plan != null) entry.plan.cancel();
+        }
+        oriGramArticleOutbox.clear();
         for (OriGramPendingEdit state : oriGramPendingEdits.values()) state.cancelled = true;
         oriGramPendingEdits.clear();
         for (OriGramPendingEdit state : oriGramOpenedEdits.values()) {
@@ -1018,7 +1024,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
     @Override
     public void didReceivedNotification(int id, int account, final Object... args) {
-        if (id == NotificationCenter.fileUploadProgressChanged) {
+        if (id == NotificationCenter.didUpdateConnectionState) {
+            if (account == currentAccount && oriGramArticleNetworkReady()) {
+                for (OriGramArticleOutboxEntry entry : new ArrayList<>(oriGramArticleOutbox.values())) {
+                    oriGramStartArticleUpload(entry);
+                }
+            }
+        } else if (id == NotificationCenter.fileUploadProgressChanged) {
             String fileName = (String) args[0];
             ImportingHistory importingHistory = importingHistoryFiles.get(fileName);
             if (importingHistory != null) {
@@ -1607,6 +1619,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 topicId = object.getQuickReplyId();
             }
             oriGramCancelPendingEdit(object.messageOwner.random_id);
+            oriGramCancelArticleUpload(object);
             TLRPC.Message sendingMessage = removeFromSendingMessages(object.getId(), object.scheduled);
             if (sendingMessage != null) {
                 getConnectionsManager().cancelRequest(sendingMessage.reqId, true);
@@ -1725,6 +1738,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public boolean retrySendMessage(MessageObject messageObject, boolean unsent, long payStars) {
+        if (messageObject != null && messageObject.messageOwner != null
+                && oriGramArticleOutbox.containsKey(messageObject.messageOwner.random_id)) return true;
         if (messageObject.oriGramPendingEditPreview) {
             // Retry the original request, not the optimistic attachment/text.
             final MessageObject original = oriGramGetPendingEditOriginal(messageObject);
@@ -5625,6 +5640,17 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     }
                 }
             } else if (type == MEDIA_TYPE_RICH) {
+                if (params != null && params.containsKey(OriGramArticleUploadPlan.PARAM)) {
+                    sendMessageParams.oriGramQueuedArticleAccepted = true;
+                    oriGramQueueArticleUpload(newMsgObj);
+                    if (retryMessageObject == null) {
+                        getMediaDataController().cleanDraft(peer, replyToTopMsg != null ? replyToTopMsg.getId() : 0, false);
+                    }
+                    return;
+                }
+                if (params != null && params.containsKey(OriGramArticleUploadPlan.USERS_PARAM)) {
+                    sendMessageParams.richMessageInputUsers = OriGramArticleUploadPlan.decodeUsers(params.get(OriGramArticleUploadPlan.USERS_PARAM));
+                }
                 final TLRPC.TL_messages_sendMessage reqSend = new TLRPC.TL_messages_sendMessage();
                 reqSend.ephemeralReceiverBotId = ephemeralReceiverBotId;
                 reqSend.message = "";
@@ -9757,6 +9783,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                         getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer2, oldId, newMsgObj.id, newMsgObj, newMsgObj.dialog_id, 0L, existFlags, scheduled);
                                         processSentMessage(oldId);
                                         removeFromSendingMessages(oldId, scheduled);
+                                        if (params != null && params.containsKey(OriGramArticleUploadPlan.CLEANUP_PARAM)) {
+                                            final String folder = params.get(OriGramArticleUploadPlan.CLEANUP_PARAM);
+                                            Utilities.globalQueue.postRunnable(() -> OriGramArticleUploadPlan.deleteStagedFiles(currentAccount, folder));
+                                        }
                                         if (oriGramPendingSingle != null) {
                                             TLRPC.Message confirmed = newMsgObj;
                                             for (TLRPC.Message item : sentMessages) {
@@ -11018,6 +11048,148 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             return true;
         }
         return false;
+    }
+
+    // Local-first article outbox. The native negative message ID and random ID
+    // are allocated once by sendMessage; only the network request is deferred.
+    private static final class OriGramArticleOutboxEntry {
+        final MessageObject object;
+        final long randomId;
+        OriGramArticleUploadPlan plan;
+        boolean storageReady;
+        boolean resolving;
+        boolean handoff;
+
+        OriGramArticleOutboxEntry(MessageObject object) {
+            this.object = object;
+            randomId = object.messageOwner.random_id;
+        }
+    }
+
+    private final HashMap<Long, OriGramArticleOutboxEntry> oriGramArticleOutbox = new HashMap<>();
+
+    public boolean oriGramSendPreparedArticle(OriGramArticleUploadPlan plan, long peer, MessageObject replyToMsg,
+            MessageObject replyToTopMsg, ChatActivity.ReplyQuote quote, boolean notify,
+            SendMessageChatArguments arguments) {
+        if (plan == null || plan.rich == null || peer == 0 || DialogObject.isEncryptedDialog(peer)
+                || getMessagesController().getSendPaidMessagesStars(peer) > 0
+                || DialogObject.getMessagesStarsPrice(getMessagesController().isUserContactBlocked(peer)) > 0
+                || arguments != null && (arguments.welcomeMessageChatId != 0
+                || arguments.quickReplyShortcut != null || arguments.quickReplyShortcutId != 0)) return false;
+        try {
+            final HashMap<String, String> local = new HashMap<>();
+            local.put(OriGramArticleUploadPlan.PARAM, plan.encode());
+            local.put(OriGramArticleUploadPlan.CLEANUP_PARAM, plan.getFolderToken());
+            final SendMessageParams params = SendMessageParams.ofRichMessage(plan.rich, peer, replyToMsg,
+                    replyToTopMsg, null, local, notify, 0, 0);
+            params.richMessageInputUsers = plan.getUsers();
+            params.replyQuote = quote;
+            params.sendMessageChatArguments = arguments;
+            sendMessage(params);
+            return params.oriGramQueuedArticleAccepted;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
+    private boolean oriGramArticleNetworkReady() {
+        final int state = getConnectionsManager().getConnectionState();
+        return ApplicationLoader.isNetworkOnline()
+                && (state == ConnectionsManager.ConnectionStateConnected
+                || state == ConnectionsManager.ConnectionStateUpdating);
+    }
+
+    private void oriGramQueueArticleUpload(MessageObject object) {
+        final long randomId = object.messageOwner.random_id;
+        if (oriGramArticleOutbox.containsKey(randomId)) return;
+        final OriGramArticleOutboxEntry entry = new OriGramArticleOutboxEntry(object);
+        oriGramArticleOutbox.put(randomId, entry);
+        putToUploadingMessages(object);
+        // This barrier runs after the ordinary outgoing-row write enqueued
+        // above. Recovery uses the same row and never creates another send.
+        getMessagesStorage().getStorageQueue().postRunnable(() -> AndroidUtilities.runOnUIThread(() -> {
+            if (oriGramArticleOutbox.get(randomId) != entry) return;
+            entry.storageReady = true;
+            oriGramStartArticleUpload(entry);
+        }));
+    }
+
+    private void oriGramStartArticleUpload(OriGramArticleOutboxEntry entry) {
+        if (oriGramArticleOutbox.get(entry.randomId) != entry || !entry.storageReady
+                || entry.resolving || entry.handoff || !oriGramArticleNetworkReady()) return;
+        try {
+            final MessageObject object = entry.object;
+            final String encoded = object.messageOwner.params.get(OriGramArticleUploadPlan.PARAM);
+            final OriGramArticleUploadPlan plan = OriGramArticleUploadPlan.decode(currentAccount, object.messageOwner.rich_message, encoded);
+            entry.plan = plan;
+            entry.resolving = true;
+            plan.resolve(new OriGramArticleUploadPlan.Listener() {
+                @Override public void onResolved(TLGen_RichMessage rich, ArrayList<TLGen_InputUser> users) {
+                    if (oriGramArticleOutbox.get(entry.randomId) != entry || entry.plan != plan) return;
+                    entry.resolving = false;
+                    entry.handoff = true;
+                    // Store the fully resolved article before dispatching its
+                    // original ID. No local placeholder can reach Telegram.
+                    object.messageOwner.rich_message = rich;
+                    object.messageOwner.params.remove(OriGramArticleUploadPlan.PARAM);
+                    object.messageOwner.params.put(OriGramArticleUploadPlan.USERS_PARAM, plan.encodeUsers());
+                    final ArrayList<TLRPC.Message> messages = new ArrayList<>();
+                    messages.add(object.messageOwner);
+                    getMessagesStorage().putMessages(messages, false, true, false, 0, ChatActivity.MODE_DEFAULT, 0);
+                    getMessagesStorage().getStorageQueue().postRunnable(() -> AndroidUtilities.runOnUIThread(() -> {
+                        if (oriGramArticleOutbox.get(entry.randomId) != entry) return;
+                        oriGramArticleOutbox.remove(entry.randomId);
+                        final MessageObject resolved = new MessageObject(currentAccount, object.messageOwner, object.replyMessageObject, true, true);
+                        resolved.copyStableParams(object);
+                        resolved.resendAsIs = true;
+                        final ArrayList<MessageObject> update = new ArrayList<>();
+                        update.add(resolved);
+                        getNotificationCenter().postNotificationName(NotificationCenter.replaceMessagesObjects, resolved.getDialogId(), update);
+                        final SendMessageParams nativeSend = SendMessageParams.of(resolved);
+                        nativeSend.richMessageInputUsers = users;
+                        nativeSend.effect_id = resolved.messageOwner.effect;
+                        sendMessage(nativeSend);
+                    }));
+                }
+
+                @Override public void onError() {
+                    if (oriGramArticleOutbox.get(entry.randomId) != entry || entry.plan != plan) return;
+                    entry.resolving = false;
+                    entry.plan = null;
+                    if (!oriGramArticleNetworkReady()) {
+                        // Reconnect starts a fresh attempt of the same
+                        // persisted manifest, with all original attachments.
+                        return;
+                    }
+                    oriGramFailArticleUpload(entry);
+                }
+            });
+        } catch (Exception e) {
+            FileLog.e(e);
+            oriGramFailArticleUpload(entry);
+        }
+    }
+
+    private void oriGramFailArticleUpload(OriGramArticleOutboxEntry entry) {
+        if (oriGramArticleOutbox.remove(entry.randomId) != entry) return;
+        if (entry.plan != null) entry.plan.cancel();
+        final MessageObject object = entry.object;
+        removeFromUploadingMessages(object.getId(), false);
+        object.messageOwner.send_state = MessageObject.MESSAGE_SEND_STATE_SEND_ERROR;
+        getMessagesStorage().markMessageAsSendError(object.messageOwner, ChatActivity.MODE_DEFAULT);
+        getNotificationCenter().postNotificationName(NotificationCenter.messageSendError, object.getId());
+        processSentMessage(object.getId());
+    }
+
+    private void oriGramCancelArticleUpload(MessageObject object) {
+        if (object == null || object.messageOwner == null || object.messageOwner.params == null
+                || !object.messageOwner.params.containsKey(OriGramArticleUploadPlan.CLEANUP_PARAM)) return;
+        final OriGramArticleOutboxEntry entry = oriGramArticleOutbox.remove(object.messageOwner.random_id);
+        if (entry != null && entry.plan != null) entry.plan.cancel();
+        removeFromUploadingMessages(object.getId(), false);
+        final String folder = object.messageOwner.params.get(OriGramArticleUploadPlan.CLEANUP_PARAM);
+        Utilities.globalQueue.postRunnable(() -> OriGramArticleUploadPlan.deleteStagedFiles(currentAccount, folder));
     }
 
     @UiThread
@@ -13699,6 +13871,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         public long ephemeralReceiverBotId;
         public TLGen_RichMessage richMessage;
         public ArrayList<TLGen_InputUser> richMessageInputUsers;
+        private boolean oriGramQueuedArticleAccepted;
 
         public static SendMessageParams ofRichMessage(TLGen_RichMessage richMessage, long peer, MessageObject replyToMsg, MessageObject replyToTopMsg, TLRPC.ReplyMarkup replyMarkup, HashMap<String, String> params, boolean notify, int scheduleDate, int scheduleRepeatPeriod) {
             SendMessageParams p = of(null, null, null, null, null, null, null, null, null, null, peer, null, replyToMsg, replyToTopMsg, null, true, null, null, replyMarkup, params, notify, scheduleDate, scheduleRepeatPeriod, 0, null, null, false);
