@@ -450,6 +450,26 @@ public final class OriGramSettingsCapsules {
                 }
             }
             super.onMeasure(widthSpec, heightSpec);
+            // Equalize the two text regions, not just the outer capsule height.
+            // Recompute from the real wrapping each pass (language, width, font scale).
+            int titleHeight = 0, valueHeight = 0, dropdowns = 0;
+            if (columns > 1) {
+                for (View control : controls) {
+                    if (control.getVisibility() == GONE || !(control instanceof OriGramDropdown)) continue;
+                    OriGramDropdown dropdown = (OriGramDropdown) control;
+                    dropdowns++;
+                    titleHeight = Math.max(titleHeight, dropdown.naturalLabelHeight(true));
+                    valueHeight = Math.max(valueHeight, dropdown.naturalLabelHeight(false));
+                }
+            }
+            boolean changed = false;
+            for (View control : controls) {
+                if (!(control instanceof OriGramDropdown)) continue;
+                boolean align = dropdowns > 1 && control.getVisibility() != GONE;
+                changed |= ((OriGramDropdown) control).alignLabelHeights(
+                        align ? titleHeight : 0, align ? valueHeight : 0);
+            }
+            if (changed) super.onMeasure(widthSpec, heightSpec);
         }
     }
 
