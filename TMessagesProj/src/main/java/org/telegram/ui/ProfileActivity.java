@@ -408,7 +408,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private ProfileActionsView actionsView;
     private final Runnable origramProfileBadge = () -> {
         if (actionsView != null) actionsView.setSettingsUpdateAvailable(this.myProfile
-                && (!hasMainTabs || MainTabsActivity.oriGramUpdateTab(currentAccount) < 0)
+                && (!this.hasMainTabs || MainTabsActivity.oriGramUpdateTab(currentAccount) < 0)
                 && OriGramSystemIconInstaller.hasUnseenUpdate(currentAccount));
     };
     private MessagesController.SavedMusicList savedMusicList;
