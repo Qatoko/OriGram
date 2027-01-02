@@ -9733,6 +9733,7 @@ public class ChatActivity extends BaseFragment implements
                 } else if (editingMessageObject.canEditMedia() && editingMessageObjectReqId == 0
                         && (!chatActivityEnterView.isOriGramEditingUploadCaption(editingMessageObject)
                             || getSendMessagesHelper().oriGramCanReplaceUploadingMedia(editingMessageObject)
+                            || getSendMessagesHelper().oriGramCanAddMediaToPendingText(editingMessageObject)
                             || editingMessageObject.getId() > 0)) {
                     Utilities.Callback<Integer> open = type -> {
                         if (chatAttachAlert == null) {
@@ -18086,6 +18087,7 @@ public class ChatActivity extends BaseFragment implements
                 final boolean canEditMedia = messageObjectToEdit.canEditMedia()
                         && (!chatActivityEnterView.isOriGramEditingUploadCaption(messageObjectToEdit)
                             || getSendMessagesHelper().oriGramCanReplaceUploadingMedia(messageObjectToEdit)
+                            || getSendMessagesHelper().oriGramCanAddMediaToPendingText(messageObjectToEdit)
                             || messageObjectToEdit.getId() > 0);
                 replyCloseImageView.setContentDescription(LocaleController.getString(R.string.AccDescrCancelEdit));
                 if (messageObjectToEdit.needResendWhenEdit()) {
@@ -36127,7 +36129,8 @@ public class ChatActivity extends BaseFragment implements
                 }, true, 0, getResourceProvider());
                 autoDeletePopupWrapper.updateItems(userInfo != null ? userInfo.ttl_period : chatInfo.ttl_period);
                 optionsView = autoDeletePopupWrapper.windowLayout;
-            } else if (type >= 0 || type == -1 && single && (message.isSending() || message.isEditing()) && currentEncryptedChat == null) {
+            } else if (type >= 0 || type == -1 && single && (message.isSending() || message.isEditing()
+                    || getSendMessagesHelper().oriGramCanAddMediaToPendingText(message)) && currentEncryptedChat == null) {
                 selectedObject = message;
                 selectedObjectGroup = groupedMessages;
                 fillMessageMenu(primaryMessage, icons, items, options);
@@ -38315,7 +38318,9 @@ public class ChatActivity extends BaseFragment implements
         if (uploadCaption != null) {
             if (chatActivityEnterView.hasAudioToSend()) return;
             messageObject = uploadCaption.getMessageObject();
-        } else if (messageObject.isSending() && messageObject.getId() < 0) {
+        } else if (messageObject.getId() < 0 && (messageObject.isSending()
+                || chatMode == MODE_DEFAULT && currentEncryptedChat == null && !messageObject.isQuickReply()
+                    && !messageObject.isWelcomeMessage() && !messageObject.isEphemeral())) {
             BulletinFactory.of(this).createErrorBulletin(
                     org.telegram.messenger.OriGramSettingsStrings.ogText("upload_caption_expired")).show();
             return;
