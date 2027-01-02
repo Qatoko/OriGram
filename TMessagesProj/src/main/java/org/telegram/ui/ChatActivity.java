@@ -10805,6 +10805,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private boolean oriGramSearchWaitingForResults;
+    private boolean oriGramSearchFullChat;
     private boolean oriGramSearchPositionSaved, oriGramSearchTimelineUsed;
     private int oriGramSearchAnchorId, oriGramSearchAnchorOffset;
     private long oriGramSearchAnchorDialogId;
@@ -10860,6 +10861,9 @@ public class ChatActivity extends BaseFragment implements
         oriGramSearchPositionSaved = false;
         oriGramSearchTimelineUsed = false;
         oriGramSearchAnchorId = 0;
+        oriGramSearchFullChat = false;
+        oriGramSearchWaitingForResults = false;
+        updateOriGramSearchModeLabel(false);
     }
 
     private void oriGramShowSearchResultInChat(MessageObject message) {
@@ -10884,13 +10888,89 @@ public class ChatActivity extends BaseFragment implements
         }, 80);
     }
 
-    /** Ordinary in-chat searches use the message timeline, not jumps through unrelated history. */
+    /** Only ordinary in-chat searches replace the native list toggle. */
+    private boolean canToggleOriGramSearchMode() {
+        return searchingHashtag == null && searchingReaction == null && !searchingFiltered
+                && (chatMode == MODE_DEFAULT || chatMode == MODE_SAVED);
+    }
+
     private boolean oriGramSearchMatchesOnly() {
-        return (searching || searchItemVisible) && searchingHashtag == null
-                && (chatMode == MODE_DEFAULT || chatMode == MODE_SAVED)
-                && searchingReaction == null
+        return !oriGramSearchFullChat && (searching || searchItemVisible) && canToggleOriGramSearchMode()
                 && (!TextUtils.isEmpty(searchingQuery) && !searchingQuery.trim().isEmpty()
                     || searchingUserMessages != null || searchingChatMessages != null);
+    }
+
+    private CharSequence oriGramSearchModeLabel() {
+        if (canToggleOriGramSearchMode()) {
+            return org.telegram.messenger.OriGramSettingsStrings.ogText(
+                    oriGramSearchFullChat ? "search_matches_only" : "search_full_chat");
+        }
+        return LocaleController.getString(isMessagesSearchListVisible() ? R.string.SearchAsChat : R.string.SearchAsList);
+    }
+
+    private void updateOriGramSearchModeLabel(boolean animated) {
+        if (searchExpandList != null) searchExpandList.setText(oriGramSearchModeLabel(), animated);
+    }
+
+    private void toggleOriGramSearchMode() {
+        if (chatAdapter == null || chatListView == null || !canToggleOriGramSearchMode()) return;
+        final MediaDataController controller = getMediaDataController();
+        final ArrayList<MessageObject> results = controller.getFoundMessageObjects();
+        if (results.isEmpty()) return;
+        if (!oriGramSearchFullChat) {
+            // Prefer a visible match near the centre, rather than the original
+            // result index (which does not follow manual timeline scrolling).
+            int index = Math.max(0, Math.min(results.size() - 1, controller.getSearchPosition()));
+            float best = Float.MAX_VALUE;
+            final float center = (chatListView.getPaddingTop() + chatListView.getHeight()
+                    - chatListView.getPaddingBottom()) * .5f;
+            for (int i = 0; i < chatListView.getChildCount(); i++) {
+                final View child = chatListView.getChildAt(i);
+                if (child.getBottom() <= chatListView.getPaddingTop()
+                        || child.getTop() >= chatListView.getHeight() - chatListView.getPaddingBottom()) continue;
+                final MessageObject msg = ChatCells.getMessageObject(child);
+                if (msg == null || msg.isDateObject) continue;
+                final float distance = Math.abs((child.getTop() + child.getBottom()) * .5f - center);
+                if (distance >= best) continue;
+                for (int j = 0; j < results.size(); j++) {
+                    final MessageObject found = results.get(j);
+                    if (found.getId() == msg.getId() && found.getDialogId() == msg.getDialogId()) {
+                        best = distance;
+                        index = j;
+                        break;
+                    }
+                }
+            }
+            oriGramSearchFullChat = true;
+            oriGramSearchWaitingForResults = false;
+            showMessagesSearchListView(false);
+            setFilterMessages(false, true, false);
+            controller.jumpToSearchedMessage(classGuid, index);
+        } else {
+            oriGramSearchFullChat = false;
+            saveOriGramSearchPosition();
+            oriGramSearchTimelineUsed = true;
+            showMessagesSearchListView(false);
+            setFilterMessages(true, true, false);
+            if (chatAdapter.isFiltered) {
+                updateFilteredMessages(true);
+                final int index = controller.getSearchPosition();
+                if (index >= 0 && index < results.size()) {
+                    final MessageObject result = results.get(index);
+                    final ArrayList<MessageObject> filtered = chatAdapter.getMessages();
+                    for (int i = 0; i < filtered.size(); i++) {
+                        final MessageObject msg = filtered.get(i);
+                        if (msg.getId() == result.getId() && msg.getDialogId() == result.getDialogId()) {
+                            chatLayoutManager.scrollToPositionWithOffset(chatAdapter.messagesStartRow + i, 0);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        updateOriGramSearchModeLabel(true);
+        updateSearchCountText();
+        updateSearchUpDownButtonVisibility(true);
     }
 
     private void setFilterMessages(boolean filter) {
@@ -12805,6 +12885,7 @@ public class ChatActivity extends BaseFragment implements
             @Override
             protected void measureChildWithMargins(View child, int parentWidthMeasureSpec, int widthUsed, int parentHeightMeasureSpec, int heightUsed) {
                 if (child == searchCountText) {
+                    ((MarginLayoutParams) child.getLayoutParams()).rightMargin = dp(canToggleOriGramSearchMode() ? 116 : 97.33f);
                     int leftMargin = 18;
                     if (searchCalendarButton != null && searchCalendarButton.getVisibility() != GONE) {
                         leftMargin += 48;
@@ -12839,11 +12920,12 @@ public class ChatActivity extends BaseFragment implements
         searchExpandList.setGravity(Gravity.RIGHT);
         searchExpandList.setTypeface(AndroidUtilities.bold());
         ThemeBind.textColor(searchExpandList, Theme.key_windowBackgroundWhiteBlueText2, getResourceProvider());
-        searchExpandList.setText(LocaleController.getString(isMessagesSearchListVisible() ? R.string.SearchAsChat : R.string.SearchAsList));
+        searchExpandList.setText(oriGramSearchModeLabel());
         searchExpandList.adaptWidth = false;
         searchExpandList.setPadding(dp(15.33f), 0, dp(15.33f), 0);
         searchExpandList.setOnClickListener(v -> {
-            toggleMesagesSearchListView();
+            if (canToggleOriGramSearchMode()) toggleOriGramSearchMode();
+            else toggleMesagesSearchListView();
         });
         searchExpandList.setAlpha(0.5f);
         searchExpandList.setClickable(false);
@@ -15640,7 +15722,7 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         if (searchExpandList != null) {
-            searchExpandList.setText(LocaleController.getString(isMessagesSearchListVisible() ? R.string.SearchAsChat : R.string.SearchAsList), !LocaleController.isRTL);
+            updateOriGramSearchModeLabel(!LocaleController.isRTL);
         }
         hideHints();
         updateSearchCountText();
@@ -31581,6 +31663,7 @@ public class ChatActivity extends BaseFragment implements
         searchLastIndex = num;
         updateSearchCountText();
         if (searchExpandList != null) {
+            updateOriGramSearchModeLabel(!LocaleController.isRTL);
             searchExpandList.setClickable(count > 0);
             searchExpandList.animate().alpha(count > 0 ? 1f : 0.5f).start();
         }
