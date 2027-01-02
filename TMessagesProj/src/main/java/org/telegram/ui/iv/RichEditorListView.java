@@ -7216,6 +7216,152 @@ public class RichEditorListView extends UniversalRecyclerView {
         return false;
     }
 
+
+    /**
+     * Snapshot an article without waiting for network uploads. Only local
+     * preparation (provider copy or video conversion) may defer this step.
+     * The snapshot uses temporary negative media IDs, which the outbox
+     * resolver must replace before constructing a server request.
+     */
+    OriGramArticleUploadPlan capturePendingArticle() {
+        if (externalDocumentCopying || !converters.isEmpty() || !hasPendingUploads()) return null;
+        final TLGen_RichMessage rich = new TLGen_RichMessage();
+        final ArrayList<OriGramArticleUploadPlan.Asset> assets = new ArrayList<>();
+        final ArrayList<BlockRow> snapshot = new ArrayList<>(rows.size());
+        final HashSet<Long> photoIds = new HashSet<>(), docIds = new HashSet<>(), occupied = new HashSet<>();
+        final IdentityHashMap<MediaUploadState, MediaUploadState> pendingReplacements = new IdentityHashMap<>();
+        for (Map.Entry<MediaUploadState, MediaUploadState> replacement : replacements.entrySet()) {
+            if (pendingReplacements.put(replacement.getValue(), replacement.getKey()) != null) return null;
+        }
+        for (BlockRow row : rows) {
+            for (MediaUploadState media : mediasOf(row)) {
+                if (media.photo != null) occupied.add(media.photo.id);
+                if (media.document != null) occupied.add(media.document.id);
+            }
+        }
+        try {
+            for (BlockRow original : rows) {
+                final BlockRow row = new BlockRow(original.block, original.level, original.num, original.id);
+                row.detailsEnd = original.detailsEnd;
+                row.quoteIds.addAll(original.quoteIds);
+                row.checkbox = original.checkbox;
+                row.checked = original.checked;
+                row.itemStart = original.itemStart;
+                final List<MediaUploadState> states = mediasOf(original);
+                if (!states.isEmpty()) {
+                    final boolean gallery = isGallery(original.block);
+                    final ArrayList<TL_iv.PageBlock> items = new ArrayList<>();
+                    final ArrayList<MediaUploadState> mediaStates = new ArrayList<>();
+                    for (int i = 0; i < states.size(); i++) {
+                        final MediaUploadState previous = states.get(i);
+                        final MediaUploadState media = pendingReplacements.containsKey(previous)
+                                ? pendingReplacements.get(previous) : previous;
+                        if (media == null || media.state == MediaUploadState.STATE_EMPTY) continue;
+                        if (media.state == MediaUploadState.STATE_ERROR) return null;
+                        final TL_iv.PageBlock previousBlock = gallery ? galleryItems(original.block).get(i) : original.block;
+                        TL_iv.PageBlock item = previousBlock;
+                        MediaUploadState frozen = media;
+                        if (media.isPending()) {
+                            if (!isReadableArticleFile(media.localPath)) return null;
+                            long id = Long.MIN_VALUE + assets.size();
+                            while (occupied.contains(id)) id++;
+                            occupied.add(id);
+                            final int kind = media.isDocument ? OriGramArticleUploadPlan.DOCUMENT
+                                    : media.isAudio ? OriGramArticleUploadPlan.AUDIO
+                                    : media.isVideo ? OriGramArticleUploadPlan.VIDEO : OriGramArticleUploadPlan.PHOTO;
+                            frozen = new MediaUploadState();
+                            frozen.isAudio = media.isAudio;
+                            frozen.isDocument = media.isDocument;
+                            frozen.isVideo = media.isVideo;
+                            frozen.state = MediaUploadState.STATE_DONE;
+                            if (kind == OriGramArticleUploadPlan.PHOTO) {
+                                final TLRPC.TL_photo photo = new TLRPC.TL_photo();
+                                photo.id = id;
+                                photo.file_reference = new byte[0];
+                                frozen.photo = photo;
+                                final TL_iv.pageBlockPhoto block = new TL_iv.pageBlockPhoto();
+                                block.photo_id = id;
+                                block.spoiler = previous.hasSpoiler;
+                                item = block;
+                            } else {
+                                final TLRPC.TL_document doc = new TLRPC.TL_document();
+                                doc.id = id;
+                                doc.file_reference = new byte[0];
+                                doc.size = new File(media.localPath).length();
+                                final TLRPC.Document template = media.isAudio ? media.audioDisplayDocument : media.document;
+                                if (template != null) {
+                                    doc.mime_type = template.mime_type == null ? "application/octet-stream" : template.mime_type;
+                                    doc.attributes.addAll(template.attributes);
+                                } else {
+                                    doc.mime_type = media.isVideo ? "video/mp4" : "application/octet-stream";
+                                }
+                                if (kind == OriGramArticleUploadPlan.VIDEO) {
+                                    final TLRPC.TL_documentAttributeVideo attr = new TLRPC.TL_documentAttributeVideo();
+                                    attr.supports_streaming = true;
+                                    attr.w = media.width;
+                                    attr.h = media.height;
+                                    attr.duration = media.duration;
+                                    doc.attributes.add(attr);
+                                    final TL_iv.pageBlockVideo block = new TL_iv.pageBlockVideo();
+                                    block.video_id = id;
+                                    block.spoiler = previous.hasSpoiler;
+                                    item = block;
+                                } else if (kind == OriGramArticleUploadPlan.AUDIO) {
+                                    final TL_iv.pageBlockAudio block = new TL_iv.pageBlockAudio();
+                                    block.audio_id = id;
+                                    item = block;
+                                } else {
+                                    final TL_iv.pageBlockDocument block = new TL_iv.pageBlockDocument();
+                                    block.document_id = id;
+                                    item = block;
+                                }
+                                frozen.document = doc;
+                            }
+                            item.caption = previousBlock.caption;
+                            RichCaptionController.ensureCaption(item);
+                            assets.add(new OriGramArticleUploadPlan.Asset(id, kind, media.localPath,
+                                    media.width, media.height, media.duration));
+                        } else if (!media.isReady()) {
+                            return null;
+                        }
+                        if (frozen.photo != null && photoIds.add(frozen.photo.id)) rich.photos.add(frozen.photo);
+                        if (frozen.document != null && docIds.add(frozen.document.id)) rich.documents.add(frozen.document);
+                        items.add(item);
+                        mediaStates.add(frozen);
+                    }
+                    if (gallery) {
+                        if (original.block instanceof TL_iv.pageBlockSlideshow) {
+                            final TL_iv.pageBlockSlideshow block = new TL_iv.pageBlockSlideshow();
+                            block.items = items;
+                            block.caption = original.block.caption;
+                            row.block = block;
+                        } else {
+                            final TL_iv.pageBlockCollage block = new TL_iv.pageBlockCollage();
+                            block.items = items;
+                            block.caption = original.block.caption;
+                            row.block = block;
+                        }
+                        row.medias = mediaStates;
+                    } else if (!items.isEmpty()) {
+                        row.block = items.get(0);
+                        row.media = mediaStates.get(0);
+                    }
+                }
+                snapshot.add(row);
+            }
+            if (assets.isEmpty()) return null;
+            rich.blocks = flattenRange(snapshot, quoteAuthors, 0, snapshot.size(), false, 0);
+            if (rich.blocks.isEmpty()) return null;
+            final TLGen_RichMessage frozen = OriGramArticleUploadPlan.copyRich(rich);
+            if (frozen == null) return null;
+            return new OriGramArticleUploadPlan(currentAccount, frozen, assets,
+                    RichMessageButtonUsers.collect(currentAccount, frozen.blocks));
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
+        }
+    }
+
     ArrayList<TL_iv.PageBlock> flattenRowsToBlocks() {
         return flattenRange(0, rows.size(), false);
     }
