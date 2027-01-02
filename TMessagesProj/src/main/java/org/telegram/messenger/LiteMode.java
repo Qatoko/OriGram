@@ -103,6 +103,25 @@ public class LiteMode {
     public static final int ORIGRAM_GLASS_OFF = 0, ORIGRAM_GLASS_NATIVE = 1, ORIGRAM_GLASS_LIQUID = 2;
     private static int oriGramGlassMode = ORIGRAM_GLASS_NATIVE;
     private static final String ORIGRAM_GLASS_MODE_KEY = "origram_glass_mode";
+    private static final String ORIGRAM_BLUR_KEY = "origram_interface_blur";
+    private static boolean oriGramInterfaceBlur;
+
+    public static boolean isOriGramGlassRimEnabled() {
+        return getOriGramGlassMode() != ORIGRAM_GLASS_OFF;
+    }
+
+    public static boolean isOriGramInterfaceBlurEnabled() {
+        if (!loaded) loadPreference();
+        return oriGramInterfaceBlur;
+    }
+
+    public static void setOriGramInterfaceBlurEnabled(boolean enabled) {
+        if (!loaded) loadPreference();
+        if (oriGramInterfaceBlur == enabled) return;
+        oriGramInterfaceBlur = enabled;
+        MessagesController.getGlobalMainSettings().edit().putBoolean(ORIGRAM_BLUR_KEY, enabled).apply();
+        GlassEngine.refreshOriGramGlassSettings();
+    }
 
     public static int getOriGramGlassMode() {
         if (!loaded) loadPreference();
@@ -120,8 +139,8 @@ public class LiteMode {
 
     private static int withOriGramGlassMode(int flags) {
         flags &= ~(FLAG_CHAT_BLUR | FLAG_LIQUID_GLASS);
-        // Liquid is a reserved mode for the future; it currently uses native frost.
-        if (oriGramGlassMode != ORIGRAM_GLASS_OFF && isBlurSupported()) flags |= FLAG_CHAT_BLUR;
+        // Blur is independent of the decorative rim. The liquid shader remains disabled.
+        if (oriGramInterfaceBlur && isBlurSupported()) flags |= FLAG_CHAT_BLUR;
         return flags;
     }
 
@@ -369,8 +388,12 @@ public class LiteMode {
 
         int prevValue = value;
         value = preferences.getInt("lite_mode6", defaultValue);
+        oriGramInterfaceBlur = preferences.getBoolean(ORIGRAM_BLUR_KEY, (value & FLAG_CHAT_BLUR) != 0);
+        if (!preferences.contains(ORIGRAM_BLUR_KEY)) {
+            preferences.edit().putBoolean(ORIGRAM_BLUR_KEY, oriGramInterfaceBlur).apply();
+        }
         if (!preferences.contains(ORIGRAM_GLASS_MODE_KEY)) {
-            oriGramGlassMode = (value & FLAG_CHAT_BLUR) != 0 ? ORIGRAM_GLASS_NATIVE : ORIGRAM_GLASS_OFF;
+            oriGramGlassMode = ORIGRAM_GLASS_NATIVE;
             preferences.edit().putInt(ORIGRAM_GLASS_MODE_KEY, oriGramGlassMode).apply();
         } else {
             oriGramGlassMode = MathUtils.clamp(preferences.getInt(ORIGRAM_GLASS_MODE_KEY, ORIGRAM_GLASS_NATIVE), ORIGRAM_GLASS_OFF, ORIGRAM_GLASS_LIQUID);
