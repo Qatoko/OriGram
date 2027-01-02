@@ -2515,18 +2515,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             target = block;
         }
         if (target == null || target.textLayout == null) return null;
-        final float bx = x - textX + (target.isRtl() ? currentMessageObject.textXOffset : 0);
-        final int by = (int) (localY - target.textYOffset(currentMessageObject.textLayoutBlocks, transitionParams));
-        if (by < 0 || by >= target.textLayout.getHeight()) return null;
-        int line = target.textLayout.getLineForVertical(by);
-        if (bx < target.textLayout.getLineLeft(line) || bx > target.textLayout.getLineRight(line)) return null;
-        int off = target.charactersOffset + target.textLayout.getOffsetForHorizontal(line, bx);
-        android.text.Spanned buffer = (android.text.Spanned) currentMessageObject.displayText();
-        if (off < 0 || off >= buffer.length()) return null;
-        for (org.telegram.ui.Components.OriGramInlineActionSpan span : buffer.getSpans(off, off, org.telegram.ui.Components.OriGramInlineActionSpan.class)) {
-            if (off >= buffer.getSpanStart(span) && off < buffer.getSpanEnd(span)) return span;
-        }
-        return null;
+        final float bx = x - textX + (target.isRtl() ? currentMessageObject.textXOffset : 0)
+                - (target.isRtl() && target.quote ? dp(10) : 0);
+        final float by = localY - target.textYOffset(currentMessageObject.textLayoutBlocks, transitionParams)
+                - target.padTop - transitionYOffsetForDrawables;
+        return org.telegram.ui.Components.OriGramInlineActionSpan.hit(target.textLayout, bx, by);
     }
 
     private boolean checkTextBlockMotionEvent(MotionEvent event) {

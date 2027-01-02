@@ -1306,9 +1306,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private void openSampleMenu(ChatMessageCell cell) {
             if (!isAttachedToWindow() || !isShown() || cell == null || !cell.isShown()) return;
             if (sampleMenu != null) sampleMenu.dismiss();
-            sampleMenu = OriGramMessageMenuEditor.showMessageSample(cell, ThemeActivity.this.getResourceProvider(), false);
+            sampleMenu = OriGramMessageMenuEditor.showMessageSample(cell, ThemeActivity.this, ThemeActivity.this.getResourceProvider(), cell.getMessageObject().messageOwner.post);
         }
 
+        private org.telegram.ui.Components.OriGramInlineActionSpan pressedPreviewInline;
         private ReactionsLayoutInBubble.VisibleReaction pressedPreviewReaction;
         private float gestureX, gestureY, lastTapX, lastTapY, indicatorX, indicatorY, indicatorAlpha;
         private long lastTapTime;
@@ -1747,6 +1748,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 cancelSampleHold();
                 clearGestureAnimation();
                 pressedPreviewReaction = null;
+                pressedPreviewInline = null;
                 gestureCell = null;
                 for (ChatMessageCell cell : getCells()) {
                     if (cell == null || cell.getMessageObject() == null) continue;
@@ -1759,6 +1761,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     }
                 }
                 if (gestureCell == null) gestureCell = bubbleAt(x, y);
+                if (gestureCell != null && pressedPreviewReaction == null) {
+                    pressedPreviewInline = gestureCell.oriGramInlineActionAt(x - gestureCell.getX(), y - gestureCell.getY());
+                    if (pressedPreviewInline != null) lastTapCell = null;
+                }
                 gestureX = x;
                 gestureY = y;
                 gestureDirection = 0;
@@ -1766,7 +1772,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 gestureAction = null;
                 if (gestureCell == null || gestureCell != lastTapCell
                         || event.getEventTime() - lastTapTime > ViewConfiguration.getDoubleTapTimeout()) lastTapCell = null;
-                if (gestureCell != null && pressedPreviewReaction == null) {
+                if (gestureCell != null && pressedPreviewReaction == null && pressedPreviewInline == null) {
                     ChatMessageCell target = gestureCell;
                     pendingSampleHold = () -> {
                         pendingSampleHold = null;
@@ -1782,6 +1788,25 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (gestureCell == null) return false;
             final float dx = x - gestureX, dy = y - gestureY;
             if (action != MotionEvent.ACTION_MOVE || Math.abs(dx) > slop || Math.abs(dy) > slop) cancelSampleHold();
+            if (pressedPreviewInline != null) {
+                if (action == MotionEvent.ACTION_MOVE) {
+                    if (Math.abs(dx) > slop || Math.abs(dy) > slop) gestureRejected = true;
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                        || action == MotionEvent.ACTION_POINTER_DOWN) {
+                    ChatMessageCell cell = gestureCell;
+                    org.telegram.ui.Components.OriGramInlineActionSpan span = pressedPreviewInline;
+                    pressedPreviewInline = null;
+                    gestureCell = null;
+                    lastTapCell = null;
+                    if (action == MotionEvent.ACTION_UP && !gestureRejected
+                            && Math.abs(dx) <= slop && Math.abs(dy) <= slop
+                            && cell.oriGramInlineActionAt(x - cell.getX(), y - cell.getY()) == span) {
+                        if (sampleMenu != null) { sampleMenu.dismiss(); sampleMenu = null; }
+                        inlinePreviewPopup.show(cell, x - cell.getX(), y - cell.getY(), span, ThemeActivity.this.getResourceProvider());
+                    }
+                }
+                return true;
+            }
             if (pressedPreviewReaction != null) {
                 // A reaction pill is an independent single-tap target.
                 if (action == MotionEvent.ACTION_MOVE) {

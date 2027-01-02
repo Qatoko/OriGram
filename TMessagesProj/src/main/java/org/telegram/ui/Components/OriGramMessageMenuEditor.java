@@ -731,7 +731,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 @Override public int getSpanSize(int position) { return adapter.spanSize(position); }
             });
             list.setLayoutManager(grid);
-            list.setItemAnimator(null);
+            DefaultItemAnimator reorderAnimator = new DefaultItemAnimator();
+            reorderAnimator.setSupportsChangeAnimations(false);
+            reorderAnimator.setMoveDuration(240);
+            list.setItemAnimator(reorderAnimator);
             list.setNestedScrollingEnabled(false);
             list.setVerticalScrollBarEnabled(false);
             list.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -898,7 +901,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
             rows.add(Math.max(0, Math.min(activeCount, index)), item);
             activeCount++;
             save();
-            notifyDataSetChanged();
+            if (from != index) notifyItemMoved(from, index);
+            notifyItemRangeChanged(0, activeCount);
         }
 
         void attach(RecyclerView list) {
@@ -1050,7 +1054,25 @@ public final class OriGramMessageMenuEditor extends Dialog {
             OriGramToggleButton action = new OriGramToggleButton(context, provider, "");
             action.setFlatMenuStyle(true);
             row.addView(action, new FrameLayout.LayoutParams(-1, -1));
-            CompactMenuHolder holder = new CompactMenuHolder(row, action);
+            ImageView grip = new ImageView(context);
+            grip.setImageResource(R.drawable.origram_menu_reorder);
+            grip.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            grip.setPadding(dp(6), dp(6), dp(6), dp(6));
+            grip.setColorFilter(Theme.getColor(Theme.key_dialogTextGray2, provider));
+            grip.setContentDescription(localized("Изменить порядок", "Reorder"));
+            row.addView(grip, new FrameLayout.LayoutParams(dp(32), -1, Gravity.LEFT));
+            ImageView kind = new ImageView(context);
+            kind.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            kind.setPadding(dp(7), dp(7), dp(7), dp(7));
+            kind.setColorFilter(Theme.getColor(Theme.key_dialogTextGray2, provider));
+            row.addView(kind, new FrameLayout.LayoutParams(dp(32), -1, Gravity.RIGHT));
+            CompactMenuHolder holder = new CompactMenuHolder(row, action, grip, kind);
+            grip.setOnTouchListener((v, event) -> {
+                if (event.getActionMasked() != MotionEvent.ACTION_DOWN || lifted != null || drag == null
+                        || holder.getAdapterPosition() < 0 || holder.getAdapterPosition() >= activeCount) return false;
+                drag.startDrag(holder);
+                return lifted == holder;
+            });
             action.setOnClickListener(v -> toggle(holder.getAdapterPosition()));
             View.OnLongClickListener hold = v -> {
                 int pos = holder.getAdapterPosition();
@@ -1073,7 +1095,16 @@ public final class OriGramMessageMenuEditor extends Dialog {
             holder.action.setLabelIcon(e.icon);
             holder.action.setChecked(enabled);
             holder.action.setTextSize(compact ? 12 : OriGramSettingsCapsules.CONTROL_TITLE_SP);
-            int padding = dp(compact ? 3 : OriGramSettingsCapsules.CONTROL_SIDE_PADDING_DP);
+            int kindIcon = overflow ? 0 : specialMessageIcon(e.key);
+            holder.grip.setVisibility(enabled ? View.VISIBLE : View.INVISIBLE);
+            holder.kind.setVisibility(kindIcon != 0 ? View.VISIBLE : View.INVISIBLE);
+            holder.kind.setImageResource(kindIcon);
+            holder.kind.setContentDescription(kindIcon == 0 ? null : specialMessageLabel(e.key));
+            holder.grip.getLayoutParams().width = dp(compact ? 22 : 32);
+            holder.kind.getLayoutParams().width = dp(compact ? 22 : 32);
+            holder.grip.setPadding(dp(compact ? 2 : 6), dp(6), dp(compact ? 2 : 6), dp(6));
+            holder.kind.setPadding(dp(compact ? 2 : 7), dp(7), dp(compact ? 2 : 7), dp(7));
+            int padding = dp(compact ? 22 : 34);
             holder.action.setPadding(padding, 0, padding, 0);
             RecyclerView.LayoutParams lp = (RecyclerView.LayoutParams) holder.itemView.getLayoutParams();
             int height = dp(compact ? 64 : OriGramSettingsCapsules.CONTROL_MIN_HEIGHT_DP);
@@ -1084,17 +1115,58 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
     }
 
+    private static int specialMessageIcon(String key) {
+        switch (key) {
+            case "save_gallery": return R.drawable.msg_gallery;
+            case "save_file": case "share": case "apply_file": return R.drawable.msg_download;
+            case "gif": return R.drawable.msg_gif;
+            case "stickers": case "favorite": return R.drawable.msg_sticker;
+            case "add_contact": case "copy_phone": case "call_contact": return R.drawable.msg_addcontact;
+            case "call_again": case "rate_call": return R.drawable.msg_callback;
+            case "stop_location": return R.drawable.msg_location;
+            case "poll_stats": case "unvote": case "stop_poll": return R.drawable.msg_pollstop;
+            case "edit_todo": case "add_tasks": return R.drawable.msg_list;
+            case "schedule_send": case "schedule_edit_time": return R.drawable.msg_calendar2;
+            case "thread": case "topic": return R.drawable.msg_viewintopic;
+            case "fact_check": return R.drawable.menu_factcheck;
+            default: return 0;
+        }
+    }
+
+    private static CharSequence specialMessageLabel(String key) {
+        switch (key) {
+            case "save_gallery": return localized("Фото, видео и GIF", "Photos, videos and GIFs");
+            case "save_file": case "share": return localized("Медиа и файлы", "Media and files");
+            case "apply_file": return localized("Файлы тем и языков", "Theme and language files");
+            case "gif": return "GIF";
+            case "stickers": case "favorite": return localized("Стикеры", "Stickers");
+            case "add_contact": case "copy_phone": case "call_contact": return localized("Контакты", "Contacts");
+            case "call_again": case "rate_call": return localized("Звонки", "Calls");
+            case "stop_location": return localized("Геопозиция в реальном времени", "Live location");
+            case "poll_stats": case "unvote": case "stop_poll": return localized("Опросы и викторины", "Polls and quizzes");
+            case "edit_todo": case "add_tasks": return localized("Списки задач", "Checklists");
+            case "schedule_send": case "schedule_edit_time": return localized("Отложенные сообщения", "Scheduled messages");
+            case "thread": case "topic": return localized("Ветки и темы", "Threads and topics");
+            case "fact_check": return localized("Посты каналов", "Channel posts");
+            default: return "";
+        }
+    }
+
     private static final class CompactMenuHolder extends RecyclerView.ViewHolder {
         final OriGramToggleButton action;
-        CompactMenuHolder(View item, OriGramToggleButton action) {
+        final ImageView grip, kind;
+        CompactMenuHolder(View item, OriGramToggleButton action, ImageView grip, ImageView kind) {
             super(item);
             this.action = action;
+            this.grip = grip;
+            this.kind = kind;
         }
     }
 
     /** Open inert, theme-aware menu rows against the actual native sample cell. */
     public static org.telegram.ui.ActionBar.ActionBarPopupWindow showMessageSample(
-            org.telegram.ui.Cells.ChatMessageCell cell, Theme.ResourcesProvider provider, boolean post) {
+            org.telegram.ui.Cells.ChatMessageCell cell, org.telegram.ui.ActionBar.BaseFragment fragment,
+            Theme.ResourcesProvider provider, boolean post) {
         org.telegram.messenger.MessageObject message = cell.getMessageObject();
         if (message == null) return null;
         boolean own = message.isOutOwner() || message.isOut();
@@ -1125,7 +1197,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             case org.telegram.messenger.MessageObject.TYPE_EMOJIS:
                 Collections.addAll(keys, "copy", "translate"); break;
         }
-        return openCompactSample(cell, provider, false, OVERFLOW_PRIVATE, post, own, keys);
+        return openCompactSample(cell, fragment, provider, false, OVERFLOW_PRIVATE, post, own, keys);
     }
 
     public static org.telegram.ui.ActionBar.ActionBarPopupWindow showHeaderSample(View anchor,
@@ -1133,11 +1205,12 @@ public final class OriGramMessageMenuEditor extends Dialog {
         ArrayList<String> keys = new ArrayList<>();
         if (type == OVERFLOW_CHANNEL) Collections.addAll(keys, "mute", "direct", "search", "boost", "translate", "report", "wallpaper", "clear", "delete");
         else Collections.addAll(keys, "mute", "call", "video_call", "search", "translate", "contact", "timer", "wallpaper", "shortcut", "clear", "delete");
-        return openCompactSample(anchor, provider, true, type, false, true, keys);
+        return openCompactSample(anchor, null, provider, true, type, false, true, keys);
     }
 
     private static org.telegram.ui.ActionBar.ActionBarPopupWindow openCompactSample(View anchor,
-            Theme.ResourcesProvider provider, boolean overflow, int type, boolean post, boolean own, ArrayList<String> keys) {
+            org.telegram.ui.ActionBar.BaseFragment fragment, Theme.ResourcesProvider provider,
+            boolean overflow, int type, boolean post, boolean own, ArrayList<String> keys) {
         if (!anchor.isAttachedToWindow()) return null;
         Context context = anchor.getContext();
         SharedPreferences config = overflow ? chatPrefs(type) : prefs(post);
@@ -1150,9 +1223,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         boolean reactions = !overflow && reactionsVisible(post);
         boolean below = reactions && reactionsBelow(post);
         org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout content =
-                new org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout(context, provider);
+                new org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout(context, R.drawable.popup_fixed_alert4, provider);
+        content.setMinimumWidth(dp(200));
         content.setFitItems(true);
-        content.setAnimationEnabled(false);
         org.telegram.ui.ActionBar.ActionBarPopupWindow[] holder = new org.telegram.ui.ActionBar.ActionBarPopupWindow[1];
         Runnable dismiss = () -> { if (holder[0] != null) holder[0].dismiss(); };
         int reactionSlot = reactions ? reactionSlot(config, rows) : -1;
@@ -1160,7 +1233,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         java.util.HashMap<String, String> groups = readHorizontal(config);
         java.util.HashMap<View, String> members = new java.util.HashMap<>();
         for (Entry entry : rows) {
-            if (rowIndex++ == reactionSlot) content.addView(compactSampleReactions(context, provider, dismiss), new LinearLayout.LayoutParams(-1, dp(44)));
+            if (rowIndex++ == reactionSlot) content.addView(compactSampleReactions(context, fragment, provider, dismiss), new LinearLayout.LayoutParams(-1, dp(64)));
             org.telegram.ui.ActionBar.ActionBarMenuSubItem item =
                     new org.telegram.ui.ActionBar.ActionBarMenuSubItem(context, false, false, provider);
             item.setTextAndIcon(displayLabel(entry, overflow), entry.icon);
@@ -1172,15 +1245,16 @@ public final class OriGramMessageMenuEditor extends Dialog {
             content.addView(item, new LinearLayout.LayoutParams(-1, -2));
             if (groups.containsKey(entry.key)) members.put(item, groups.get(entry.key));
         }
-        if (reactionSlot == rows.size()) content.addView(compactSampleReactions(context, provider, dismiss), new LinearLayout.LayoutParams(-1, dp(44)));
+        if (reactionSlot == rows.size()) content.addView(compactSampleReactions(context, fragment, provider, dismiss), new LinearLayout.LayoutParams(-1, dp(64)));
         content.applyOriGramHorizontalRows(members);
         if (rows.isEmpty() && !reactions) return null;
         android.graphics.Rect visible = new android.graphics.Rect();
         anchor.getWindowVisibleDisplayFrame(visible);
-        int width = Math.min(dp(280), Math.max(dp(160), visible.width() - dp(16)));
+        int maxWidth = Math.max(dp(200), visible.width() - dp(16));
         int maxHeight = Math.max(dp(120), visible.height() - dp(24));
-        content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+        content.measure(View.MeasureSpec.makeMeasureSpec(maxWidth, View.MeasureSpec.AT_MOST),
                 View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST));
+        int width = Math.min(maxWidth, Math.max(dp(200), content.getMeasuredWidth()));
         int height = Math.min(maxHeight, Math.max(dp(48), content.getMeasuredHeight()));
         int[] at = new int[2];
         anchor.getLocationOnScreen(at);
@@ -1197,12 +1271,12 @@ public final class OriGramMessageMenuEditor extends Dialog {
         org.telegram.ui.ActionBar.ActionBarPopupWindow popup =
                 new org.telegram.ui.ActionBar.ActionBarPopupWindow(content, width, height, true);
         holder[0] = popup;
-        popup.setAnimationEnabled(false);
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setClippingEnabled(true);
         try {
             popup.showAtLocation(anchor, Gravity.TOP | Gravity.LEFT, x, y);
+            popup.startAnimation();
             return popup;
         } catch (RuntimeException e) {
             org.telegram.messenger.FileLog.e(e);
@@ -1210,19 +1284,20 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
     }
 
-    private static LinearLayout compactSampleReactions(Context context, Theme.ResourcesProvider provider, Runnable dismiss) {
-        LinearLayout row = new LinearLayout(context);
-        row.setGravity(Gravity.CENTER);
-        for (String emoji : new String[]{"👍", "❤️", "🔥", "😂", "😮", "😢"}) {
-            TextView label = new TextView(context);
-            label.setTextSize(23);
-            label.setTextColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider));
-            label.setGravity(Gravity.CENTER);
-            label.setText(org.telegram.messenger.Emoji.replaceEmoji(emoji, label.getPaint().getFontMetricsInt(), false));
-            row.addView(label, new LinearLayout.LayoutParams(0, -1, 1));
-            label.setOnClickListener(v -> dismiss.run());
-        }
-        return row;
+    private static View compactSampleReactions(Context context, org.telegram.ui.ActionBar.BaseFragment fragment,
+            Theme.ResourcesProvider provider, Runnable dismiss) {
+        ReactionsContainerLayout reactions = new ReactionsContainerLayout(
+                ReactionsContainerLayout.TYPE_DEFAULT, fragment, context,
+                org.telegram.messenger.UserConfig.selectedAccount, provider) {
+            @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                if (event.getActionMasked() == MotionEvent.ACTION_UP) dismiss.run();
+                return true;
+            }
+        };
+        reactions.setPadding(dp(4), dp(4), dp(4), dp(10));
+        reactions.setMessage(null, null, false);
+        reactions.setTransitionProgress(1f);
+        return reactions;
     }
 
     private final Theme.ResourcesProvider provider;
