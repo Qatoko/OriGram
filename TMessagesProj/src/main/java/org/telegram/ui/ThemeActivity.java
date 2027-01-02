@@ -723,6 +723,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int cameraEditorRow, drawerEditorRow, mainTabsEditorRow, chatListHeaderEditorRow;
     private int headerOverviewGap, tabsOverviewGap, drawerOverviewGap, cameraOverviewGap;
     private int mediaPickerEditorRow, mediaPickerOverviewGap;
+    private int selectionEditorRow, selectionOverviewGap;
     @Keep
     private int liteModeRow;
     private int liteModeInfoRow;
@@ -2260,9 +2261,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             source.setResourceProvider(getResourceProvider());
             editor = source.createInline(root.getContext(), close, getSimpleMenuOverlay());
             simplePreviewSourceRow = cameraEditorRow;
-        } else {
+        } else if (kind == 4) {
             editor = new OriGramMediaPickerEditor(root.getContext(), getResourceProvider(), close, getSimpleMenuOverlay());
             simplePreviewSourceRow = mediaPickerEditorRow;
+        } else {
+            editor = new OriGramSelectionEditor(root.getContext(), getResourceProvider(), close, getSimpleMenuOverlay());
+            simplePreviewSourceRow = selectionEditorRow;
         }
         simplePreviewEditor = editor;
         int sourceY = previewRowY(root, simplePreviewSourceRow);
@@ -5279,6 +5283,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case 3:
                     sample = OriGramCameraSettingsActivity.createOverviewSample(getContext(), getResourceProvider(), currentAccount);
                     break;
+                case 5:
+                    sample = OriGramSelectionEditor.createOverviewSample(getContext(), getResourceProvider());
+                    break;
                 default:
                     sample = OriGramMediaPickerEditor.createOverviewSample(getContext(), getResourceProvider());
                     break;
@@ -5293,7 +5300,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             case 1:
             case 2:
             case 3:
-            case 4: openSimplePreviewEditor(kind); break;
+            case 4:
+            case 5: openSimplePreviewEditor(kind); break;
         }
     }
 
@@ -5303,6 +5311,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             case 1: return ogText("main_tabs_editor");
             case 2: return ogText("main_tabs_open_drawer");
             case 3: return getString(R.string.OriGramCameraCamera);
+            case 5: return OriGramSelectionEditor.title();
             default: return OriGramMediaPickerEditor.title();
         }
     }
@@ -5403,6 +5412,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         chatListHeaderEditorRow = -1;
         headerOverviewGap = tabsOverviewGap = drawerOverviewGap = cameraOverviewGap = -1;
         mediaPickerEditorRow = mediaPickerOverviewGap = -1;
+        selectionEditorRow = selectionOverviewGap = -1;
         otherHeaderRow = -1;
         mediaSoundSectionRow = -1;
         otherSectionRow = -1;
@@ -5512,6 +5522,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             chatHeaderPreviewGap = rowCount++;
             composerPreviewRow = rowCount++;
             composerPreviewGap = rowCount++;
+            selectionEditorRow = rowCount++;
+            selectionOverviewGap = rowCount++;
 
             // The chat-list editor owns its layout and swipe controls.
             chatListRow = rowCount++;
@@ -6094,6 +6106,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 openSimplePreviewEditor(2);
             } else if (position == cameraEditorRow && currentType == THEME_TYPE_BASIC) {
                 openSimplePreviewEditor(3);
+            } else if (position == selectionEditorRow && currentType == THEME_TYPE_BASIC) {
+                openSimplePreviewEditor(5);
             } else if (position == mediaPickerEditorRow && currentType == THEME_TYPE_BASIC) {
                 openSimplePreviewEditor(4);
             } else if (position == chatListRow && currentType == THEME_TYPE_BASIC) {
@@ -8228,7 +8242,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final static int TYPE_APP_ICON = 20;
         private final static int TYPE_CHOOSE_COLOR = 21;
         private final static int TYPE_CHAT_APPEARANCE_PREVIEW = 24;
-        private final static int TYPE_CHAT_HEADER_PREVIEW = 43, TYPE_COMPOSER_PREVIEW = 44, TYPE_LOGIC_TRANSITIONS = 45;
+        private final static int TYPE_CHAT_HEADER_PREVIEW = 43, TYPE_COMPOSER_PREVIEW = 44, TYPE_LOGIC_TRANSITIONS = 45, TYPE_SELECTION_PREVIEW = 46;
         private final static int TYPE_THEME_EDITOR_BUTTON = 25;
         private final static int TYPE_ORIGRAM_CHAT_LIST_PREVIEW = 27;
         private final static int TYPE_ORIGRAM_MENU_PREVIEW = 28;
@@ -8257,7 +8271,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     type == TYPE_TEXT_PREFERENCE || type == 18 || type == TYPE_APP_ICON || type == TYPE_CHOOSE_COLOR ||
                     type == TYPE_CHAT_APPEARANCE_PREVIEW || type == TYPE_CHAT_HEADER_PREVIEW || type == TYPE_COMPOSER_PREVIEW || type == TYPE_ORIGRAM_MENU_PREVIEW || type == TYPE_APPEARANCE_ASSETS_PREVIEW ||
                     type == TYPE_LOGIC_TOGGLE || type == TYPE_LOGIC_DROPDOWN || type == TYPE_LOGIC_TRANSITIONS || type == TYPE_LOGIC_BROWSER || type == TYPE_UTILITY_SPEECH ||
-                    type >= TYPE_INTERFACE_HEADER && type <= TYPE_INTERFACE_MEDIA_PICKER;
+                    type == TYPE_SELECTION_PREVIEW || type >= TYPE_INTERFACE_HEADER && type <= TYPE_INTERFACE_MEDIA_PICKER;
         }
 
         private void showOptionsForTheme(Theme.ThemeInfo themeInfo, View anchor) {
@@ -8387,8 +8401,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case TYPE_INTERFACE_TABS:
                 case TYPE_INTERFACE_DRAWER:
                 case TYPE_INTERFACE_CAMERA:
-                case TYPE_INTERFACE_MEDIA_PICKER: {
-                    final int kind = viewType - TYPE_INTERFACE_HEADER;
+                case TYPE_INTERFACE_MEDIA_PICKER:
+                case TYPE_SELECTION_PREVIEW: {
+                    final int kind = viewType == TYPE_SELECTION_PREVIEW ? 5 : viewType - TYPE_INTERFACE_HEADER;
                     InterfaceOverviewSample preview = new InterfaceOverviewSample(mContext, kind);
                     view = new PersonalizationPreviewCell(mContext, interfaceOverviewTitle(kind), preview, () -> openInterfaceOverview(kind));
                     break;
@@ -8742,6 +8757,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case TYPE_INTERFACE_DRAWER:
                 case TYPE_INTERFACE_CAMERA:
                 case TYPE_INTERFACE_MEDIA_PICKER:
+                case TYPE_SELECTION_PREVIEW:
                     ((InterfaceOverviewSample) previewContent(holder)).refresh();
                     break;
                 case TYPE_APPEARANCE_ASSETS_PREVIEW:
@@ -9129,7 +9145,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (currentType == THEME_TYPE_BASIC) {
                 if (position == chatHeaderPreviewRow) return TYPE_CHAT_HEADER_PREVIEW;
                 if (position == composerPreviewRow) return TYPE_COMPOSER_PREVIEW;
-                if (position == chatHeaderPreviewGap || position == composerPreviewGap) return TYPE_SHADOW;
+                if (position == selectionEditorRow) return TYPE_SELECTION_PREVIEW;
+                if (position == chatHeaderPreviewGap || position == composerPreviewGap || position == selectionOverviewGap) return TYPE_SHADOW;
                 if (position == chatListHeaderEditorRow) return TYPE_INTERFACE_HEADER;
                 if (position == mainTabsEditorRow) return TYPE_INTERFACE_TABS;
                 if (position == drawerEditorRow) return TYPE_INTERFACE_DRAWER;
