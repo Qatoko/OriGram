@@ -147,6 +147,7 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
             oriGramSecondaryArrow = new ImageView(getContext());
             oriGramSecondaryArrow.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             oriGramSecondaryArrow.setImageResource(R.drawable.msg_arrowright);
+            oriGramSecondaryArrow.setScaleX(-1f);
             oriGramSecondaryArrow.setPadding(dp(5), 0, dp(5), 0);
             oriGramSecondaryArrow.setColorFilter(iconColor, PorterDuff.Mode.SRC_IN);
             oriGramSecondaryArrow.setBackground(Theme.createSelectorDrawable(Theme.multAlpha(textColor, .12f), 2));
