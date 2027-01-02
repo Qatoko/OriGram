@@ -339,6 +339,66 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         return offer != null && !offer.commit.equals(prefs().getString("hidden_update_commit", ""));
     }
 
+    // Shared badge for navigation buttons that are not GlassTabViews.
+    private static final java.util.WeakHashMap<android.view.View, NavigationBadge> navigationBadges = new java.util.WeakHashMap<>();
+    private static final android.view.View.OnLayoutChangeListener badgeLayout = (v, l, t, right, bottom, ol, ot, oright, obottom) -> {
+        NavigationBadge badge = navigationBadges.get(v);
+        if (badge != null) badge.place(v);
+    };
+
+    private static final class NavigationBadge extends android.graphics.drawable.Drawable {
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private int color;
+
+        void place(android.view.View view) {
+            int size = dp(15);
+            int right = view.getWidth() - dp(2);
+            int top = dp(2);
+            setBounds(right - size, top, right, top + size);
+        }
+
+        @Override public void draw(android.graphics.Canvas canvas) {
+            android.graphics.Rect bounds = getBounds();
+            if (bounds.isEmpty()) return;
+            paint.setColor(color);
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            canvas.drawCircle(bounds.exactCenterX(), bounds.exactCenterY(), bounds.width() / 2f, paint);
+            paint.setColor(android.graphics.Color.WHITE);
+            paint.setTypeface(AndroidUtilities.bold());
+            paint.setTextSize(dp(11));
+            paint.setTextAlign(android.graphics.Paint.Align.CENTER);
+            canvas.drawText("!", bounds.exactCenterX(),
+                    bounds.exactCenterY() - (paint.ascent() + paint.descent()) / 2f, paint);
+        }
+
+        @Override public void setAlpha(int alpha) {}
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) {}
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
+    /** Do not replace the target's icon, ripple, background or click listener. */
+    public static void setNavigationBadge(android.view.View target, boolean visible, Theme.ResourcesProvider provider) {
+        if (target == null) return;
+        NavigationBadge badge = navigationBadges.get(target);
+        if (!visible) {
+            if (badge != null) {
+                target.getOverlay().remove(badge);
+                target.removeOnLayoutChangeListener(badgeLayout);
+                navigationBadges.remove(target);
+            }
+            return;
+        }
+        if (badge == null) {
+            badge = new NavigationBadge();
+            navigationBadges.put(target, badge);
+            target.getOverlay().add(badge);
+            target.addOnLayoutChangeListener(badgeLayout);
+        }
+        badge.color = Theme.getColor(Theme.key_telegram_color, provider);
+        badge.place(target);
+        badge.invalidateSelf();
+    }
+
     public static boolean hasUnseenUpdate(int account) {
         // A verified, ready APK is a separate event from discovering its version.
         // A ready APK deserves its own badge, independently of discovery.
