@@ -3422,6 +3422,7 @@ public class ChatActivity extends BaseFragment implements
             .add(NotificationCenter.messagesDeleted)
             .add(NotificationCenter.historyCleared)
             .add(NotificationCenter.messageReceivedByServer)
+            .add(NotificationCenter.oriGramPendingEditPreviewChanged)
             .add(NotificationCenter.messageReceivedByAck)
             .add(NotificationCenter.messageSendError)
             .add(NotificationCenter.chatInfoDidLoad)
@@ -24955,7 +24956,18 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void didReceivedNotification(int id, int account, final Object... args) {
-        if (id == NotificationCenter.messagesDidLoad) {
+        if (id == NotificationCenter.oriGramPendingEditPreviewChanged) {
+            if (account == currentAccount && (Long) args[0] == dialog_id && chatMode == MODE_DEFAULT) {
+                final int localId = (Integer) args[1];
+                final MessageObject source = messagesDict[0].get(localId);
+                final MessageObject preview = getSendMessagesHelper().oriGramGetPendingEditPreview(source, localId, (Long) args[2]);
+                if (preview != null) {
+                    ArrayList<MessageObject> rows = new ArrayList<>();
+                    rows.add(preview);
+                    replaceMessageObjects(rows, 0, false);
+                }
+            }
+        } else if (id == NotificationCenter.messagesDidLoad) {
             didReceivedNotification_messagesDidLoad(id, account, args);
         } else {
             didReceivedNotification2(id, account, args);
@@ -25619,6 +25631,10 @@ public class ChatActivity extends BaseFragment implements
             }
             if (oldMessage == null && oldMessagesDict != null) {
                 oldMessage = oldMessagesDict.get(messageId);
+            }
+            if (loadIndex == 0 && messageId < 0 && chatMode == MODE_DEFAULT) {
+                final MessageObject preview = getSendMessagesHelper().oriGramGetPendingEditPreview(obj, messageId, obj.messageOwner.random_id);
+                if (preview != null) obj = preview;
             }
             messagesDict[loadIndex].put(messageId, obj);
             ArrayList<MessageObject> dayArray = messagesByDays.get(obj.dateKey);
@@ -26949,6 +26965,7 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
             if (obj != null) {
+                final long oriGramEditRandomId = obj.messageOwner.random_id;
                 checkChecksHint();
                 if (obj.shouldRemoveVideoEditedInfo) {
                     obj.videoEditedInfo = null;
@@ -27019,6 +27036,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                     TLGen_MessageFwdHeader fwdHeader = obj.messageOwner.fwd_from;
                     obj.messageOwner = newMsgObj;
+                    obj.oriGramPendingEditPreview = false;
                     if (fwdHeader != null && newMsgObj.fwd_from != null && !TextUtils.isEmpty(newMsgObj.fwd_from.from_name)) {
                         obj.messageOwner.fwd_from = fwdHeader;
                         obj.isOutOwnerCached = null;
@@ -27049,7 +27067,14 @@ public class ChatActivity extends BaseFragment implements
                 if (currentEncryptedChat == null && chatMode != MODE_QUICK_REPLIES) {
                     getMediaDataController().loadReplyMessagesForMessages(messArr, dialog_id, chatMode, 0, null, classGuid, null);
                 }
-                if (chatAdapter != null) {
+                final MessageObject oriGramPreview = chatMode == MODE_DEFAULT && newMsgObj != null
+                        ? getSendMessagesHelper().oriGramGetPendingEditPreview(obj, msgId, oriGramEditRandomId) : null;
+                if (oriGramPreview != null) {
+                    ArrayList<MessageObject> rows = new ArrayList<>();
+                    rows.add(oriGramPreview);
+                    replaceMessageObjects(rows, 0, false);
+                    obj = oriGramPreview;
+                } else if (chatAdapter != null) {
                     ChatMessageCell cell = null;
                     for (int i = 0; i < chatListView.getChildCount(); ++i) {
                         View child = chatListView.getChildAt(i);
@@ -27107,6 +27132,16 @@ public class ChatActivity extends BaseFragment implements
                 obj = findDetachedUnsentMessage(msgId);
             }
             if (obj != null) {
+                if (obj.oriGramPendingEditPreview) {
+                    final MessageObject original = getSendMessagesHelper().oriGramGetPendingEditOriginal(obj);
+                    if (original != null) {
+                        original.messageOwner.send_state = MessageObject.MESSAGE_SEND_STATE_SEND_ERROR;
+                        ArrayList<MessageObject> rows = new ArrayList<>();
+                        rows.add(original);
+                        replaceMessageObjects(rows, 0, false);
+                        obj = original;
+                    }
+                }
                 obj.messageOwner.send_state = MessageObject.MESSAGE_SEND_STATE_SEND_ERROR;
                 updateVisibleRows();
             }
@@ -31505,6 +31540,11 @@ public class ChatActivity extends BaseFragment implements
         LongSparseArray<MessageObject.GroupedMessages> newGroups = null;
         for (int a = 0; a < messageObjects.size(); a++) {
             MessageObject messageObject = messageObjects.get(a);
+            if (loadIndex == 0 && chatMode == MODE_DEFAULT && messageObject.getId() < 0) {
+                final MessageObject preview = getSendMessagesHelper().oriGramGetPendingEditPreview(messageObject,
+                        messageObject.getId(), messageObject.messageOwner.random_id);
+                if (preview != null) messageObject = preview;
+            }
 
             MessageObject pinnedOld = pinnedMessageObjects.get(messageObject.getId());
             if (pinnedOld != null) {
