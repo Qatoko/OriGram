@@ -5148,20 +5148,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 OriGramPreviewLayout.OverviewViewport viewport = new OriGramPreviewLayout.OverviewViewport(
                         context, () -> previewSettingsBackground == null);
                 anchor = viewport;
-                if (preview instanceof ThemePreviewMessagesCell) {
-                    OriGramPreviewLayout.WallpaperCard card = new OriGramPreviewLayout.WallpaperCard(context);
-                    card.addView(preview, new FrameLayout.LayoutParams(-1, -2));
-                    viewport.roundOverview(12);
-                    viewport.addView(card, new ScrollView.LayoutParams(-1, -2));
-                    addView(viewport, OriGramPreviewLayout.wallpaperCardParams());
-                } else {
-                    OriGramPreviewLayout.WallpaperCard card = new OriGramPreviewLayout.WallpaperCard(context);
-                    card.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
-                    card.addView(preview, new FrameLayout.LayoutParams(-1, -2));
-                    viewport.roundOverview(12);
-                    viewport.addView(card, new ScrollView.LayoutParams(-1, -2));
-                    addView(viewport, OriGramPreviewLayout.wallpaperCardParams());
+                // The outer section and its sample must be distinct surfaces.
+                // Wallpaper samples already supply their own background.
+                OriGramPreviewLayout.WallpaperCard card = new OriGramPreviewLayout.WallpaperCard(context);
+                if (!(preview instanceof ThemePreviewMessagesCell)) {
+                    card.setBackgroundColor(OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider()));
                 }
+                card.addView(preview, new FrameLayout.LayoutParams(-1, -2));
+                viewport.roundOverview(12);
+                viewport.addView(card, new ScrollView.LayoutParams(-1, -2));
+                addView(viewport, OriGramPreviewLayout.wallpaperCardParams());
             }
         }
     }
