@@ -1769,9 +1769,16 @@ public class MessagesStorage extends BaseController {
                             case SendMessagesHelper.ORIGRAM_PENDING_CAPTION_TASK: {
                                 try {
                                     final int version = data.readInt32(true);
-                                    if (version != 1) break;
+                                    if (version != 1 && version != 2) break;
                                     final long dialogId = data.readInt64(true);
                                     final long randomId = data.readInt64(true);
+                                    if (version == 2) {
+                                        final byte[] payload = data.readByteArray(true);
+                                        restoreOriGramEditTarget(dialogId, randomId, message ->
+                                                getSendMessagesHelper().oriGramRestorePendingAssets(
+                                                        taskId, dialogId, randomId, payload, message));
+                                        break;
+                                    }
                                     final boolean noWebpage = data.readBool(true);
                                     final String original = data.readString(true);
                                     final byte[] originalEntities = data.readByteArray(true);
@@ -1801,6 +1808,13 @@ public class MessagesStorage extends BaseController {
     private void restoreOriGramCaptionTask(long taskId, long dialogId, long randomId,
             boolean noWebpage, String original, byte[] originalEntities,
             String caption, byte[] entities) {
+        restoreOriGramEditTarget(dialogId, randomId, message ->
+                getSendMessagesHelper().oriGramRestorePendingCaption(taskId, dialogId, randomId,
+                        noWebpage, original, originalEntities, caption, entities, message));
+    }
+
+    private void restoreOriGramEditTarget(long dialogId, long randomId,
+            Utilities.Callback<TLRPC.Message> ready) {
         SQLiteCursor row = null;
         try {
             row = database.queryFinalized(
@@ -1838,8 +1852,7 @@ public class MessagesStorage extends BaseController {
             AndroidUtilities.runOnUIThread(() -> {
                 getMessagesController().putUsers(users, true);
                 getMessagesController().putChats(chats, true);
-                getSendMessagesHelper().oriGramRestorePendingCaption(taskId, dialogId, randomId,
-                        noWebpage, original, originalEntities, caption, entities, message);
+                getSendMessagesHelper().oriGramVerifyRecoveredEditTarget(message, ready);
             });
         } catch (Exception e) {
             checkSQLException(e);
