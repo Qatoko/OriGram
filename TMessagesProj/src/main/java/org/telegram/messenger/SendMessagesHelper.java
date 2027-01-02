@@ -1725,6 +1725,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public boolean retrySendMessage(MessageObject messageObject, boolean unsent, long payStars) {
+        if (messageObject.oriGramPendingEditPreview) {
+            // Retry the original request, not the optimistic attachment/text.
+            final MessageObject original = oriGramGetPendingEditOriginal(messageObject);
+            return original != null && retrySendMessage(original, unsent, payStars);
+        }
         if (messageObject.getId() >= 0) {
             if (messageObject.isEditing()) {
                 editMessage(messageObject, null, null, null, null, null, null, true, messageObject.hasMediaSpoilers(), messageObject);
@@ -7782,6 +7787,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     private static final class OriGramPendingEdit {
         final long randomId;
         final long dialogId;
+        final int localId;
+        TLRPC.Message originalMessage;
+        Utilities.Callback<TLRPC.Message> previewEdit;
         final String originalText;
         final byte[] originalEntities;
         final boolean noWebpage;
@@ -7803,6 +7811,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         OriGramPendingEdit(MessageObject object, boolean noWebpage) {
             randomId = object.messageOwner.random_id;
             dialogId = object.getDialogId();
+            localId = object.getId();
+            originalMessage = object.messageOwner;
             originalText = object.messageOwner.message == null ? "" : object.messageOwner.message;
             originalEntities = oriGramEntitySignature(object.messageOwner.entities);
             this.noWebpage = noWebpage;
@@ -7857,7 +7867,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     private OriGramPendingEdit oriGramRegisterPendingEdit(MessageObject object, boolean noWebpage) {
-        if (!oriGramEligiblePendingEdit(object)) return null;
+        if (!oriGramEligiblePendingEdit(object) || object.oriGramPendingEditPreview) return null;
         final long randomId = object.messageOwner.random_id;
         OriGramPendingEdit state = oriGramPendingEdits.get(randomId);
         if (state == null) {
@@ -7866,8 +7876,152 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
         if (state.dialogId != object.getDialogId() || state.cancelled) return null;
         state.source = new java.lang.ref.WeakReference<>(object);
+        state.originalMessage = object.messageOwner;
         oriGramOpenedEdits.put(object, state);
+        if (state.submitted && state.previewEdit != null) {
+            final OriGramPendingEdit pending = state;
+            AndroidUtilities.runOnUIThread(() -> oriGramNotifyPendingEditPreview(pending));
+        }
         return state;
+    }
+
+    // The send request and its storage row remain untouched. Only ChatActivity
+    // receives this detached representation, keyed by the original random ID.
+    private void oriGramNotifyPendingEditPreview(OriGramPendingEdit state) {
+        if (state.previewEdit != null && !state.cancelled && state.serverId <= 0
+                && oriGramPendingEdits.get(state.randomId) == state) {
+            getNotificationCenter().postNotificationName(NotificationCenter.oriGramPendingEditPreviewChanged,
+                    state.dialogId, state.localId, state.randomId);
+        }
+    }
+
+    public MessageObject oriGramGetPendingEditPreview(MessageObject source, int localId, long randomId) {
+        if (source == null || source.messageOwner == null || source.oriGramPendingEditPreview
+                || source.isSendError() || source.currentAccount != currentAccount
+                || Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) return null;
+        final OriGramPendingEdit state = oriGramPendingEdits.get(randomId);
+        if (state == null || state.cancelled || !state.submitted || state.previewEdit == null
+                || state.dialogId != source.getDialogId() || state.localId != localId) return null;
+        final TLRPC.Message original = source.messageOwner;
+        final SerializedData data = new SerializedData(oriGramSerializeEditObject(original));
+        try {
+            final TLRPC.Message copy = TLRPC.Message.TLdeserialize(data, data.readInt32(true), true);
+            if (copy == null) return null;
+            copy.random_id = randomId;
+            copy.dialog_id = state.dialogId;
+            copy.local_id = original.local_id;
+            copy.send_state = original.send_state;
+            copy.unread = original.unread;
+            copy.attachPath = original.attachPath;
+            copy.params = original.params == null ? null : new HashMap<>(original.params);
+            state.previewEdit.run(copy);
+            final MessageObject preview = new MessageObject(currentAccount, copy, source.replyMessageObject, true, true);
+            preview.oriGramPendingEditPreview = true;
+            preview.copyStableParams(source);
+            preview.forceUpdate = true;
+            return preview;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
+        } finally {
+            data.cleanup();
+        }
+    }
+
+    public MessageObject oriGramGetPendingEditOriginal(MessageObject preview) {
+        if (preview == null || !preview.oriGramPendingEditPreview || preview.getId() >= 0) return null;
+        final OriGramPendingEdit state = oriGramPendingEdits.get(preview.messageOwner.random_id);
+        if (state == null || state.cancelled || state.dialogId != preview.getDialogId()
+                || state.originalMessage == null || state.originalMessage.id != preview.getId()) return null;
+        final MessageObject source = state.source.get();
+        if (source != null && !source.oriGramPendingEditPreview && source.messageOwner == state.originalMessage) return source;
+        return new MessageObject(currentAccount, state.originalMessage, preview.replyMessageObject, true, true);
+    }
+
+    private void oriGramSetCaptionPreview(OriGramPendingEdit state, String caption, ArrayList<TLRPC.MessageEntity> entities) {
+        final byte[] signature = oriGramEntitySignature(entities);
+        state.previewEdit = copy -> {
+            copy.message = caption;
+            copy.entities = oriGramReadCaptionEntities(signature);
+            if (copy.entities == null) copy.entities = new ArrayList<>();
+            if (copy.entities.isEmpty()) copy.flags &= ~TLRPC.MESSAGE_FLAG_HAS_ENTITIES;
+            else copy.flags |= TLRPC.MESSAGE_FLAG_HAS_ENTITIES;
+        };
+    }
+
+    private void oriGramSetMediaPreview(OriGramPendingEdit state, TLRPC.TL_photo photo,
+            TLRPC.TL_document document, VideoEditedInfo videoInfo, String path, TLRPC.PhotoSize cover,
+            HashMap<String, String> params, boolean spoiler, String caption, ArrayList<TLRPC.MessageEntity> entities) {
+        try {
+            final TLRPC.MessageMedia media;
+            String attachPath = path;
+            if (photo != null) {
+                media = new TLRPC.TL_messageMediaPhoto();
+                media.photo = photo;
+                if (TextUtils.isEmpty(path) || !path.startsWith("http")) {
+                    final TLRPC.PhotoSize size = photo.sizes.get(photo.sizes.size() - 1);
+                    if (size.location != null) attachPath = getFileLoader().getPathToAttach(size.location, true).toString();
+                }
+            } else {
+                media = new TLRPC.TL_messageMediaDocument();
+                media.document = document;
+                if (cover instanceof ImageLoader.PhotoSizeFromPhoto) {
+                    media.video_cover = ((ImageLoader.PhotoSizeFromPhoto) cover).photo;
+                } else if (cover != null) {
+                    final TLRPC.TL_photo coverPhoto = new TLRPC.TL_photo();
+                    coverPhoto.date = getConnectionsManager().getCurrentTime();
+                    coverPhoto.sizes.add(cover);
+                    coverPhoto.file_reference = new byte[0];
+                    media.video_cover = coverPhoto;
+                }
+                if (media.video_cover != null) media.flags |= 512;
+            }
+            media.flags |= 3;
+            media.spoiler = spoiler;
+            final byte[] encodedMedia = oriGramSerializeEditObject(media);
+            final byte[] signature = oriGramEntitySignature(entities);
+            final String previewPath = attachPath == null ? "" : attachPath;
+            final HashMap<String, String> previewParams = new HashMap<>(params);
+            if (videoInfo != null) previewParams.put("ve", videoInfo.getString());
+            state.previewEdit = copy -> {
+                final SerializedData input = new SerializedData(encodedMedia);
+                try {
+                    copy.media = TLRPC.MessageMedia.TLdeserialize(input, input.readInt32(true), true);
+                    if (copy.media == null) throw new IllegalStateException("Missing preview media");
+                } finally {
+                    input.cleanup();
+                }
+                copy.flags |= TLRPC.MESSAGE_FLAG_HAS_MEDIA;
+                copy.message = caption;
+                copy.entities = oriGramReadCaptionEntities(signature);
+                if (copy.entities == null) copy.entities = new ArrayList<>();
+                if (copy.entities.isEmpty()) copy.flags &= ~TLRPC.MESSAGE_FLAG_HAS_ENTITIES;
+                else copy.flags |= TLRPC.MESSAGE_FLAG_HAS_ENTITIES;
+                copy.attachPath = previewPath;
+                copy.params = new HashMap<>(previewParams);
+            };
+        } catch (Exception e) {
+            // A preview failure must never cancel an accepted edit.
+            FileLog.e(e);
+        }
+    }
+
+    private void oriGramSetArticlePreview(OriGramPendingEdit state, TLGen_RichMessage rich) {
+        try {
+            final byte[] encoded = oriGramSerializeEditObject(rich);
+            state.previewEdit = copy -> {
+                final SerializedData input = new SerializedData(encoded);
+                try {
+                    copy.rich_message = TLGen_RichMessage.TLdeserialize(input, input.readInt32(true), true);
+                    if (copy.rich_message == null) throw new IllegalStateException("Missing preview article");
+                    copy.flags2 |= TLObject.FLAG_13;
+                } finally {
+                    input.cleanup();
+                }
+            };
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
     }
 
     private boolean oriGramQueuePendingMedia(OriGramPendingEdit state, MessageObject selected,
@@ -7911,6 +8065,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             state.captionTaskId = taskId;
         }
         state.submitted = true;
+        oriGramSetMediaPreview(state, photo, document, videoInfo, path, cover, mediaParams, spoiler, text, entities);
         state.pendingMediaEdit = confirmed -> {
             confirmed.editingMessage = text;
             confirmed.editingMessageEntities = entities;
@@ -7920,6 +8075,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             oriGramRetireNativeEditTask(state, confirmed);
         };
         if (state.serverId > 0) oriGramDispatchPendingEdit(state);
+        else oriGramNotifyPendingEditPreview(state);
         return true;
     }
 
@@ -8122,6 +8278,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             final MessageObject live = existing.source.get();
             if (live != null) {
                 state.source = new java.lang.ref.WeakReference<>(live);
+                state.originalMessage = live.messageOwner;
                 oriGramOpenedEdits.put(live, state);
             }
             oriGramPendingEdits.remove(state.randomId);
@@ -8134,6 +8291,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             oriGramDispatchPendingEdit(state);
         } else {
             oriGramPendingEdits.put(state.randomId, state);
+            oriGramNotifyPendingEditPreview(state);
         }
     }
 
@@ -8261,6 +8419,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 }
                 if (coverKind == 1 && (cover.location == null
                         || !getFileLoader().getPathToAttach(cover.location, true).isFile())) return;
+                oriGramSetMediaPreview(state, photo, document, videoInfo, path, cover, params, spoiler, caption, entities);
                 state.pendingMediaEdit = confirmed -> {
                     confirmed.editingMessage = caption;
                     confirmed.editingMessageEntities = entities;
@@ -8289,6 +8448,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 }
                 if (message.id > 0 && message.edit_date != 0 || !java.util.Arrays.equals(originalHash,
                         java.security.MessageDigest.getInstance("SHA-256").digest(current))) return;
+                oriGramSetArticlePreview(state, edited);
                 state.pendingMediaEdit = confirmed -> editRichMessage(confirmed, edited, users, null, false, taskId);
             } else {
                 return;
@@ -8361,6 +8521,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         state.captionTaskId = taskId;
         state.editedText = caption;
         state.editedEntities = entities;
+        oriGramSetCaptionPreview(state, caption, entities);
         oriGramRestoreEditState(state, message);
     }
 
@@ -8400,6 +8561,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             state.pendingMediaEdit = null;
             final MessageObject confirmed = new MessageObject(currentAccount, state.confirmedMessage, true, true);
             edit.run(confirmed);
+            oriGramFinishPreviewHandoff(state, confirmed);
             return;
         }
         if (state.editedText == null || state.confirmedMessage == null) return;
@@ -8415,6 +8577,18 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         // Native editing queues its message write first. Only then retire the
         // journal entry; the regular retry pipeline now owns the edit.
         oriGramRetireNativeEditTask(state, confirmed);
+        oriGramFinishPreviewHandoff(state, confirmed);
+    }
+
+    private void oriGramFinishPreviewHandoff(OriGramPendingEdit state, MessageObject confirmed) {
+        if (state.previewEdit != null && !confirmed.isEditing()) {
+            // Native edit preparation rejected the change; show the actual row.
+            ArrayList<MessageObject> actual = new ArrayList<>();
+            actual.add(confirmed);
+            getNotificationCenter().postNotificationName(NotificationCenter.replaceMessagesObjects, state.dialogId, actual);
+        }
+        state.previewEdit = null;
+        state.originalMessage = null;
     }
 
     private DelayedMessage oriGramFindReorderableAlbum(MessageObject selected) {
@@ -8707,7 +8881,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         state.submitted = true;
         state.editedText = caption;
         state.editedEntities = edited;
+        oriGramSetCaptionPreview(state, caption, edited);
         if (state.serverId > 0) oriGramDispatchPendingEdit(state);
+        else oriGramNotifyPendingEditPreview(state);
         return true;
     }
 
@@ -10957,8 +11133,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             state.captionTaskId = taskId;
         }
         state.submitted = true;
+        oriGramSetArticlePreview(state, frozen);
         state.pendingMediaEdit = confirmed -> editRichMessage(confirmed, frozen, inputUsers, host.get(), false, state.captionTaskId);
         if (state.serverId > 0) oriGramDispatchPendingEdit(state);
+        else oriGramNotifyPendingEditPreview(state);
         return true;
     }
 
