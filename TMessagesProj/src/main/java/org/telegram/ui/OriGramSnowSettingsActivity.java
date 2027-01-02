@@ -206,8 +206,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         final boolean fog = kind == 5;
         final String label = text(EFFECT_LABELS[kind]);
         LinearLayout button = new LinearLayout(context);
-        button.setOrientation(LinearLayout.VERTICAL);
+        button.setOrientation(LinearLayout.HORIZONTAL);
         button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(4), 0, dp(10), 0);
         button.setClickable(true);
         button.setFocusable(true);
         button.setContentDescription(label);
@@ -233,15 +234,11 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             }
         };
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        button.addView(icon, new LinearLayout.LayoutParams(-1, -1));
-        TextView name = centered(context, label, 10, true, Theme.key_windowBackgroundWhiteBlackText);
+        button.addView(icon, new LinearLayout.LayoutParams(dp(34), -1));
+        TextView name = centered(context, label, 14, true, Theme.key_windowBackgroundWhiteBlackText);
         name.setSingleLine(true);
-        name.setEllipsize(TextUtils.TruncateAt.END);
         name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(3);
-        button.addView(name, lp);
-        name.setVisibility(View.GONE);
+        button.addView(name, new LinearLayout.LayoutParams(-2, -1));
         button.setOnClickListener(v -> onClick.run());
         return button;
     }
@@ -438,7 +435,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             updateInsets();
             int height = OriGramPreviewLayout.availableHeight(heightSpec, this);
-            int chrome = OriGramPreviewLayout.panelChrome(0);
+            int chrome = dp(OriGramPreviewLayout.HANDLE_DP + OriGramPreviewLayout.HEADER_DP);
             int minimumBody = panel.scroll.getPaddingBottom() + dp(44);
             int defaultCap = OriGramPreviewLayout.fitPreview(height,
                     Math.round(MeasureSpec.getSize(heightSpec) * .42f), chrome, minimumBody);
@@ -466,8 +463,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private final ScrollView scroll;
         private final View commonButton;
         private final OriGramPreviewEditor.ResetButton resetButton;
-        private final OriGramPreviewEditor.TitleView headerTitle;
-        private final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
+        private final OriGramPreviewEditor.HeaderTabScroll headerTabs;
         private boolean resetMode;
         private final OriGramPreviewBackground background;
         private View resetTarget;
@@ -519,18 +515,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             handle.setOnClickListener(v -> {});
             addView(handle, new LinearLayout.LayoutParams(-1, dp(OriGramPreviewLayout.HANDLE_DP)));
             FrameLayout header = new FrameLayout(context);
-            OriGramPreviewEditor.TitleView title = headerTitle = new OriGramPreviewEditor.TitleView(context);
-            title.setText(text("effects_title"));
-            title.setTextSize(20);
-            title.setGravity(Gravity.CENTER);
-            title.setTypeface(AndroidUtilities.bold());
-            title.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-            title.setCapsuleStyle(getResourceProvider());
-            FrameLayout.LayoutParams titleParams = new FrameLayout.LayoutParams(-1, dp(40), Gravity.CENTER);
-            titleParams.leftMargin = titleParams.rightMargin = dp(52);
-            title.setSingleLine(true);
-            title.setEllipsize(TextUtils.TruncateAt.END);
-            header.addView(title, titleParams);
             commonButton = new View(context) {
                 private final org.telegram.ui.Components.OriGramPressMotion pressMotion =
                         new org.telegram.ui.Components.OriGramPressMotion(this);
@@ -564,10 +548,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             commonButton.setContentDescription(text("effects_common"));
             commonButton.setClickable(true);
             commonButton.setFocusable(true);
-            commonButton.setOnClickListener(v -> switchEffect((pendingEffect >= 0 ? pendingEffect : current) == COMMON ? selectedEffect : COMMON));
-            OriGramPreviewEditor.styleHeaderCapsule(commonButton, getResourceProvider());
-            FrameLayout.LayoutParams commonParams = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-            header.addView(commonButton, commonParams);
             resetButton = new OriGramPreviewEditor.ResetButton(context, getResourceProvider());
             resetButton.setOnClickListener(v -> { if (bodyMorph != null) return; if (resetMode) setResetMode(false); else showResetMenu(); });
             resetButton.setVisibility(View.GONE);
@@ -578,15 +558,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             tabStrip = strip;
             strip.setOrientation(HORIZONTAL);
             strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-            stripSurface.setCornerRadius(dp(OriGramPreviewEditor.TAB_RADIUS));
-            // Same theme-aware contrast fallback as the Chats editor.
-            stripSurface.setColor(tabSurfaceColor());
-            strip.setBackground(stripSurface);
-            strip.setClipToOutline(true);
             strip.setPadding(dp(3), dp(3), dp(3), dp(3));
-            LinearLayout.LayoutParams stripParams = new LinearLayout.LayoutParams(-1, dp(OriGramPreviewEditor.TAB_HEIGHT));
-            stripParams.bottomMargin = dp(OriGramPreviewLayout.TAB_BOTTOM_DP);
-            addView(strip, stripParams);
+            headerTabs = new OriGramPreviewEditor.HeaderTabScroll(strip, getResourceProvider());
+            header.addView(headerTabs, new FrameLayout.LayoutParams(-1, dp(OriGramPreviewEditor.TAB_HEIGHT), Gravity.CENTER_VERTICAL));
             for (int i = 0; i < tabs.length; i++) {
                 final int kind = i;
                 tabs[i] = weatherButton(context, i, () -> {
@@ -602,10 +576,15 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                         }
                     } else switchEffect(kind);
                 });
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1f);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -1, 1f);
                 if (i > 0) params.leftMargin = dp(2);
                 strip.addView(tabs[i], params);
             }
+            LinearLayout commonTab = OriGramPreviewEditor.headerTab(commonButton, text("effects_common"),
+                    () -> switchEffect((pendingEffect >= 0 ? pendingEffect : current) == COMMON ? selectedEffect : COMMON));
+            LinearLayout.LayoutParams commonParams = new LinearLayout.LayoutParams(-2, -1, 1f);
+            commonParams.leftMargin = dp(2);
+            strip.addView(commonTab, commonParams);
             scroll = new OriGramSheetMotion.AnimatedScrollView(context) {
                 @Override protected void dispatchDraw(Canvas canvas) {
                     if (bodyMorph == null) {
@@ -653,8 +632,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             scroll.setClipToPadding(false);
             scroll.setVerticalScrollBarEnabled(false);
             addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-            floatHeadersAboveBody(scroll, scroll, dp(OriGramPreviewLayout.HEADER_DP
-                    + OriGramPreviewEditor.TAB_HEIGHT + OriGramPreviewLayout.TAB_BOTTOM_DP), header, strip);
+            floatHeaderAboveScroll(header, scroll, dp(OriGramPreviewLayout.HEADER_DP));
             installHeaderGlass(getResourceProvider());
             setResetHold((x, y) -> {
                 View control = findResetTarget(scroll, x, y);
@@ -720,8 +698,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private void updateHeader() {
             int target = pendingEffect >= 0 ? pendingEffect : current;
             if (target < 0) return;
-            titleMotion.show(headerTitle, resetMode ? text("effects_reset_hint") :
-                    text(target == COMMON ? "effects_common" : EFFECT_LABELS[target]), resetMode ? 15 : 20, target);
+            applyTabColorFrame();
             resetButton.setActive(resetMode);
         }
 
@@ -736,11 +713,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 host.surface.setColor(OriGramPreviewLayout.previewBackdropColor(getResourceProvider()));
                 host.surface.setAlpha(alpha);
             }
-            OriGramPreviewEditor.styleHeaderCapsule(tabStrip, getResourceProvider());
+            OriGramPreviewEditor.styleHeaderCapsule(headerTabs, getResourceProvider());
             if (scroll != null) org.telegram.ui.Components.OriGramSettingsCapsules.refreshGroups(scroll);
-            headerTitle.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-            headerTitle.setCapsuleStyle(getResourceProvider());
-            OriGramPreviewEditor.styleHeaderCapsule(commonButton, getResourceProvider());
             resetButton.updateColors();
             applyTabColorFrame();
         }
@@ -828,8 +802,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             tabStrip.invalidate();
             int normalText = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
             int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+            OriGramPreviewEditor.setHeaderTabLabel(commonButton,
+                    resetMode && (pendingEffect >= 0 ? pendingEffect : current) == COMMON ? text("effects_reset_hint") : text("effects_common"),
+                    androidx.core.graphics.ColorUtils.blendARGB(normalText, accent, commonFill));
             for (int i = 0; i < tabs.length; i++) {
-                ((TextView) tabs[i].getChildAt(1)).setTextColor(
+                int target = pendingEffect >= 0 ? pendingEffect : current;
+                OriGramPreviewEditor.setHeaderTabLabel(tabs[i].getChildAt(0),
+                        resetMode && target == i ? text("effects_reset_hint") : text(EFFECT_LABELS[i]),
                         androidx.core.graphics.ColorUtils.blendARGB(normalText, accent, selectionFill[i]));
                 tabs[i].getChildAt(0).setTag(effectFill[i]);
                 tabs[i].getChildAt(0).invalidate();
@@ -848,7 +827,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             // During a tab drag only the capsule follows the finger. Keep the
             // committed tab's accent until the new selection is released.
             int target = pendingEffect >= 0 ? pendingEffect : current;
-            tabStrip.select(target == COMMON ? -1 : target, !immediate);
+            tabStrip.select(target, !immediate);
             final float commonTo = target == COMMON ? 1f : 0f;
             final float[] selectionFrom = selectionFill.clone();
             final float[] selectionTo = new float[selectionFill.length];
@@ -1119,7 +1098,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             pendingEffect = -1;
             cancelBodyMorph();
             OriGramPreviewEditor.resetPage(scroll);
-            titleMotion.cancel(headerTitle);
             if (tabColorAnimator != null) { tabColorAnimator.cancel(); tabColorAnimator = null; }
             rememberEffectScroll();
             cancelEffectScrollRestore();
