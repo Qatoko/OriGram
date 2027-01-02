@@ -1,5 +1,6 @@
 {
   "en": {
+    "search_featured_emoji": "Search popular emoji packs",
     "search_full_chat": "Full chat",
     "search_matches_only": "Matches",
     "weather_placement": "Placement",
@@ -574,6 +575,7 @@
     "auto_delete_global_hint": "Applies to new chats you start."
   },
   "ru": {
+    "search_featured_emoji": "Поиск популярных эмодзи",
     "search_full_chat": "Весь чат",
     "search_matches_only": "Найденные",
     "weather_placement": "Расположение",
