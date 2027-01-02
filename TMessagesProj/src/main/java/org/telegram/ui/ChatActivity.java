@@ -1635,6 +1635,7 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_ORIGRAM_SAVE_TO_SAVED = 125;
     public final static int OPTION_ORIGRAM_SPEAK = 126;
     public final static int OPTION_ORIGRAM_SHOW_IN_CHAT = 127;
+    public final static int OPTION_ORIGRAM_REMOVE_PENDING_ALBUM_ITEM = 128;
 
     private final org.telegram.ui.Components.OriGramMessageSpeech oriGramMessageSpeech = new org.telegram.ui.Components.OriGramMessageSpeech();
     private final org.telegram.ui.Components.OriGramInlineActionPopup oriGramInlineActionPopup = new org.telegram.ui.Components.OriGramInlineActionPopup();
@@ -39338,6 +39339,13 @@ public class ChatActivity extends BaseFragment implements
                 oriGramConfirmBlockPrivatePeer(selectedObject);
                 break;
             }
+            case OPTION_ORIGRAM_REMOVE_PENDING_ALBUM_ITEM: {
+                if (!getSendMessagesHelper().oriGramRemoveUploadingAlbumItem(selectedObject)) {
+                    BulletinFactory.of(this).createErrorBulletin(
+                            org.telegram.messenger.OriGramSettingsStrings.ogText("upload_caption_expired")).show();
+                }
+                break;
+            }
             case OPTION_CANCEL_SENDING: {
                 if (selectedObject.isEditing() || selectedObject.isSending() && selectedObjectGroup == null) {
                     getSendMessagesHelper().cancelSendingMessage(selectedObject);
@@ -51073,6 +51081,12 @@ public class ChatActivity extends BaseFragment implements
                 items.add(LocaleController.getString(R.string.Edit));
                 options.add(OPTION_EDIT);
                 icons.add(R.drawable.msg_edit);
+            }
+            if (chatMode == MODE_DEFAULT && currentEncryptedChat == null
+                    && getSendMessagesHelper().oriGramCanRemoveUploadingAlbumItem(selectedObject)) {
+                items.add(LocaleController.getString(R.string.Remove));
+                options.add(OPTION_ORIGRAM_REMOVE_PENDING_ALBUM_ITEM);
+                icons.add(R.drawable.msg_delete);
             }
             items.add(LocaleController.getString(R.string.CancelSending));
             options.add(OPTION_CANCEL_SENDING);
