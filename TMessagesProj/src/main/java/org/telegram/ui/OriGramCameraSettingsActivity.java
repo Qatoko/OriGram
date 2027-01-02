@@ -427,6 +427,7 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         FrameLayout host = new FrameLayout(context);
         org.telegram.ui.Components.InstantCameraView2 preview =
                 org.telegram.ui.Components.InstantCameraView2.createSettingsPreview(context, provider);
+        preview.setSettingsOverview(true);
         host.addView(preview, new FrameLayout.LayoutParams(-1, dp(300)));
         return host;
     }
