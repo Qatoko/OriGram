@@ -11630,6 +11630,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     public boolean oriGramSendPreparedArticle(OriGramArticleUploadPlan plan, long peer, MessageObject replyToMsg,
             MessageObject replyToTopMsg, ChatActivity.ReplyQuote quote, boolean notify,
             SendMessageChatArguments arguments) {
+        return oriGramSendPreparedArticle(plan, peer, replyToMsg, replyToTopMsg, quote, notify, arguments, 0);
+    }
+
+    public boolean oriGramSendPreparedArticle(OriGramArticleUploadPlan plan, long peer, MessageObject replyToMsg,
+            MessageObject replyToTopMsg, ChatActivity.ReplyQuote quote, boolean notify,
+            SendMessageChatArguments arguments, long effectId) {
         if (plan == null || plan.rich == null || peer == 0 || DialogObject.isEncryptedDialog(peer)
                 || getMessagesController().getSendPaidMessagesStars(peer) > 0
                 || DialogObject.getMessagesStarsPrice(getMessagesController().isUserContactBlocked(peer)) > 0
@@ -11647,6 +11653,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             params.richMessageInputUsers = plan.getUsers();
             params.replyQuote = quote;
             params.sendMessageChatArguments = arguments;
+            params.effect_id = effectId;
             sendMessage(params);
             return params.oriGramQueuedArticleAccepted;
         } catch (Exception e) {

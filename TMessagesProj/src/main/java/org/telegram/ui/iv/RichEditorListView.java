@@ -96,6 +96,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         void onContentChanged();
         void onHistoryChanged();
         BaseFragment attachmentHost();
+        default void openNestedAttachment(Runnable open) { open.run(); }
         void onSlashSuggest(RichTextCell cell, String query);
         void onListScrolled(int dy);
         void onListLayoutUpdated();
@@ -5516,6 +5517,11 @@ public class RichEditorListView extends UniversalRecyclerView {
         final BaseFragment host = delegate.attachmentHost();
         if (host == null) return;
         if (initialLayoutType == 0) pendingInsertRow = findFocusedRow();
+        delegate.openNestedAttachment(() -> openAttachNow(allowedLayouts, initialLayoutType, target, original, host));
+    }
+
+    private void openAttachNow(int allowedLayouts, int initialLayoutType, BlockRow target, MediaUploadState original, BaseFragment host) {
+        if (!isAttachedToWindow() || host.getParentActivity() == null) return;
         final ChatAttachAlert alert = ChatAttachAlert.forArticle(getContext(), host, resourcesProvider, allowedLayouts);
         alert.setDelegate(new ChatAttachAlert.ChatAttachViewDelegate() {
             @Override
@@ -5525,7 +5531,11 @@ public class RichEditorListView extends UniversalRecyclerView {
                     return;
                 }
                 if (button == 7 || button == 8 || button == 4 && forceDocument) {
-                    if (!attachSelection(alert, target, original)) showArticleAttachmentError();
+                    if (!attachSelection(alert, target, original)) {
+                        alert.setButtonPressed(false);
+                        showArticleAttachmentError();
+                        return;
+                    }
                 }
                 pendingMediaRow = null;
                 alert.dismiss(true);

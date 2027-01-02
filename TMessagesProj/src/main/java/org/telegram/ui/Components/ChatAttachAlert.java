@@ -10695,7 +10695,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private float attachmentBottomFadeWeight(AttachAlertLayout layout) {
-        return layout.disableBottomFade() || (isOriGramChatAttachment() && usesUnifiedMediaSheet(layout)) ? 0f : 1f;
+        return layout == null || layout.disableBottomFade() || usesUnifiedMediaSheet(layout) ? 0f : 1f;
     }
 
     /** The panels' glass as they are now (translation and alpha applied) and the fades sized from them. */

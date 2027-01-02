@@ -91,6 +91,17 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     private static final int TOOLBAR_BOTTOM_INSET = 8 + 44 + 8;
     private ItemOptions menu;
     private AlertDialog discardPrompt;
+    private boolean oriGramArticlePreparing;
+    private int oriGramArticlePrepareGeneration;
+    private Runnable pendingNestedAttachment;
+    private final Runnable openNestedAttachment = this::runNestedAttachment;
+
+    private void runNestedAttachment() {
+        final Runnable next = pendingNestedAttachment;
+        pendingNestedAttachment = null;
+        if (next != null && isAttachedToWindow() && !parentAlert.isDismissed()
+                && parentAlert.getCurrentAttachLayout() == this && !oriGramArticlePreparing) next.run();
+    }
 
     private int currentItemTop;
     private int lockedItemTop = -1, automaticEdge = -1;
@@ -122,6 +133,30 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
             @Override public void onContentChanged() { updateSendButtonLoading(); updateSendButtonLocked(); scheduleLimitCheck(); }
             @Override public void onHistoryChanged() { updateHistoryButtons(); updateSendButtonLocked(); }
             @Override public BaseFragment attachmentHost() { return parentAlert.baseFragment; }
+            @Override public void openNestedAttachment(Runnable open) {
+                if (oriGramArticlePreparing || pendingNestedAttachment != null) return;
+                // Keep the host's IME animation in its own window. Opening
+                // another focusable dialog mid-resize steals its inset stream.
+                final boolean ime = keyboardVisible || parentAlert.isImeTargetVisible()
+                        || parentAlert.isKeyboardVisible();
+                final boolean emoji = emojiViewVisible || emojiSearchOpened;
+                final View focused = listView.findFocus();
+                if (emoji) hideEmojiPopup();
+                if (focused != null) {
+                    parentAlert.hideSoftInput(focused);
+                    requestFocus();
+                }
+                pendingNestedAttachment = open;
+                if (ime) {
+                    // The transition-end callback normally opens it. A bounded
+                    // fallback covers keyboards that never deliver an end event.
+                    postDelayed(openNestedAttachment, 420);
+                } else if (emoji) {
+                    postOnAnimation(openNestedAttachment);
+                } else {
+                    openNestedAttachment.run();
+                }
+            }
             @Override public void onSlashSuggest(RichTextCell cell, String query) {
                 if (commandSuggestions == null) {
                     commandSuggestions = new RichCommandSuggestions(anchor -> menu = ItemOptions.makeOptions(ChatAttachAlertRichLayout.this, resourcesProvider, anchor, false, false, true), resourcesProvider);
@@ -382,6 +417,9 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
 
     @Override
     public boolean onDismiss() {
+        if (oriGramArticlePreparing) return true;
+        pendingNestedAttachment = null;
+        removeCallbacks(openNestedAttachment);
         if (listView != null) {
             listView.clearContent();
         }
@@ -705,6 +743,12 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
 
     @Override
     public boolean onBackPressed() {
+        if (oriGramArticlePreparing) return true;
+        if (pendingNestedAttachment != null) {
+            pendingNestedAttachment = null;
+            removeCallbacks(openNestedAttachment);
+            return true;
+        }
         if (menu != null && menu.isShown()) {
             menu.dismiss();
             menu = null;
@@ -1121,10 +1165,15 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         keyboardVisible = parentAlert.isImeTargetVisible();
         layoutBottomPanels();
         updateToolbarTopOffset();
+        if (!keyboardVisible && pendingNestedAttachment != null) {
+            removeCallbacks(openNestedAttachment);
+            postOnAnimation(openNestedAttachment);
+        }
     }
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (oriGramArticlePreparing) return true;
         if (listView.ownsArticleMediaDragTouch(ev)) {
             cancelSharedBodyGesture(ev);
             if (listView.takeArticleMediaDragChildCancel()) {
@@ -1190,6 +1239,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent ev) {
+        if (oriGramArticlePreparing && ev.getKeyCode() != KeyEvent.KEYCODE_BACK) return true;
         if (ev.getAction() == KeyEvent.ACTION_DOWN && ev.getKeyCode() == KeyEvent.KEYCODE_S && ev.isCtrlPressed()) {
             saveDraftWithBulletin();
             return true;
@@ -1233,6 +1283,13 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
 
     @Override
     public void onHide() {
+        pendingNestedAttachment = null;
+        removeCallbacks(openNestedAttachment);
+        if (oriGramArticlePreparing) {
+            oriGramArticlePreparing = false;
+            ++oriGramArticlePrepareGeneration;
+            updateSendButtonLoading();
+        }
         // a move of the list goes on while the layout fades out (it stops once hidden)
         settledListTop = -1;
         if (commandSuggestions != null) commandSuggestions.hide();
@@ -1243,7 +1300,25 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         }
     }
 
+    private boolean oriGramCanQueueArticle() {
+        if (!(parentAlert.baseFragment instanceof ChatActivity)) return false;
+        final ChatActivity chat = (ChatActivity) parentAlert.baseFragment;
+        final SendMessageChatArguments args = chat.getMessageChatSendParams();
+        return !chat.isInScheduleMode() && chat.getSendMonoForumPeerId() == 0
+                && MessagesController.getInstance(currentAccount).richEditorAllowed()
+                && (args == null || args.welcomeMessageChatId == 0
+                && args.quickReplyShortcut == null && args.quickReplyShortcutId == 0);
+    }
+
+    private boolean oriGramArticleOffline() {
+        final int state = org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).getConnectionState();
+        return !org.telegram.messenger.ApplicationLoader.isNetworkOnline()
+                || state != org.telegram.tgnet.ConnectionsManager.ConnectionStateConnected
+                && state != org.telegram.tgnet.ConnectionsManager.ConnectionStateUpdating;
+    }
+
     public boolean sendSelectedItems(boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia) {
+        if (oriGramArticlePreparing) return true;
         if (isSendLocked()) {
             showConversionSheet();
             return false;
@@ -1251,12 +1326,22 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         if (!listView.hasAnyText()) {
             return false;
         }
-        if (listView.hasPendingUploads()) {
-            return false;
-        }
         if (!listView.isWithinLimits()) {
             updateSendButtonEnabled();
-            return false;
+            return true;
+        }
+        final boolean pending = listView.hasPendingUploads();
+        if (scheduleDate == 0 && oriGramCanQueueArticle() && (pending || oriGramArticleOffline())) {
+            if (listView.hasLocalArticlePreparation()) {
+                listView.showArticleLocalPreparation();
+            } else {
+                oriGramStageArticle(notify, effectId);
+            }
+            return true;
+        }
+        if (pending) {
+            listView.showArticleQueueUnavailable();
+            return true;
         }
         if (!MessagesController.getInstance(currentAccount).richEditorAllowed()) {
             // non-premium user with non-lossy content: send it as a simple message via the composer
@@ -1317,6 +1402,64 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         }
         parentAlert.dismiss(true);
         return true;
+    }
+
+    private void oriGramStageArticle(boolean notify, long effectId) {
+        final OriGramArticleUploadPlan snapshot = listView.capturePendingArticle();
+        if (snapshot == null) {
+            listView.showArticleQueueError(false);
+            return;
+        }
+        final ChatActivity chat = (ChatActivity) parentAlert.baseFragment;
+        final long dialogId = parentAlert.getDialogId();
+        final MessageObject reply = chat.getReplyMessage();
+        final MessageObject thread = chat.getThreadMessage();
+        final ChatActivity.ReplyQuote quote = chat.getReplyingQuote();
+        final SendMessageChatArguments args = chat.getMessageChatSendParams();
+        final int generation = ++oriGramArticlePrepareGeneration;
+        oriGramArticlePreparing = true;
+        if (emojiViewVisible || emojiSearchOpened) hideEmojiPopup();
+        final View focused = listView.findFocus();
+        if (focused != null) {
+            parentAlert.hideSoftInput(focused);
+            requestFocus();
+        }
+        updateSendButtonLoading();
+        Utilities.globalQueue.postRunnable(() -> {
+            OriGramArticleUploadPlan staged = null;
+            try {
+                staged = snapshot.stage();
+            } catch (Exception e) {
+                org.telegram.messenger.FileLog.e(e);
+            }
+            final OriGramArticleUploadPlan result = staged;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!oriGramArticlePreparing || generation != oriGramArticlePrepareGeneration) {
+                    if (result != null) Utilities.globalQueue.postRunnable(result::deleteStagedFiles);
+                    return;
+                }
+                oriGramArticlePreparing = false;
+                updateSendButtonLoading();
+                if (parentAlert.isDismissed() || parentAlert.getCurrentAttachLayout() != this) {
+                    if (result != null) Utilities.globalQueue.postRunnable(result::deleteStagedFiles);
+                    return;
+                }
+                if (result == null) {
+                    listView.showArticleQueueError(false);
+                    return;
+                }
+                final boolean accepted = AccountInstance.getInstance(currentAccount).getSendMessagesHelper()
+                        .oriGramSendPreparedArticle(result, dialogId, reply, thread, quote, notify, args, effectId);
+                if (!accepted) {
+                    Utilities.globalQueue.postRunnable(result::deleteStagedFiles);
+                    listView.showArticleQueueError(true);
+                    return;
+                }
+                final ChatActivityEnterView enterView = chat.getChatActivityEnterView();
+                if (enterView != null) enterView.onRichEditorSent(notify, 0, 0);
+                parentAlert.dismiss(true);
+            });
+        });
     }
 
     private MessageSendPreview messageSendPreview;
@@ -1459,7 +1602,8 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
 
     private void updateSendButtonLoading() {
         if (toolbar != null) {
-            toolbar.setSendLoading(listView.hasPendingUploads());
+            toolbar.setSendLoading(oriGramArticlePreparing || listView.hasLocalArticlePreparation()
+                    || listView.hasPendingUploads() && !oriGramCanQueueArticle());
         }
         updateSendButton(true);
     }
@@ -1502,19 +1646,26 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
+        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.didUpdateConnectionState);
         updateSendButtonLocked();
+        updateSendButtonLoading();
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
+        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.didUpdateConnectionState);
     }
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.currentUserPremiumStatusChanged) {
             updateSendButtonLocked();
+            updateSendButtonLoading();
+        } else if (id == NotificationCenter.didUpdateConnectionState && account == currentAccount && !oriGramArticlePreparing) {
+            if (!oriGramArticleOffline()) listView.retryDeferredArticleUploads();
+            updateSendButtonLoading();
         }
     }
 
@@ -1683,6 +1834,10 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
 
     @Override
     public void onDestroy() {
+        oriGramArticlePreparing = false;
+        ++oriGramArticlePrepareGeneration;
+        pendingNestedAttachment = null;
+        removeCallbacks(openNestedAttachment);
         if (discardPrompt != null) {
             if (discardPrompt.isShowing()) discardPrompt.dismiss();
             discardPrompt = null;
