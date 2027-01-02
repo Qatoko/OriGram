@@ -5083,9 +5083,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             updatePanelNavigationInset();
             int height = OriGramPreviewLayout.availableHeight(heightMeasureSpec, this);
-            minimumPanelHeight = Math.min(height, standaloneChatUi
-                    ? dp(OriGramPreviewLayout.HANDLE_DP + OriGramPreviewLayout.HEADER_DP) + panel.getPaddingBottom()
-                    : dp(OriGramPreviewLayout.HANDLE_DP + OriGramPreviewLayout.HEADER_DP) + panel.getPaddingBottom());
+            minimumPanelHeight = Math.min(height,
+                    dp(OriGramPreviewLayout.HANDLE_DP + OriGramPreviewLayout.HEADER_DP) + panel.getPaddingBottom());
             // Fixed header/composer editors need only their actual sample height.
             int minimumBody = settingsScroll.getPaddingBottom() + dp(44);
             int previewHeight = standaloneChatUi
