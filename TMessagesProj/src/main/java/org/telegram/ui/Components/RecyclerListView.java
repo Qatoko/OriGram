@@ -3781,10 +3781,12 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             bottomMargin = ((JoinToSendSettingsView) to).getBottomInfoMargin();
         }
 
+        // Match animated and forced sections: horizontal bounds belong to
+        // the list, not the first visible row (which may have inner margins).
         AndroidUtilities.rectTmp.set(
-            from.getLeft(),
+            getPaddingLeft() + sectionPadding,
             Math.max(sectionsEdgeTop(), top(from) - (hasAbove ? sectionRadius : 0)),
-            from.getRight(),
+            getWidth() - getPaddingRight() - sectionPadding,
             Math.min(sectionsEdgeBottom(), bottom(to) + (hasBelow ? sectionRadius : 0) - bottomMargin)
         );
         if (AndroidUtilities.rectTmp.bottom < AndroidUtilities.rectTmp.top) return;
