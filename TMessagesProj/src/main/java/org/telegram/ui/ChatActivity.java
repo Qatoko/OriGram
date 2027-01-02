@@ -5995,6 +5995,13 @@ public class ChatActivity extends BaseFragment implements
             }
 
             @Override
+            protected void onDetachedFromWindow() {
+                clearOriGramAlbumDrag();
+                oriGramAlbumDragOwnsTouch = oriGramAlbumDragCancelChild = false;
+                super.onDetachedFromWindow();
+            }
+
+            @Override
             public boolean dispatchTouchEvent(MotionEvent e) {
                 final int action = e.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN && oriGramAlbumDragOwnsTouch) {
