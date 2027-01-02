@@ -64,6 +64,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
+import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.tlgen.*;
@@ -2482,12 +2483,18 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         if (id == NotificationCenter.currentUserPremiumStatusChanged) {
             updateSendButtonLock();
             updatePremiumButtons();
+        } else if (id == NotificationCenter.didUpdateConnectionState && account == currentAccount && listView != null && !oriGramArticlePreparing) {
+            final int state = ConnectionsManager.getInstance(currentAccount).getConnectionState();
+            if (state == ConnectionsManager.ConnectionStateConnected || state == ConnectionsManager.ConnectionStateUpdating) {
+                listView.retryDeferredArticleUploads();
+            }
         }
     }
 
     @Override
     public boolean onFragmentCreate() {
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
+        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.didUpdateConnectionState);
         return super.onFragmentCreate();
     }
 
@@ -2498,6 +2505,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         oriGramArticlePreparing = false;
         ++oriGramArticlePrepareGeneration;
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
+        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.didUpdateConnectionState);
         if (!persistedDraftOnEnd) {
             persistDraft();
             persistedDraftOnEnd = true;
