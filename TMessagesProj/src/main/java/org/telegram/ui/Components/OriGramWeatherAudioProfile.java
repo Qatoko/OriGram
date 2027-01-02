@@ -7,6 +7,7 @@ import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.os.SystemClock;
+import android.util.Base64;
 import org.telegram.messenger.ApplicationLoader;
 
 import java.nio.ByteBuffer;
@@ -27,18 +28,51 @@ final class OriGramWeatherAudioProfile {
     });
     private static final ConcurrentHashMap<String, Profile> profiles = new ConcurrentHashMap<>();
     private static final java.util.Set<String> pending = ConcurrentHashMap.newKeySet();
-    private static final Profile FALLBACK = new Profile(1f, 0L, null, 0);
+    private static final Profile FALLBACK = new Profile(1f, 0L, null, 0, null);
     private static final ConcurrentHashMap<String, java.io.File[]> shortFiles=new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, java.io.File> loopFiles=new ConcurrentHashMap<>();
     // Bound the temporary PCM buffer to 16 MB; larger assets use the original.
     private static final int MAX_LOOP_SAMPLES=8000000;
     private static final class Profile {
         final float gain; final long onset; final float[] motion; final int duration;
-        Profile(float gain, long onset, float[] motion,int duration) { this.gain = gain; this.onset = onset; this.motion=motion;this.duration=duration; }
+        final byte[] peaks;
+        Profile(float gain, long onset, float[] motion, int duration, byte[] peaks) {
+            this.gain = gain;
+            this.onset = onset;
+            this.motion = motion;
+            this.duration = duration;
+            this.peaks = peaks;
+        }
     }
     private OriGramWeatherAudioProfile() {}
     static boolean ready(String file) { return profiles.containsKey(file); }
-    static float gain(String file) { Profile p = profiles.get(file); return p == null ? 1f : p.gain; }
+    static float gain(String file) {
+        // These effects are mastered together. Normalizing a long quiet decay
+        // raises the whole event to the volume ceiling, erasing size and force.
+        if (file.startsWith("near_")) return 1.14f;
+        if (file.startsWith("distant_")) return 1f;
+        if (file.startsWith("firework_bloom_")) return 1.55f;
+        if (file.startsWith("firework_rise_") || file.startsWith("water_tap_")) return 1f;
+        if (file.startsWith("ice_crack_")) return 1.12f;
+        Profile p = profiles.get(file);
+        return p == null ? 1f : p.gain;
+    }
+
+    private static final int PEAK_WINDOW_MS = 100;
+
+    // Include the adjacent windows for decoder latency and look-ahead. For
+    // loops use one steady estimate so a repeating bed cannot pump the mix.
+    static float peakAt(String file, long elapsedMs) {
+        Profile p = profiles.get(file);
+        if (p == null || p.peaks == null || p.peaks.length == 0) return 1f;
+        if (p.peaks.length == 1) return (p.peaks[0] & 255) / 255f;
+        int index = (int) (Math.max(0L, elapsedMs) / PEAK_WINDOW_MS);
+        int peak = 0;
+        for (int i = Math.max(0, index - 1); i <= index + 1 && i < p.peaks.length; i++) {
+            peak = Math.max(peak, p.peaks[i] & 255);
+        }
+        return peak / 255f;
+    }
     static long onset(String file) { Profile p = profiles.get(file); return p == null ? 0L : p.onset; }
     static float motionGain(String file,int positionMs) {
         Profile p=profiles.get(file);
@@ -171,7 +205,7 @@ final class OriGramWeatherAudioProfile {
         worker.execute(() -> {
             Profile profile = FALLBACK;
             try (AssetFileDescriptor fd = ApplicationLoader.applicationContext.getAssets().openFd(DIR + file + ".ogg")) {
-                SharedPreferences cache = ApplicationLoader.applicationContext.getSharedPreferences("origram_weather_calibration_v3", Context.MODE_PRIVATE);
+                SharedPreferences cache = ApplicationLoader.applicationContext.getSharedPreferences("origram_weather_calibration_v4", Context.MODE_PRIVATE);
                 String key = file + "_" + fd.getLength();
                 java.io.File dry=null,wet=null;
                 if(isShort(file)){
@@ -190,12 +224,19 @@ final class OriGramWeatherAudioProfile {
                         || duration==0 || (duration>0&&dry!=null&&dry.isFile()&&wet.isFile()))
                         &&(!isLoop(file)||(loopOut!=null&&loopOut.isFile()));
                 if (cached) {
-                    profile = new Profile(cache.getFloat(key + "_gain", 1f), cache.getLong(key + "_onset", 0L), decodeMotion(cache.getString(key+"_motion","")),Math.max(0,duration));
+                    profile = new Profile(cache.getFloat(key + "_gain", 1f), cache.getLong(key + "_onset", 0L),
+                            decodeMotion(cache.getString(key+"_motion","")), Math.max(0, duration),
+                            Base64.decode(cache.getString(key+"_peaks", ""), Base64.NO_WRAP));
                 } else {
                     Profile measured = analyze(fd, file,dry,wet,loopOut);
                     if (measured != null) {
                         profile = measured;
-                        cache.edit().putFloat(key + "_gain", profile.gain).putLong(key + "_onset", profile.onset).putString(key+"_motion",encodeMotion(profile.motion)).putInt(key+"_pcm_duration",profile.duration).apply();
+                        cache.edit().putFloat(key + "_gain", profile.gain)
+                                .putLong(key + "_onset", profile.onset)
+                                .putString(key+"_motion", encodeMotion(profile.motion))
+                                .putInt(key+"_pcm_duration", profile.duration)
+                                .putString(key+"_peaks", profile.peaks == null ? "" : Base64.encodeToString(profile.peaks, Base64.NO_WRAP))
+                                .apply();
                     }
                 }
                 if(profile.duration>0&&dry!=null&&dry.isFile()&&wet.isFile())shortFiles.put(file,new java.io.File[]{dry,wet});
@@ -231,6 +272,8 @@ final class OriGramWeatherAudioProfile {
             int window = Math.max(1, rate * channels / 50);
             int encoding = android.media.AudioFormat.ENCODING_PCM_16BIT;
             float[] rms = new float[6000]; // at most 120 seconds, 20 ms windows
+            final int windowsPerPeak = PEAK_WINDOW_MS / 20;
+            float[] peaks = new float[rms.length / windowsPerPeak];
             int count = 0, samples = 0;
             double sum = 0;
             float peak = 0f;
@@ -283,7 +326,10 @@ final class OriGramWeatherAudioProfile {
                         while (pcm.remaining() >= bytes && count < rms.length) {
                             float value = bytes == 4 ? pcm.getFloat() : pcm.getShort() / 32768f;
                             if (!Float.isFinite(value)) value = 0;
-                            peak = Math.max(peak, Math.abs(value));
+                            float magnitude = Math.abs(value);
+                            peak = Math.max(peak, magnitude);
+                            int block = count / windowsPerPeak;
+                            peaks[block] = Math.max(peaks[block], magnitude);
                             if(loopPcm!=null&&!loopInvalid){
                                 if(loopCount>=MAX_LOOP_SAMPLES){loopInvalid=true;loopPcm=null;}
                                 else {
@@ -335,16 +381,18 @@ final class OriGramWeatherAudioProfile {
             if (n == 0) return FALLBACK;
             java.util.Arrays.sort(audible, 0, n);
             float reference = audible[Math.min(n-1,(int)(n*(loop?.65f:.78f)))];
-            // Calibrate variations to the same category, not all sounds to
-            // the same loudness. Existing force/distance and underwater gain remain.
-            float target = thunder ? .24f : file.startsWith("fog_motion_") ? .12f
-                    : file.startsWith("frost_motion_") ? .15f : file.startsWith("rain_") ? .12f
-                    : file.startsWith("water_motion_") ? .17f : file.startsWith("leaf_motion_") ? .14f
-                    : file.startsWith("water_splash_") ? .20f : file.startsWith("water_tap_") ? .20f
-                    : file.startsWith("duck_squeak_") ? .17f : .19f;
-            // MediaPlayer volume cannot amplify beyond 1.0; the mixer has
-            // headroom before its final clamp, so do not cap correction at 1 here.
-            float gain=Math.max(.08f,Math.min(6f,target/Math.max(.001f,reference)));
+            // Keep the beds below nearby impacts and preserve force variation
+            // even for very sparse recordings such as falling snow.
+            float target = file.startsWith("fog_motion_") ? .085f
+                    : file.startsWith("frost_motion_") ? .075f : file.startsWith("rain_") ? .055f
+                    : file.startsWith("water_motion_") ? .095f : file.startsWith("leaf_motion_") ? .075f
+                    : file.startsWith("water_splash_") ? .14f : file.startsWith("duck_squeak_") ? .14f : .07f;
+            float ceiling = file.startsWith("rain_") ? 1.25f : file.startsWith("water_splash_") ? 1.95f : 1.5f;
+            float gain = Math.max(.08f, Math.min(ceiling, target / reference));
+            byte[] envelope = new byte[loop ? 1 : (count + windowsPerPeak - 1) / windowsPerPeak];
+            for (int i = 0; i < envelope.length; i++) {
+                envelope[i] = (byte) Math.ceil(255f * Math.min(1f, loop ? peak : peaks[i]));
+            }
             float[] motion=null;
             if(file.startsWith("water_motion_")) {
                 int blocks=(count+9)/10;
@@ -378,7 +426,7 @@ final class OriGramWeatherAudioProfile {
                     &&loopChannels>=1&&loopChannels<=2&&loopRate>=8000&&loopRate<=96000&&loopCount%loopChannels==0){
                 try{writeLoopWav(loopOut,loopPcm,loopCount,loopRate,loopChannels);}catch(Exception ignored){}
             }
-            return new Profile(gain,onset,motion,duration);
+            return new Profile(gain, onset, motion, duration, envelope);
         } finally {
             if (decoder != null) {
                 if (started) try { decoder.stop(); } catch (RuntimeException ignored) {}

@@ -89,7 +89,8 @@ public final class OriGramFireworksEngine {
     public static void resetOption(int i){setOption(i,DEFAULTS[i]);}
     public static void resetValue(int i){setValue(i,DEFAULT_VALUES[i]);}
     static void pause(){
-        if(nextAuto!=0) OriGramWeatherAudio.stopFireworks();
+        // During a host handoff cancel future cues but let audible bursts decay.
+        OriGramWeatherAudio.stopFireworks(enabled());
         for(Burst b:bursts)b.start=0;
         nextAuto=0;
     }

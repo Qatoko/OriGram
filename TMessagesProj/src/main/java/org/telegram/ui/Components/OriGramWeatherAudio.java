@@ -240,11 +240,19 @@ public final class OriGramWeatherAudio {
         long requestedAt, retryAt;
     }
     private static final class ShortVoice {
-        final int id; final String key,file; final float power,pan,baseRate; final long end;
+        final int id; final String key,file; final float power,pan,baseRate;
+        final int durationMs;
+        long lastUpdate;
+        float playedMs;
         float sentGain, sentRate;
-        ShortVoice(int id,String key,String file,float power,float pan,float rate,long end,float gain,float actualRate){
-            this.id=id;this.key=key;this.file=file;this.power=power;this.pan=pan;this.baseRate=rate;this.end=end;
+        ShortVoice(int id,String key,String file,float power,float pan,float rate,long now,float gain,float actualRate){
+            this.id=id;this.key=key;this.file=file;this.power=power;this.pan=pan;this.baseRate=rate;
+            durationMs = OriGramWeatherAudioProfile.shortDuration(file);
+            lastUpdate = now;
             sentGain=gain;sentRate=actualRate;
+        }
+        float position(long now) {
+            return playedMs + Math.max(0L, now - lastUpdate) * sentRate;
         }
     }
     private static final String HAPTIC_THUNDER = "weather_haptic_thunder", HAPTIC_WATER = "weather_haptic_water", HAPTIC_SNOW = "weather_haptic_snow";
@@ -252,7 +260,7 @@ public final class OriGramWeatherAudio {
     private static float targetRain, rainGain, targetDepth, audioDepth;
     // Private weather mix only: conservative overlap estimate, not a PCM limiter.
     private static float mixGain = 1f;
-    private static final float MIX_HEADROOM = 1.05f;
+    private static final float MIX_HEADROOM = .90f;
     private static final float GAIN_EPSILON = .002f;
     private static long lastWater;
     private static long lastRain;
@@ -364,7 +372,7 @@ public final class OriGramWeatherAudio {
         float power, pan, levelCorrection = -1f, motionCorrection = 1f;
         float sentLeft = -1f, sentRight = -1f;
         int durationMs;
-        long startedAt, lastGainAt, lastHealthCheck;
+        long startedAt, lastGainAt, lastHealthCheck, seekMs;
         int lastPosition = -1, stalledChecks;
         Runnable prepareWatchdog;
         boolean loopPauseArmed;
@@ -394,6 +402,11 @@ public final class OriGramWeatherAudio {
         return 1f - (1f - clamp(water)) * (1f - .8f * frost);
     }
 
+    private static float effectDepth(String key) {
+        // The ice breaks at the surface. Only water can muffle its own crack.
+        return ICE.equals(key) ? Math.min(audioDepth, targetDepth) : audioDepth;
+    }
+
     private static void releaseEqualizer(Clip c) {
         if (c.equalizer != null) {
             try { c.equalizer.release(); } catch (RuntimeException ignored) {}
@@ -413,7 +426,7 @@ public final class OriGramWeatherAudio {
         if (!c.ready || c.released || c.sessionId <= 0 || c.skipEqualizer) return;
         // Keep the effect chain stable from zero depth; only the band gains move.
         int steps = motionLayer(c) != null ? 50 : 20;
-        int depth = Math.round(audioDepth * steps);
+        int depth = Math.round(effectDepth(c.key) * steps);
         if (depth == c.eqDepth && !silentWarmup) return;
         c.eqDepth = depth;
         if (depth == 0 && !silentWarmup) {
@@ -458,43 +471,55 @@ public final class OriGramWeatherAudio {
         float headroom=RAIN.equals(c.key)?.85f:THUNDER.equals(c.key)?.82f:.52f;
         float normalization=c.levelCorrection>=0f?c.levelCorrection:OriGramWeatherAudioProfile.gain(c.file);
         return clamp(clamp(power)*normalization*c.motionCorrection*headroom
-                *getVolume()/100f*(1f-attenuation*audioDepth));
+                *getVolume()/100f*(1f-attenuation*effectDepth(c.key)));
     }
     private static float panLeft(float pan){return (float)Math.cos(clamp(pan)*Math.PI*.5);}
     private static float panRight(float pan){return (float)Math.sin(clamp(pan)*Math.PI*.5);}
 
-    // Estimate channel overlap using the existing calibrated gains. Keep one
-    // effect unchanged, reduce only crowded mixes and release slowly to avoid
-    // audible pumping between a burst of taps. No audio focus or system volume.
-    // An optional incoming SoundPool voice is counted before it starts.
+    // Add independent sounds by channel energy, using the current part of
+    // each sample. A quiet echo shouldn't duck the next explosion or rain.
+    private static float channelEnergy(float gain, float pan) {
+        float channel = gain * pan;
+        return channel * channel;
+    }
+
     private static void updateMix(long now,float dt,String incomingFile,String incomingKey,float incomingPower,float incomingPan) {
         float left=0f,right=0f;
         if(rain!=null&&rain.ready&&!rain.released){
-            float g=nominalClipGain(rain,rainGain);
-            left+=g*panLeft(rain.pan);right+=g*panRight(rain.pan);
+            float g = nominalClipGain(rain, rainGain) * OriGramWeatherAudioProfile.peakAt(rain.file, 0);
+            left += channelEnergy(g, panLeft(rain.pan));
+            right += channelEnergy(g, panRight(rain.pan));
         }
         for(MotionLayer layer:motionLayers){
             Clip c=layer.clip;
             if(c==null||!c.ready||c.released)continue;
-            float g=nominalClipGain(c,layer.gain);
-            left+=g*panLeft(c.pan);right+=g*panRight(c.pan);
+            float g = nominalClipGain(c, layer.gain) * OriGramWeatherAudioProfile.peakAt(c.file, 0);
+            left += channelEnergy(g, panLeft(c.pan));
+            right += channelEnergy(g, panRight(c.pan));
         }
         for(Clip c:active){
             if(c.released||!c.ready||!getOption(c.key))continue;
             if(c.fadeEnd>0L&&now>=c.fadeEnd)continue;
-            float g=nominalClipGain(c,c.power);
-            left+=g*panLeft(c.pan);right+=g*panRight(c.pan);
+            long elapsed = c.startedAt == 0L ? 0L : now - c.startedAt;
+            float g = nominalClipGain(c, c.power) * OriGramWeatherAudioProfile.peakAt(c.file, elapsed + c.seekMs);
+            left += channelEnergy(g, panLeft(c.pan));
+            right += channelEnergy(g, panRight(c.pan));
         }
         for(ShortVoice v:shortVoices){
-            if(now>=v.end||!getOption(v.key))continue;
-            float g=shortGain(v.key,v.file,v.power);
-            left+=g*panLeft(v.pan);right+=g*panRight(v.pan);
+            float elapsed = v.position(now);
+            if (elapsed >= v.durationMs || !getOption(v.key)) continue;
+            float g = shortGain(v.key, v.file, v.power)
+                    * OriGramWeatherAudioProfile.peakAt(v.file, (long) elapsed + OriGramWeatherAudioProfile.onset(v.file));
+            left += channelEnergy(g, panLeft(v.pan));
+            right += channelEnergy(g, panRight(v.pan));
         }
         if(incomingFile!=null){
-            float g=shortGain(incomingKey,incomingFile,incomingPower);
-            left+=g*panLeft(incomingPan);right+=g*panRight(incomingPan);
+            float g = shortGain(incomingKey, incomingFile, incomingPower)
+                    * OriGramWeatherAudioProfile.peakAt(incomingFile, OriGramWeatherAudioProfile.onset(incomingFile));
+            left += channelEnergy(g, panLeft(incomingPan));
+            right += channelEnergy(g, panRight(incomingPan));
         }
-        float target=Math.min(1f,MIX_HEADROOM/Math.max(.0001f,Math.max(left,right)));
+        float target = Math.min(1f, MIX_HEADROOM / (float) Math.sqrt(Math.max(.0001f, Math.max(left, right))));
         if(target<mixGain)mixGain=target;
         else mixGain+=(target-mixGain)*(1f-(float)Math.exp(-dt*2.8f));
         if(Math.abs(target-mixGain)<.001f)mixGain=target;
@@ -532,16 +557,8 @@ public final class OriGramWeatherAudio {
                 g*=t*t*(3f-2f*t);
             } catch(RuntimeException ignored) {}
         }
-        // MediaPlayer's native loop may join two non-matching waveform edges.
-        // Taper both sides of that join independently of movement and depth.
-        if (c.loopPlaying && !c.cachedLoop && motionLayer(c) != null && c.durationMs > 0 && g > 0f) {
-            try {
-                int position = c.player.getCurrentPosition();
-                float edge = Math.min(120f, c.durationMs * .12f);
-                float t = clamp(Math.min(position, Math.max(0, c.durationMs - position)) / Math.max(1f, edge));
-                g *= t * t * (3f - 2f * t);
-            } catch (RuntimeException ignored) {}
-        }
+        // Both the bundled ambience and the PCM cache are crossfaded.
+        // Fading to zero on every wrap creates a recurring dropout.
         if (c.fadeEnd > 0L) {
             float fade = clamp((c.fadeEnd - SystemClock.uptimeMillis()) / (float) Math.max(1L, c.fadeDuration));
             g *= fade * fade;
@@ -639,6 +656,7 @@ public final class OriGramWeatherAudio {
                         p.setOnSeekCompleteListener(player -> {
                             if (clip.released) return;
                             player.setOnSeekCompleteListener(null);
+                            clip.seekMs = onset;
                             startPrepared(clip, loop);
                         });
                         if (android.os.Build.VERSION.SDK_INT >= 26) p.seekTo(onset, MediaPlayer.SEEK_CLOSEST);
@@ -724,24 +742,25 @@ public final class OriGramWeatherAudio {
     }
     private static float shortGain(String key,String file,float power){
         float attenuation=WATER.equals(key)?.18f:.45f;
-        return clamp(clamp(power)*OriGramWeatherAudioProfile.gain(file)*.52f*getVolume()/100f*(1f-attenuation*audioDepth));
+        return clamp(clamp(power)*OriGramWeatherAudioProfile.gain(file)*.52f*getVolume()/100f*(1f-attenuation*effectDepth(key)));
     }
-    private static float shortRate(float base){
-        return Math.max(.65f,Math.min(1.2f,base*(1f-.18f*audioDepth)));
+    private static float shortRate(String key, float base){
+        return Math.max(.65f,Math.min(1.2f,base*(1f-.18f*effectDepth(key))));
     }
     private static boolean playShort(String file,String key,float power,float pan){
         Sample s=samples.get(file);
         if(s==null||!s.dryReady||s.failed||shortPool==null)return false;
-        int id=audioDepth>.42f&&s.wetReady?s.wet:s.dry;
+        int id=effectDepth(key)>.42f&&s.wetReady?s.wet:s.dry;
         float base=DUCK.equals(key)?.94f+random.nextFloat()*.12f:1f;
         updateMix(SystemClock.uptimeMillis(),0f,file,key,power,pan);
-        float rate=shortRate(base),g=shortGain(key,file,power)*mixGain;
+        float rate=shortRate(key, base),g=shortGain(key,file,power)*mixGain;
         float angle=clamp(pan)*(float)(Math.PI*.5);
         try{
-            int stream=shortPool.play(id,g*(float)Math.cos(angle),g*(float)Math.sin(angle),1,0,rate);
+            // Under load, let a shell burst take precedence over a launch.
+            int priority = file.startsWith("firework_bloom_") ? 2 : 1;
+            int stream=shortPool.play(id,g*(float)Math.cos(angle),g*(float)Math.sin(angle),priority,0,rate);
             if(stream==0)return false;
-            long end=SystemClock.uptimeMillis()+Math.round(OriGramWeatherAudioProfile.shortDuration(file)/.65f)+100L;
-            shortVoices.add(new ShortVoice(stream,key,file,power,pan,base,end,g,rate));
+            shortVoices.add(new ShortVoice(stream,key,file,power,pan,base,SystemClock.uptimeMillis(),g,rate));
             ensureTick();return true;
         }catch(RuntimeException e){return false;}
     }
@@ -749,17 +768,21 @@ public final class OriGramWeatherAudio {
         if(shortPool==null){shortVoices.clear();return;}
         for(int i=shortVoices.size()-1;i>=0;i--){
             ShortVoice s=shortVoices.get(i);
-            if(now>=s.end){shortVoices.remove(i);continue;}
+            // Keep a small grace period for stop/mute commands, outside the mix.
+            if (s.position(now) >= s.durationMs + 100f) { shortVoices.remove(i); continue; }
             if(!getOption(s.key)){shortPool.stop(s.id);shortVoices.remove(i);continue;}
             float g=shortGain(s.key,s.file,s.power)*mixGain,a=clamp(s.pan)*(float)(Math.PI*.5);
-            float rate=shortRate(s.baseRate);
+            float rate=shortRate(s.key, s.baseRate);
             try{
                 if(Math.abs(g-s.sentGain)>=GAIN_EPSILON||(g==0f)!=(s.sentGain==0f)){
                     shortPool.setVolume(s.id,g*(float)Math.cos(a),g*(float)Math.sin(a));
                     s.sentGain=g;
                 }
                 if(Math.abs(rate-s.sentRate)>=.005f){
-                    shortPool.setRate(s.id,rate);s.sentRate=rate;
+                    shortPool.setRate(s.id,rate);
+                    s.playedMs = s.position(now);
+                    s.lastUpdate = now;
+                    s.sentRate = rate;
                 }
             }catch(RuntimeException ignored){}
         }
@@ -922,7 +945,7 @@ public final class OriGramWeatherAudio {
     public static void waterMotion(float strength) { WATER_INPUT.offer(.45f * clamp(strength)); }
     public static void leafMotion(float strength) { LEAF_INPUT.offer(.45f * clamp(strength)); }
     public static void fogMotion(float strength) { FOG_INPUT.offer(.30f * clamp(strength)); }
-    public static void frostMotion(float strength) { FROST_INPUT.offer(.65f * clamp(strength)); }
+    public static void frostMotion(float strength) { FROST_INPUT.offer(.24f * clamp(strength)); }
     public static void duckSqueak(float pan) {
         postEvent(()->playVariant(duckBag, DUCK, .72f, pan),300L);
     }
@@ -934,9 +957,14 @@ public final class OriGramWeatherAudio {
         if (!getOption(LEAVES)) return;
         postEvent(()->playVariant(leafBag, LEAVES, .25f + .5f * clamp(force), pan),300L);
     }
+    private static volatile long lastIceCrack;
     public static void iceCrack(float force, float pan) {
         if (getOption("weather_haptic_ice")) OriGramWeatherHaptics.ice(force);
         if (!getOption(ICE)) return;
+        // One swipe can shatter several cells in a single frame.
+        long now = SystemClock.uptimeMillis();
+        if (now - lastIceCrack < 65L) return;
+        lastIceCrack = now;
         postEvent(()->playVariant(iceBag, ICE, .35f + .55f * clamp(force), pan),300L);
     }
     private static void tickMotion(MotionLayer layer, long now, float dt) {
@@ -952,6 +980,7 @@ public final class OriGramWeatherAudio {
         float threshold = wipe ? .005f : water ? .008f : .015f;
         // Smooth dead zone, with no sudden gain jump at its upper boundary.
         float target = layer.target;
+        if (layer == frostMotion && now - lastIceCrack < 220L) target = 0f;
         float gate = clamp((target - threshold * .5f) / (threshold * 1.5f));
         float desired = target * gate * gate * (3f - 2f * gate);
         Clip clip = layer.clip;
@@ -997,14 +1026,15 @@ public final class OriGramWeatherAudio {
     }
     private static volatile int fireworksEpoch;
     // Invalidate queued events immediately when a hosting surface closes.
-    static void stopFireworks() {
+    static void stopFireworks(boolean keepAudibleTails) {
         fireworksEpoch++;
         if (isMuted() || !getOption(FIREWORKS)) return;
         dispatch(() -> {
             for (int i = active.size() - 1; i >= 0; --i) {
                 Clip c = active.get(i);
-                if (FIREWORKS.equals(c.key)) release(c);
+                if (FIREWORKS.equals(c.key) && (!keepAudibleTails || c.startedAt == 0L)) release(c);
             }
+            if (keepAudibleTails) return;
             for (int i = shortVoices.size() - 1; i >= 0; --i) {
                 if (!FIREWORKS.equals(shortVoices.get(i).key)) continue;
                 if (shortPool != null) shortPool.stop(shortVoices.get(i).id);
@@ -1015,7 +1045,9 @@ public final class OriGramWeatherAudio {
     static void firework(boolean bloom, float pan, float scale) {
         if (isMuted() || !getOption(FIREWORKS)) return;
         final int epoch = fireworksEpoch;
-        final float strength = (bloom ? .48f : .16f) * (.65f + .35f * clamp(scale));
+        // Burst.scale spans .58 to 1.48. Preserve the size of the largest shells.
+        final float size = clamp((scale - .58f) / .90f);
+        final float strength = bloom ? .69f + .29f * size : .095f + .035f * size;
         postEvent(() -> {
             if (epoch == fireworksEpoch) {
                 playVariant(bloom ? bloomBag : riseBag, FIREWORKS, strength, pan);
@@ -1190,9 +1222,8 @@ public final class OriGramWeatherAudio {
     public static void thunder(boolean near, float pan, float strength) {
         if (getOption(HAPTIC_THUNDER)) OriGramWeatherHaptics.thunder(near, strength, 0L);
         if (!getOption(THUNDER)) return;
-        // Retain the muffled character but keep even distant thunder audible
-        // over continuous rain. Avoid completely hard-panned strikes.
-        float power = (near ? .95f : .65f) * (.35f + .65f * clamp(strength));
+        // A drawn channel strikes nearby. Sky flashes have only a low roll.
+        float power = near ? .72f + .28f * clamp(strength) : .24f + .23f * clamp(strength);
         postEvent(()->playThunder(near ? nearBag : farBag, power, .12f + .76f * clamp(pan), 0, thunderGeneration),500L);
     }
     static void cancelThunder() { dispatch(()->cancelThunderOnAudio(false)); }
