@@ -246,7 +246,7 @@ public class LiteMode {
     }
 
     public static boolean isEnabledSetting(int flag) {
-        return (getValue(true) & flag) > 0;
+        return (withOriGramGlassMode(getValue(true)) & flag) > 0;
     }
 
     public static void toggleFlag(int flag) {
