@@ -127,6 +127,18 @@ public class UserConfig extends BaseController {
         return MAX_ACCOUNT_COUNT;
     }
 
+    /** The same slot check controls both visibility and launching account sign-in. */
+    public static int findFreeAccountSlot() {
+        for (int account = 0; account < MAX_ACCOUNT_COUNT; account++) {
+            if (!getInstance(account).isClientActivated()) return account;
+        }
+        return -1;
+    }
+
+    public static boolean canAddAccount() {
+        return findFreeAccountSlot() >= 0;
+    }
+
     public int getNewMessageId() {
         int id;
         synchronized (sync) {
