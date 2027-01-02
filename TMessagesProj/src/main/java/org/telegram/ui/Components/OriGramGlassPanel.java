@@ -46,7 +46,7 @@ public final class OriGramGlassPanel {
         final String[] hints = {
                 label("Без стеклянного контура", "No glass rim"),
                 label("Нативный контур и блики Telegram", "Native Telegram rim and highlights"),
-                label("В разработке", "In development")
+                label("В разработке · пока нативное", "In development · native for now")
         };
         final OriGramToggleButton[] rows = new OriGramToggleButton[3];
         for (int i = 0; i < rows.length; i++) {
