@@ -23109,8 +23109,11 @@ public class ChatActivity extends BaseFragment implements
     private void moveOriGramAlbumDrag(float x, float y) {
         if (oriGramAlbumDrag == null) return;
         MessageObject target = null;
+        ChatMessageCell targetCell = null;
+        RectF targetBounds = null;
         if (y < chatListViewPaddingTop || y >= chatListView.getHeight() - chatListView.getPaddingBottom()) {
             oriGramAlbumDragTarget = null;
+            oriGramAlbumDrag.setTarget(null, null, 0);
             oriGramAlbumDrag.move(x, y);
             return;
         }
@@ -23123,10 +23126,13 @@ public class ChatActivity extends BaseFragment implements
             RectF bounds = OriGramAlbumDragOverlay.bounds(cell);
             if (bounds.contains(x, y)) {
                 target = msg;
+                targetCell = cell;
+                targetBounds = bounds;
                 break;
             }
         }
         oriGramAlbumDragTarget = target;
+        oriGramAlbumDrag.setTarget(targetCell, targetBounds, Theme.getColor(Theme.key_chat_messagePanelSend, getResourceProvider()));
         oriGramAlbumDrag.move(x, y);
     }
 
