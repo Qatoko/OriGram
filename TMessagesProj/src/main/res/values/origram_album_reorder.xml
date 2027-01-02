@@ -1,11 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="OriGramPublishedAlbumReorder">Reorder attachments</string>
-    <string name="OriGramPublishedAlbumReorderHint">Drag by the handle, then save. Attachments and captions move between existing message IDs; replies and reactions stay with their original IDs.</string>
-    <string name="OriGramPublishedAlbumReorderSaving">Saving order…</string>
     <string name="OriGramPublishedAlbumReorderChanged">The album changed or can no longer be edited. Open it again.</string>
     <string name="OriGramPublishedAlbumReorderFailed">Could not change the order. The original order was restored for confirmed edits.</string>
     <string name="OriGramPublishedAlbumReorderPartial">Could not finish or fully restore the order. Check the album in the chat before trying again.</string>
-    <string name="OriGramPublishedAlbumReorderHandle">Drag to reorder</string>
-    <string name="OriGramPublishedAlbumReorderConfirm">Apply the new order to everyone in the chat?</string>
+    <string name="OriGramPublishedAlbumReorderConfirm">Apply the new order for everyone? Replies and reactions stay with their original message IDs.</string>
 </resources>
