@@ -7767,10 +7767,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
      */
     // Editing never stalls or replaces the original outgoing request.
     // Once Telegram assigns a real ID, use the normal server edit pipeline.
+    static final int ORIGRAM_PENDING_CAPTION_TASK = 0x4f474544;
+
     private static final class OriGramPendingEdit {
         final long randomId;
         final long dialogId;
         final String originalText;
+        final byte[] originalEntities;
         final boolean noWebpage;
         final boolean textMessage;
         final boolean article;
@@ -7781,6 +7784,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         int serverId;
         boolean cancelled;
         boolean submitted;
+        long captionTaskId;
         String editedText;
         ArrayList<TLRPC.MessageEntity> editedEntities;
         TLRPC.Message confirmedMessage;
@@ -7790,6 +7794,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             randomId = object.messageOwner.random_id;
             dialogId = object.getDialogId();
             originalText = object.messageOwner.message == null ? "" : object.messageOwner.message;
+            originalEntities = oriGramEntitySignature(object.messageOwner.entities);
             this.noWebpage = noWebpage;
             article = object.type == MessageObject.TYPE_ARTICLE && object.messageOwner.rich_message != null;
             textMessage = !article && object.isMediaEmpty();
@@ -7948,11 +7953,108 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
     }
 
+    // Persist only the accepted edit, not a second outgoing message.
+    // The existing pending_tasks table follows the account database lifecycle.
+    private long oriGramSavePendingCaption(OriGramPendingEdit state, String caption,
+            ArrayList<TLRPC.MessageEntity> entities) {
+        final byte[] editedEntities = oriGramEntitySignature(entities);
+        NativeByteBuffer data = null;
+        try {
+            int size = 128 + state.originalText.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
+                    + caption.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
+                    + state.originalEntities.length + editedEntities.length;
+            data = new NativeByteBuffer(size);
+            data.writeInt32(ORIGRAM_PENDING_CAPTION_TASK);
+            data.writeInt32(1);
+            data.writeInt64(state.dialogId);
+            data.writeInt64(state.randomId);
+            data.writeBool(state.noWebpage);
+            data.writeString(state.originalText);
+            data.writeByteArray(state.originalEntities);
+            data.writeString(caption);
+            data.writeByteArray(editedEntities);
+            long task = getMessagesStorage().createPendingTask(data);
+            if (task != 0) data = null; // storage owns the buffer
+            return task;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return 0;
+        } finally {
+            if (data != null) data.reuse();
+        }
+    }
+
+    private static ArrayList<TLRPC.MessageEntity> oriGramReadCaptionEntities(byte[] bytes) {
+        final SerializedData data = new SerializedData(bytes);
+        try {
+            int count = data.readInt32(true);
+            if (count < 0 || count > 10000) return null;
+            final ArrayList<TLRPC.MessageEntity> entities = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                TLRPC.MessageEntity entity = TLRPC.MessageEntity.TLdeserialize(data, data.readInt32(true), true);
+                if (entity == null) return null;
+                entities.add(entity);
+            }
+            return entities;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
+        } finally {
+            data.cleanup();
+        }
+    }
+
+    // Called after storage resolves the random ID to the same dialog's row.
+    // Do not replay a stale edit over a newer version of that message.
+    void oriGramRestorePendingCaption(long taskId, long dialogId, long randomId, boolean noWebpage,
+            String original, byte[] originalEntities, String caption, byte[] editedEntities,
+            TLRPC.Message message) {
+        if (message == null || message.random_id != randomId || MessageObject.getDialogId(message) != dialogId
+                || message.rich_message != null || DialogObject.isEncryptedDialog(dialogId)) return;
+        final ArrayList<TLRPC.MessageEntity> entities = oriGramReadCaptionEntities(editedEntities);
+        if (entities == null) return;
+        final String current = message.message == null ? "" : message.message;
+        final byte[] currentEntities = oriGramEntitySignature(message.entities);
+        if (message.id > 0 && TextUtils.equals(current, caption)
+                && java.util.Arrays.equals(currentEntities, editedEntities)) {
+            // Already handed to the native edit pipeline or acknowledged.
+            getMessagesStorage().removePendingTask(taskId);
+            return;
+        }
+        if (!TextUtils.equals(current, original)
+                || !java.util.Arrays.equals(currentEntities, originalEntities)
+                || message.id > 0 && (message.edit_date != 0
+                    || message.send_state != MessageObject.MESSAGE_SEND_STATE_SENT)) return;
+        final MessageObject object = new MessageObject(currentAccount, message, true, true);
+        if (!object.isOutOwner() || object.isEphemeral() || object.isQuickReply() || object.isSecretMedia()
+                || object.type != MessageObject.TYPE_TEXT && object.type != MessageObject.TYPE_PHOTO
+                    && object.type != MessageObject.TYPE_VIDEO && object.type != MessageObject.TYPE_FILE
+                    && object.type != MessageObject.TYPE_MUSIC) return;
+        if (oriGramPendingEdits.containsKey(randomId)) return;
+        final OriGramPendingEdit state = new OriGramPendingEdit(object, noWebpage);
+        state.captionTaskId = taskId;
+        state.editorExposed = true;
+        state.submitted = true;
+        state.editedText = caption;
+        state.editedEntities = entities;
+        if (message.id > 0) {
+            state.serverId = message.id;
+            state.confirmedMessage = message;
+            oriGramDispatchPendingEdit(state);
+        } else {
+            oriGramPendingEdits.put(randomId, state);
+        }
+    }
+
     private void oriGramCancelPendingEdit(long randomId) {
         final OriGramPendingEdit state = oriGramPendingEdits.remove(randomId);
         if (state != null) {
             state.cancelled = true;
             state.pendingMediaEdit = null;
+            if (state.captionTaskId != 0) {
+                getMessagesStorage().removePendingTask(state.captionTaskId);
+                state.captionTaskId = 0;
+            }
         }
     }
 
@@ -7992,6 +8094,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         // The same native edit implementation as the ordinary composer:
         // optimistic UI, storage, server request and rollback on failure.
         editMessage(confirmed, null, null, null, null, null, null, false, confirmed.hasMediaSpoilers(), null);
+        // Native editing queues its message write first. Only then retire the
+        // journal entry; the regular retry pipeline now owns the edit.
+        if (state.captionTaskId != 0) {
+            getMessagesStorage().removePendingTask(state.captionTaskId);
+            state.captionTaskId = 0;
+        }
     }
 
     private DelayedMessage oriGramFindReorderableAlbum(MessageObject selected) {
@@ -8276,6 +8384,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         final ArrayList<TLRPC.MessageEntity> edited = entities == null ? new ArrayList<>() : new ArrayList<>(entities);
         if (TextUtils.equals(snapshot.text, caption)
                 && java.util.Arrays.equals(oriGramEntitySignature(snapshot.object.messageOwner.entities), oriGramEntitySignature(edited))) return true;
+        if (state.serverId <= 0) {
+            final long taskId = oriGramSavePendingCaption(state, caption, edited);
+            if (taskId == 0) return false;
+            state.captionTaskId = taskId;
+        }
         state.submitted = true;
         state.editedText = caption;
         state.editedEntities = edited;
