@@ -179,7 +179,13 @@ public final class OriGramArticleUploadPlan {
                     replacePhoto(preview, asset.id, photo);
                 }
             }
-            return new OriGramArticleUploadPlan(account, preview, staged, users, token);
+            final OriGramArticleUploadPlan plan = new OriGramArticleUploadPlan(account, preview, staged, users, token);
+            // Verify that the exact manifest which the outgoing row will
+            // persist is recoverable before the editor relinquishes its data.
+            final TLGen_RichMessage roundTrip = copyRich(preview);
+            if (roundTrip == null) throw new IOException("Cannot persist article preview");
+            decode(account, roundTrip, plan.encode());
+            return plan;
         } catch (Exception e) {
             deleteFolder(dir);
             if (e instanceof IOException) throw (IOException) e;
@@ -363,7 +369,11 @@ public final class OriGramArticleUploadPlan {
         try {
             source.serializeToStream(output);
             input = new SerializedData(output.toByteArray());
-            return TLGen_RichMessage.TLdeserialize(input, input.readInt32(true), true);
+            final TLGen_RichMessage copy = TLGen_RichMessage.TLdeserialize(input, input.readInt32(true), true);
+            if (copy == null || copy.blocks.size() != source.blocks.size()
+                    || (copy.photos == null ? 0 : copy.photos.size()) != (source.photos == null ? 0 : source.photos.size())
+                    || (copy.documents == null ? 0 : copy.documents.size()) != (source.documents == null ? 0 : source.documents.size())) return null;
+            return copy;
         } catch (Exception e) {
             FileLog.e(e);
             return null;
