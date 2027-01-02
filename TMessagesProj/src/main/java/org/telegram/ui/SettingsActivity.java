@@ -1746,13 +1746,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         LinearLayout panel = new LinearLayout(context);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(8), dp(12), dp(8), dp(8));
-        TextView title = new TextView(context);
-        title.setText(ogText("free_features"));
-        title.setTextSize(20);
-        title.setTypeface(AndroidUtilities.bold());
-        title.setGravity(Gravity.CENTER);
-        title.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-        panel.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        org.telegram.ui.Components.OriGramSettingsCapsules.addControlSheetTitle(panel, getResourceProvider(), ogText("free_features"));
 
         SharedConfig.MessageOption option = SharedConfig.MessageOption.HIDE_SPONSORED_MESSAGES;
         org.telegram.ui.Components.OriGramToggleButton toggle =
@@ -1983,11 +1977,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(12), dp(4), dp(12), dp(12));
 
-        TextView heading = org.telegram.ui.Components.OriGramSettingsCapsules.heading(
-                activity, getResourceProvider(), getString(R.string.SettingsHelp));
-        heading.setTextSize(18);
-        heading.setTypeface(AndroidUtilities.bold());
-        content.addView(heading, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 4, 0, 12));
+        org.telegram.ui.Components.OriGramSettingsCapsules.addControlSheetTitle(content, getResourceProvider(), getString(R.string.SettingsHelp));
 
         final int[] chosen = {-1};
         int[] labels = {R.string.AskAQuestion, R.string.TelegramFAQ, R.string.TelegramFeatures, R.string.PrivacyPolicy};
