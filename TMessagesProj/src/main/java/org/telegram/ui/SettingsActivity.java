@@ -198,6 +198,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (oriSettingsMosaic != null) {
                 oriSettingsMosaic.refreshStorage();
                 oriSettingsMosaic.refreshPremium(currentAccount);
+                oriSettingsMosaic.refreshStars(currentAccount);
             }
             AndroidUtilities.runOnUIThread(this, 30_000L);
         }
@@ -426,6 +427,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             () -> presentSettingFragment(new FiltersSetupActivity()),
             this::openMosaicPremium, this::openMosaicGifts,
             () -> presentSettingFragment(new StarsIntroActivity()),
+            this::openMosaicWallet, this::openMosaicEarnings,
             () -> presentSettingFragment(new SessionsActivity(0)),
             () -> presentSettingFragment(new PrivacySettingsActivity()),
             () -> presentSettingFragment(new LiteModeSettingsActivity()),
@@ -720,6 +722,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (id == NotificationCenter.walletUpdate && !isPaused) {
                 GramWalletStaking.getInstance(currentAccount).load(false);
             }
+            if (oriSettingsMosaic != null) oriSettingsMosaic.refreshStars(currentAccount);
             if (listView != null) {
                 listView.adapter.update(true);
             }
@@ -1919,6 +1922,23 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         presentSettingFragment(new OriGramPremiumPager());
     }
 
+    private void openMosaicWallet() {
+        if (!getMessagesController().config.walletAvailable.get()) {
+            if (getParentActivity() != null) {
+                showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                    .setTitle(getString(R.string.WalletAttachMoney))
+                    .setMessage(getString(R.string.WalletStakingErrorWalletUnavailable))
+                    .setPositiveButton(getString(R.string.OK), null).create());
+            }
+            return;
+        }
+        presentSettingFragment(new WalletActivity());
+    }
+
+    private void openMosaicEarnings() {
+        presentSettingFragment(new TONIntroActivity());
+    }
+
     private void openMosaicGifts() {
         if (getMessagesController().premiumPurchaseBlocked()) return;
         if (getMessagesController().config.stargiftsMergedResaleEnabled.get()) {
@@ -2576,27 +2596,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
         }
 
-        final boolean walletAbove = getConnectionsManager().getCurrentTime() - 1791538462 < 4 * 7 * 24 * 60 * 60;
-        if (walletAbove && getMessagesController().config.walletAvailable.get()) {
-            final long balance = GramWalletStaking.getInstance(currentAccount).getTotalBalance();
-            items.add(SettingCell.Factory.of(25, 0, 0, Theme.isCurrentThemeDark() ? R.drawable.settings_wallet_dark : R.drawable.settings_wallet, TextCell.applyNewSpanTimed(getString(R.string.WalletAttachMoney), 1790679020), null, balance > 0 ? GramWallet.formatGramsBalance(balance, false) : null));
-            items.add(UItem.asShadow(null));
-        }
-
-        if (!walletAbove && getMessagesController().config.walletAvailable.get()) {
-            final long balance = GramWalletStaking.getInstance(currentAccount).getTotalBalance();
-            items.add(SettingCell.Factory.of(25, 0, 0, Theme.isCurrentThemeDark() ? R.drawable.settings_wallet_dark : R.drawable.settings_wallet, TextCell.applyNewSpanTimed(getString(R.string.WalletAttachMoney), 1790679020), null, balance > 0 ? GramWallet.formatGramsBalance(balance, false) : null));
-            items.add(UItem.asShadow(null));
-        }
-
-        final StarsController tonEarnings = StarsController.getTonInstance(currentAccount);
-        final TL_stars.StarsAmount tonBalance = tonEarnings.getBalance();
-        if (tonEarnings.balanceAvailable() && tonBalance.positive()) {
-            items.add(SettingCell.Factory.of(13, 0xFF1BA4ED, 0xFF1488E1, R.drawable.filled_gram_earnings, getString(R.string.GramEarnings), null, StarsIntroActivity.formatStarsAmount(tonBalance, 0.85f, ' ')));
-        }
-
-        // Premium, business and gifts belong to the Premium capsule.
-        // Do not duplicate them as native rows.
+        // All finance destinations are in the adaptive Premium capsule.
         if (items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_SHADOW &&
                 items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_CUSTOM_SHADOW)
             items.add(UItem.asShadow(null));
@@ -2608,7 +2608,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (versionView == null || oriSettingsMosaic == null
                 || searchItem == null || searchItem.isSearchFieldVisible2()) return;
         if (width <= 0 || viewport <= 0) return;
-        // Account-specific suggestions, wallet and earnings are below the
+        // Account-specific suggestions are below the
         // mosaic. They must never change the positions of its six capsules.
         // Measure the actual localized footer, including its padding. The
         // list viewport excludes system bars, main tabs and overscan already.
@@ -2735,7 +2735,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 presentSettingFragment(new TONIntroActivity());
                 break;
             case 25:
-                presentSettingFragment(new WalletActivity());
+                openMosaicWallet();
                 break;
             case 15:
                 presentSettingFragment(new PremiumPreviewFragment(PremiumPreviewFragment.FEATURES_BUSINESS, "settings"));
@@ -2852,8 +2852,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     // Settings mosaic: categories migrate here as their destinations become available.
     private static final class OriSettingsMosaic extends LinearLayout {
         // Capsule heights stay fixed; only the inter-capsule gaps adapt.
-        private static final int FREE_FEATURES_HEIGHT = 44;
-        private static final int PREMIUM_HEIGHT = 108;
+        private static final int PREMIUM_HEIGHT = 117;
         private static final int PERSONALIZATION_HEIGHT = 108;
         private static final int SHORTCUT_HEIGHT = 48;
         private static final int SIDE_WIDTH = 64;
@@ -2872,7 +2871,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final android.graphics.Rect snowBounds = new android.graphics.Rect();
         private CornerButton deviceButton, blockedButton, foldersButton, starsButton, languageButton, musicButton, batteryButton;
         private CornerButton notificationsButton, stickersButton, emojiButton, gifButton;
-        private TextView premiumInfo, freeFeaturesButton;
+        private TextView premiumInfo;
+        private CornerButton walletButton, earningsButton;
         private int batteryPercent = -1;
         private boolean batteryReceiverRegistered;
         private final android.content.BroadcastReceiver batteryReceiver = new android.content.BroadcastReceiver() {
@@ -2900,7 +2900,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         OriSettingsMosaic(Context context, Theme.ResourcesProvider resourcesProvider, Runnable openLanguage,
                           Runnable openData, Runnable openNotifications, Runnable openFolders,
-                          Runnable openPremium, Runnable openGifts, Runnable openStars, Runnable openDevices,
+                          Runnable openPremium, Runnable openGifts, Runnable openStars, Runnable openWallet, Runnable openEarnings, Runnable openDevices,
                           Runnable openPrivacy, Runnable openPerformance, Runnable openUpdate, Runnable openQr, Runnable openHelp,
                           Runnable openInterface, Runnable openMusic, Runnable openLogic, Runnable openUtilities, Runnable openSounds, Runnable openFreeFeatures, Runnable openFun, Runnable openBlocked,
                           Runnable openEmoji, Runnable openStickers) {
@@ -2968,24 +2968,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             premiumTile.setOnClickListener(v -> openPremium.run());
             CornerButton gifts = cornerButton(17, 0xFF85A9D0, getString(R.string.ProfileGifts), false, true, openGifts);
             starsButton = cornerButton(18, 0xFFE0B66A, getString(R.string.BotBalanceStars), true, false, openStars);
-            FrameLayout premiumGroup = withSides(premiumTile, gifts, starsButton, true);
-            freeFeaturesButton = new TextView(context);
-            freeFeaturesButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            freeFeaturesButton.setIncludeFontPadding(false);
-            freeFeaturesButton.setMaxLines(2);
-            freeFeaturesButton.setPadding(dp(8), 0, dp(8), 0);
-            if (Build.VERSION.SDK_INT >= 26) freeFeaturesButton.setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP);
-            freeFeaturesButton.setGravity(Gravity.CENTER);
-            freeFeaturesButton.setTypeface(AndroidUtilities.bold());
-            freeFeaturesButton.setText(ogText("free_features"));
-            freeFeaturesButton.setClickable(true);
-            freeFeaturesButton.setFocusable(true);
-            freeFeaturesButton.setOnClickListener(v -> openFreeFeatures.run());
-            // Keep the upper area and divider at their original positions.
-            // Expand the lower action downward by extending the entire capsule.
-            premiumGroup.addView(freeFeaturesButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, FREE_FEATURES_HEIGHT, Gravity.BOTTOM));
-            addDivider(premiumGroup, false, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1,
-                Gravity.BOTTOM, 0, 0, 0, FREE_FEATURES_HEIGHT));
+            walletButton = cornerButton(32, 0xFF659FCB, getString(R.string.WalletAttachMoney), true, false, openWallet);
+            earningsButton = cornerButton(33, 0xFF659FCB, getString(R.string.GramEarnings), true, false, openEarnings);
+            // Equal-width shortcuts share the same adaptive strip as System.
+            FrameLayout premiumGroup = withBottomActions(premiumTile, walletButton, earningsButton, gifts, starsButton);
+            premiumTile.setOnLongClickListener(v -> { openFreeFeatures.run(); return true; });
             addWeighted(row(PREMIUM_HEIGHT), premiumGroup, 1f, false);
 
             Tile origramTile = tile("OriGram", 13, 0xFF659FCB, false);
@@ -3258,7 +3245,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private FrameLayout withSides(Tile main, CornerButton start, CornerButton end, boolean top) {
             FrameLayout group = actionGroup(main);
             group.addView(main, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT,
-                Gravity.TOP, SIDE_WIDTH, 0, SIDE_WIDTH, top ? FREE_FEATURES_HEIGHT : 0));
+                Gravity.TOP, SIDE_WIDTH, 0, SIDE_WIDTH, 0));
             int height = top ? 58 : LayoutHelper.MATCH_PARENT;
             int vertical = top ? Gravity.TOP : Gravity.CENTER_VERTICAL;
             group.addView(start, LayoutHelper.createFrame(SIDE_WIDTH, height, Gravity.LEFT | vertical, 0, 0, 0, 0));
@@ -3549,6 +3536,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 gifButton == null ? null : gifButton.value,
                 deviceButton == null ? null : deviceButton.value,
                 starsButton == null ? null : starsButton.value,
+                walletButton == null ? null : walletButton.value,
+                earningsButton == null ? null : earningsButton.value,
                 blockedButton == null ? null : blockedButton.value, notificationsButton == null ? null : notificationsButton.value, premiumInfo, versionStatus
             };
         }
@@ -3668,10 +3657,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             for (Tile tile : tiles) tile.updateColors(tileColor, text, dark);
             for (CornerButton button : cornerButtons) button.updateColors(tileColor, text, dark);
             for (CapsuleDivider divider : dividers) divider.setColor(mix(tileColor, text, .10f));
-            if (freeFeaturesButton != null) {
-                freeFeaturesButton.setBackground(shortcutRipple(text));
-                freeFeaturesButton.setTextColor(text);
-            }
             updateBatteryButton();
             if (premiumInfo != null) premiumInfo.setTextColor(secondary);
         }
@@ -3727,7 +3712,19 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 value = java.math.BigDecimal.valueOf(balance.amount)
                     .add(java.math.BigDecimal.valueOf(balance.nanos, 9)).stripTrailingZeros().toPlainString();
             }
-            starsButton.setValue(value);
+            starsButton.setValue(value.isEmpty() ? "—" : value);
+            if (walletButton != null) {
+                boolean available = MessagesController.getInstance(account).config.walletAvailable.get();
+                walletButton.setValue(available
+                    ? GramWallet.formatGramsBalance(GramWalletStaking.getInstance(account).getTotalBalance(), false) : "—");
+            }
+            if (earningsButton != null) {
+                StarsController earnings = StarsController.getTonInstance(account);
+                TL_stars.StarsAmount amount = earnings.getBalance();
+                earningsButton.setValue(earnings.balanceAvailable() && amount != null
+                    ? java.math.BigDecimal.valueOf(amount.amount)
+                        .add(java.math.BigDecimal.valueOf(amount.nanos, 9)).stripTrailingZeros().toPlainString() : "—");
+            }
         }
 
         private String formatStorageSize(long bytes) {
@@ -4059,6 +4056,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     case 29: resource = R.drawable.msg_emoji_smiles; break;
                     case 30: resource = R.drawable.msg_sticker; break;
                     case 31: resource = R.drawable.msg_gif; break;
+                    case 32: resource = R.drawable.ori_settings_outline_wallet; break;
+                    case 33: resource = R.drawable.ori_settings_outline_earnings; break;
                     case 13: resource = R.drawable.origram_icon_sky_foreground; break;
                     case 23: resource = R.drawable.ori_settings_battery_outline; break;
                     default: resource = R.drawable.msg_settings_old; break;
