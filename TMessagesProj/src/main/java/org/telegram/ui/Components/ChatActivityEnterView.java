@@ -5822,7 +5822,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         };
         botButton.setImageDrawable(botButtonDrawable = new ReplaceableIconDrawable(getContext()));
         botButtonDrawable.setIcon(R.drawable.input_bot2, false);
-        ThemeBind.colorFilter(botButton, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
+        ThemeBind.colorFilter(botButton, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
         if (iosIconVibrantOn) {
             setIosIconLayer(botButton, true, iosIconLayerPaint);
         }
@@ -5830,9 +5830,6 @@ public class ChatActivityEnterView extends FrameLayout implements
         ThemeBind.selectorBackground(botButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
         botButton.setVisibility(GONE);
         AndroidUtilities.updateViewVisibilityAnimated(botButton, false, 0.1f, false);
-        if (iosIconVibrantOn && Theme.isCompactMode(resourcesProvider)) {
-            setIosIconLayer(botButton, true, iosIconLayerPaint);
-        }
         attachLayout.addView(botButton, 0, LayoutHelper.createLinear(DEFAULT_HEIGHT, DEFAULT_HEIGHT));
         botButton.setOnClickListener(v -> {
 //            if (hasBotWebView() && botCommandsMenuIsShowing()) {
@@ -17560,7 +17557,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             setIosIconLayer(attachButton, true, iosIconLayerPaint);
             // compact mode: the composer's other icons read the same as the paperclip
             final boolean compact = Theme.isCompactMode(resourcesProvider);
-            setIosIconLayer(botButton, compact, iosIconLayerPaint);
+            setIosIconLayer(botButton, true, iosIconLayerPaint);
             setIosIconLayer(notifyButton, true, iosIconLayerPaint);
             for (View v : extraVibrantIcons) {
                 setIosIconLayer(v, compact, iosIconLayerPaint);
@@ -23672,6 +23669,9 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (filter == null) return;
         if (notifySilentDrawable != null) {
             notifySilentDrawable.setComposerTint(filter);
+        }
+        if (botButton != null && botButton.getColorFilter() != filter) {
+            botButton.setColorFilter(filter);
         }
         if (scheduledButton != null && scheduledButton.getDrawable() instanceof CombinedDrawable) {
             final Drawable calendar = ((CombinedDrawable) scheduledButton.getDrawable()).getBackground();
