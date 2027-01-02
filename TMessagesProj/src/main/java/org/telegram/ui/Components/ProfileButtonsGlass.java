@@ -81,6 +81,7 @@ public final class ProfileButtonsGlass {
     private final Object captureCanvas;
     @Nullable
     private final GlassSource photoSource;
+    private final GlassSource flatSource;
 
     private final Source actionsSource;
     private final Source headerSource;
@@ -104,8 +105,9 @@ public final class ProfileButtonsGlass {
     private float simpleProgress;
 
     public ProfileButtonsGlass(@NonNull GlassEngine engine, @NonNull BaseFragmentSimpleGlass simpleGlass) {
+        flatSource = simpleGlass.factory.getStaticSource();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            simpleGlass.setCaptureIgnoresBlurSetting(true);
+            simpleGlass.setCaptureIgnoresBlurSetting(false);
             captureCanvas = simpleGlass.getCaptureSourceCanvas();
             photoSource = captureCanvas != null ? getFilteredSource(captureCanvas) : null;
         } else {
@@ -265,6 +267,10 @@ public final class ProfileButtonsGlass {
 
         @Override
         public void draw(@NonNull Canvas canvas, float left, float top, float right, float bottom) {
+            if (!GlassEngine.getCurrentGlassSettings().isBlurEnabled) {
+                flatSource.draw(canvas, left, top, right, bottom);
+                return;
+            }
             final float simple = simpleSource != null ? simpleProgress : 0f;
             if (simple < 1f) {
                 // the photo ignores the blur setting: the button color over the photo is a blot (white in the light theme)
@@ -308,7 +314,7 @@ public final class ProfileButtonsGlass {
         @Override
         public boolean isDownsampledSourceSupported() {
             final GlassFadeBlurredDrawable.GlassFadeDownsampledSource photo = photoDownsampled(), simple = simpleDownsampled();
-            return photo != null && photo.isDownsampledSourceSupported() && photo.getDownsample() > 1
+            return GlassEngine.getCurrentGlassSettings().isBlurEnabled && photo != null && photo.isDownsampledSourceSupported() && photo.getDownsample() > 1
                 && (simpleSource == null || simple != null && simple.isDownsampledSourceSupported());
         }
 
