@@ -719,7 +719,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 result = android.graphics.Bitmap.createBitmap(
                         getWidth(), nativeHeight, android.graphics.Bitmap.Config.ARGB_8888);
                 Canvas canvas = new Canvas(result);
-                canvas.drawColor(color(Theme.key_windowBackgroundWhite));
+                canvas.drawColor(OriGramSettingsCapsules.controlSurfaceColor(provider));
                 int y = 0;
                 for (DialogCell cell : cells) {
                     int save = canvas.save();
