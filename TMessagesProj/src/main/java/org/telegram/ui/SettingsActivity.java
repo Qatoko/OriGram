@@ -452,7 +452,31 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             @Override
             public void onDraw(Canvas canvas) {
                 super.onDraw(canvas);
-                // Paint over the opaque native sections backdrop, before the list children.
+                drawMosaicProfileBackdrop(canvas);
+            }
+
+            @Override
+            protected void captureContentBackground(Canvas canvas, RectF position) {
+                final int save = canvas.save();
+                canvas.clipRect(position);
+                drawMosaicProfileBackdrop(canvas);
+                canvas.restoreToCount(save);
+            }
+
+            @Override
+            public void captureCalculateHash(org.telegram.ui.Components.blur3.capture.IBlur3Hash builder, RectF position) {
+                // The profile gradient and animated pattern are not part of any child render node.
+                if (topView != null && topView.isAttachedToWindow()
+                        && position.top < getListItemTop(topView) + topView.getHeight() + dp(38)) {
+                    builder.unsupported();
+                    return;
+                }
+                super.captureCalculateHash(builder, position);
+            }
+
+            private void drawMosaicProfileBackdrop(Canvas canvas) {
+                // Paint over the opaque native sections backdrop, before the list children,
+                // using identical content for the real screen and the glass capture.
                 if (topView == null || searchItem == null || searchItem.isSearchFieldVisible2()) return;
                 float y;
                 if (topView.isAttachedToWindow()) {
