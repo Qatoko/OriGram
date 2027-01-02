@@ -3093,8 +3093,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (!retry && messageObject.getId() < 0 && !messageObject.isQuickReply()
                 && !messageObject.isEphemeral() && !messageObject.scheduled
                 && !DialogObject.isEncryptedDialog(messageObject.getDialogId())) {
-            if (pollToAddOptionMessageObject == null && photo != null && document == null
-                    && oriGramReplaceUploadingPhoto(messageObject, photo, path, params, hasMediaSpoilers, parentObject)) {
+            if (pollToAddOptionMessageObject == null && (photo != null ^ document != null)
+                    && oriGramReplaceUploadingMedia(messageObject, photo, document, videoEditedInfo, path, cover, params, hasMediaSpoilers, parentObject)) {
                 return;
             }
             Toast.makeText(ApplicationLoader.applicationContext,
@@ -7943,26 +7943,37 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         group.finalGroupMessage = group.messageObjects.get(size - 1).getId();
     }
 
-    // Only switch a simple local photo upload while its original file is still
-    // pending. No cancellation/re-send, no new message ID or random_id.
-    private DelayedMessage oriGramFindReplaceablePhoto(MessageObject selected) {
-        if (selected == null || selected.type != MessageObject.TYPE_PHOTO
-                || selected.messageOwner == null || selected.messageOwner.grouped_id != 0
+    // One ordinary single-media request, while the main local file is
+    // still uploading. Conversion/cover callbacks must never be reassigned.
+    private String oriGramMainUploadKey(DelayedMessage delayed) {
+        if (delayed.type == 0) {
+            return delayed.photoSize == null || delayed.photoSize.location == null ? null
+                    : getFileLoader().getPathToAttach(delayed.photoSize).toString();
+        }
+        return delayed.obj.messageOwner.attachPath;
+    }
+
+    private DelayedMessage oriGramFindReplaceableMedia(MessageObject selected) {
+        if (selected == null || selected.messageOwner == null || selected.messageOwner.grouped_id != 0
                 || selected.messageOwner.ttl != 0) return null;
         final OriGramUploadCaption snapshot = oriGramGetUploadCaption(selected);
         if (snapshot == null || !(snapshot.request instanceof TLRPC.TL_messages_sendMedia)) return null;
         final TLRPC.TL_messages_sendMedia request = (TLRPC.TL_messages_sendMedia) snapshot.request;
         if (!(request.media instanceof TLRPC.TL_inputMediaUploadedPhoto)
-                || request.media.ttl_seconds != 0 || request.media.file != null) return null;
+                && !(request.media instanceof TLRPC.TL_inputMediaUploadedDocument)) return null;
+        if (request.media.ttl_seconds != 0 || request.media.file != null) return null;
         for (ArrayList<DelayedMessage> pending : delayedMessages.values()) {
             for (DelayedMessage delayed : pending) {
-                if (delayed.type != 0 || delayed.sendRequest != request || delayed.obj != snapshot.object
-                        || delayed.httpLocation != null || delayed.photoSize == null || delayed.photoSize.location == null
-                        || delayed.isLivePhoto || delayed.retriedToSend || delayed.retriedToSendArray != null) continue;
-                final String key = getFileLoader().getPathToAttach(delayed.photoSize).toString();
+                if (delayed.type < 0 || delayed.type > 2 || delayed.sendRequest != request || delayed.obj != snapshot.object
+                        || delayed.httpLocation != null || delayed.isLivePhoto || delayed.coverPhotoSize != null
+                        || delayed.coverFile != null || delayed.performCoverUpload
+                        || delayed.retriedToSend || delayed.retriedToSendArray != null
+                        || delayed.videoEditedInfo != null && (delayed.videoEditedInfo.needConvert() || delayed.videoEditedInfo.notReadyYet)
+                        || delayed.obj.videoEditedInfo != null && (delayed.obj.videoEditedInfo.needConvert() || delayed.obj.videoEditedInfo.notReadyYet)) continue;
+                final String key = oriGramMainUploadKey(delayed);
+                if (TextUtils.isEmpty(key)) continue;
                 final ArrayList<DelayedMessage> files = delayedMessages.get(key);
                 if (files == null || !files.contains(delayed)) continue;
-                // Do not change an upload with multiple pending callbacks.
                 int count = 0;
                 for (ArrayList<DelayedMessage> list : delayedMessages.values()) {
                     for (DelayedMessage entry : list) if (entry == delayed) count++;
@@ -7973,21 +7984,45 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         return null;
     }
 
-    public boolean oriGramCanReplaceUploadingPhoto(MessageObject selected) {
-        return oriGramFindReplaceablePhoto(selected) != null;
+    public boolean oriGramCanReplaceUploadingMedia(MessageObject selected) {
+        return oriGramFindReplaceableMedia(selected) != null;
     }
 
-    private boolean oriGramReplaceUploadingPhoto(MessageObject selected, TLRPC.TL_photo photo, String path,
-                                                  HashMap<String, String> params, boolean spoiler, Object parent) {
-        final DelayedMessage delayed = oriGramFindReplaceablePhoto(selected);
-        if (delayed == null || photo.sizes == null || photo.sizes.isEmpty()
+    // Retain the former entry point until older UI callers are migrated.
+    public boolean oriGramCanReplaceUploadingPhoto(MessageObject selected) {
+        return selected != null && selected.type == MessageObject.TYPE_PHOTO
+                && oriGramCanReplaceUploadingMedia(selected);
+    }
+
+    private boolean oriGramReplaceUploadingMedia(MessageObject selected, TLRPC.TL_photo photo,
+            TLRPC.TL_document document, VideoEditedInfo videoInfo, String path, TLRPC.PhotoSize cover,
+            HashMap<String, String> params, boolean spoiler, Object parent) {
+        final DelayedMessage delayed = oriGramFindReplaceableMedia(selected);
+        if (delayed == null || (photo == null) == (document == null)
                 || path != null && path.startsWith("http")) return false;
-        final TLRPC.PhotoSize size = photo.sizes.get(photo.sizes.size() - 1);
-        if (size == null || size.location == null) return false;
-        final String oldKey = getFileLoader().getPathToAttach(delayed.photoSize).toString();
-        final String newKey = getFileLoader().getPathToAttach(size).toString();
-        final boolean cached = photo.access_hash != 0;
-        if (!cached && !new File(newKey).isFile()) return false;
+        final boolean isPhoto = photo != null;
+        if (isPhoto && (photo.sizes == null || photo.sizes.isEmpty())
+                || !isPhoto && (MessageObject.isVoiceDocument(document) || MessageObject.isRoundVideoDocument(document)
+                    || MessageObject.isStickerDocument(document) || MessageObject.isAnimatedStickerDocument(document, true)
+                    || MessageObject.isVideoStickerDocument(document))
+                || videoInfo != null && (videoInfo.roundVideo || videoInfo.isSticker || videoInfo.notReadyYet
+                    || videoInfo.alreadyScheduledConverting || videoInfo.file != null || videoInfo.encryptedFile != null)) return false;
+        final boolean isVideo = !isPhoto && (MessageObject.isVideoDocument(document) || videoInfo != null);
+        final int type = isPhoto ? 0 : isVideo ? 1 : 2;
+        final boolean cached = isPhoto ? photo.access_hash != 0 : document.access_hash != 0;
+        final boolean convert = !cached && isVideo && videoInfo != null && videoInfo.needConvert();
+        TLRPC.PhotoSize thumb = isPhoto ? photo.sizes.get(photo.sizes.size() - 1)
+                : document.thumbs == null || document.thumbs.isEmpty() ? null : document.thumbs.get(0);
+        if (isPhoto && (thumb == null || thumb.location == null)) return false;
+        if (!isPhoto && (thumb instanceof TLRPC.TL_photoStrippedSize || thumb != null && thumb.location == null)) thumb = null;
+        final String oldKey = oriGramMainUploadKey(delayed);
+        final String newKey = isPhoto ? getFileLoader().getPathToAttach(thumb).toString() : path;
+        if (TextUtils.isEmpty(newKey) || TextUtils.isEmpty(oldKey)) return false;
+        if (convert) {
+            if (oldKey.equals(newKey) || TextUtils.isEmpty(videoInfo.originalPath)
+                    || !new File(videoInfo.originalPath).isFile() || delayedMessages.containsKey(newKey)) return false;
+        } else if (!cached && !new File(newKey).isFile()) return false;
+        if (!cached && oldKey.equals(newKey) && delayed.type != type) return false;
         final ArrayList<DelayedMessage> oldFiles = delayedMessages.get(oldKey);
         if (oldFiles == null || !oldFiles.contains(delayed)) return false;
 
@@ -8007,7 +8042,19 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             caption = text[0].toString();
         }
         if (caption.codePointCount(0, caption.length()) > getMessagesController().getCaptionMaxLengthLimit()) return false;
-        final TLRPC.TL_inputMediaUploadedPhoto upload = new TLRPC.TL_inputMediaUploadedPhoto();
+
+        final TLRPC.InputMedia upload;
+        if (isPhoto) {
+            upload = new TLRPC.TL_inputMediaUploadedPhoto();
+        } else {
+            final TLRPC.TL_inputMediaUploadedDocument doc = new TLRPC.TL_inputMediaUploadedDocument();
+            doc.mime_type = document.mime_type;
+            doc.attributes = document.attributes;
+            doc.force_file = params != null && params.containsKey("forceDocument");
+            doc.nosound_video = isVideo && (videoInfo == null || !videoInfo.muted && !videoInfo.roundVideo)
+                    || doc.force_file && newKey.toLowerCase(java.util.Locale.ROOT).endsWith("mp4");
+            upload = doc;
+        }
         upload.spoiler = spoiler;
         final String masks = params == null ? null : params.get("masks");
         if (masks != null) {
@@ -8019,12 +8066,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     return false;
                 }
                 for (int i = 0; i < count; i++) {
-                    final TLGen_InputDocument document = TLGen_InputDocument.TLdeserialize(data, data.readInt32(false), false);
-                    if (document == null) {
+                    final TLGen_InputDocument sticker = TLGen_InputDocument.TLdeserialize(data, data.readInt32(false), false);
+                    if (sticker == null) {
                         data.cleanup();
                         return false;
                     }
-                    upload.stickers.add(document);
+                    upload.stickers.add(sticker);
                 }
                 data.cleanup();
                 if (!upload.stickers.isEmpty()) upload.flags |= 1;
@@ -8034,19 +8081,52 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             }
         }
         TLRPC.InputMedia media = upload;
-        if (cached) {
+        if (cached && isPhoto) {
             final TLRPC.TL_inputMediaPhoto reference = new TLRPC.TL_inputMediaPhoto();
             reference.id = new TLGen_InputPhoto_inputPhoto();
             reference.id.id = photo.id;
             reference.id.access_hash = photo.access_hash;
             reference.id.file_reference = photo.file_reference == null ? new byte[0] : photo.file_reference;
-            reference.spoiler = spoiler;
+            media = reference;
+        } else if (cached) {
+            final TLRPC.TL_inputMediaDocument reference = new TLRPC.TL_inputMediaDocument();
+            reference.id = new TLGen_InputDocument_inputDocument();
+            reference.id.id = document.id;
+            reference.id.access_hash = document.access_hash;
+            reference.id.file_reference = document.file_reference == null ? new byte[0] : document.file_reference;
             media = reference;
         }
+        media.spoiler = spoiler;
+        final TLRPC.MessageMedia localMedia = isPhoto ? new TLRPC.TL_messageMediaPhoto() : new TLRPC.TL_messageMediaDocument();
+        localMedia.flags |= 3;
+        localMedia.photo = photo;
+        localMedia.document = document;
+        localMedia.spoiler = spoiler;
+        TLRPC.PhotoSize localCover = null;
+        if (cover != null && isVideo) {
+            if (cover instanceof ImageLoader.PhotoSizeFromPhoto) {
+                final ImageLoader.PhotoSizeFromPhoto existing = (ImageLoader.PhotoSizeFromPhoto) cover;
+                media.video_cover = existing.inputPhoto;
+                media.flags |= cached ? 8 : 64;
+                upload.video_cover = existing.inputPhoto;
+                upload.flags |= 64;
+                localMedia.video_cover = existing.photo;
+            } else if (!(cover instanceof TLRPC.TL_photoStrippedSize) && cover.location != null) {
+                final String coverPath = getFileLoader().getPathToAttach(cover).toString();
+                if (!new File(coverPath).isFile()) return false;
+                localCover = cover;
+                final TLRPC.TL_photo coverPhoto = new TLRPC.TL_photo();
+                coverPhoto.date = getConnectionsManager().getCurrentTime();
+                coverPhoto.sizes.add(cover);
+                coverPhoto.file_reference = new byte[0];
+                localMedia.video_cover = coverPhoto;
+            }
+            if (localMedia.video_cover != null) localMedia.flags |= 512;
+        }
 
-        // Old upload completion must no longer address this message. Leave
-        // the file transfer alone because other consumers may share its key.
-        final boolean reuseTransfer = !cached && oldKey.equals(newKey);
+        // Old callbacks no longer address this message. An unrelated consumer
+        // may share the old file, so don't blindly cancel its upload.
+        final boolean reuseTransfer = !cached && !convert && oldKey.equals(newKey);
         if (!reuseTransfer) {
             oldFiles.remove(delayed);
             if (oldFiles.isEmpty()) delayedMessages.remove(oldKey);
@@ -8056,17 +8136,17 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         request.entities = new ArrayList<>(entities);
         if (entities.isEmpty()) request.flags &= ~8;
         else request.flags |= 8;
+        delayed.type = type;
         delayed.inputUploadMedia = upload;
-        delayed.photoSize = size;
-        delayed.locationParent = photo;
+        delayed.photoSize = thumb;
+        delayed.locationParent = isPhoto ? photo : document;
         delayed.originalPath = params == null ? null : params.get("originalPath");
         delayed.parentObject = parent;
+        delayed.videoEditedInfo = convert ? videoInfo : null;
+        delayed.coverPhotoSize = localCover;
         delayed.performMediaUpload = !cached;
+        delayed.performCoverUpload = localCover != null;
 
-        final TLRPC.TL_messageMediaPhoto localMedia = new TLRPC.TL_messageMediaPhoto();
-        localMedia.flags |= 3;
-        localMedia.photo = photo;
-        localMedia.spoiler = spoiler;
         message.media = localMedia;
         message.flags |= TLRPC.MESSAGE_FLAG_HAS_MEDIA;
         message.message = caption;
@@ -8075,15 +8155,22 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         else message.flags |= 128;
         message.attachPath = newKey;
         if (message.params == null) message.params = new HashMap<>();
-        message.params.remove("originalPath");
-        message.params.remove("masks");
-        message.params.remove("parentObject");
-        if (delayed.originalPath != null) message.params.put("originalPath", delayed.originalPath);
-        if (masks != null) message.params.put("masks", masks);
+        for (String key : new String[]{"originalPath", "masks", "parentObject", "ve", "forceDocument"}) {
+            message.params.remove(key);
+            if (params != null && params.get(key) != null) message.params.put(key, params.get(key));
+        }
         if (parent instanceof String) message.params.put("parentObject", (String) parent);
+        if (convert) message.params.put("ve", videoInfo.getString());
+        object.videoEditedInfo = convert ? videoInfo : null;
         object.caption = null;
+        object.photoThumbs = null;
+        object.photoThumbsObject = null;
+        object.strippedThumb = null;
+        object.setType();
+        object.updateMessageText();
         object.generateThumbs(false);
         object.generateCaption();
+        object.resetLayout();
         object.checkMediaExistance();
         object.forceUpdate = true;
 
@@ -8093,7 +8180,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         final ArrayList<MessageObject> objects = new ArrayList<>();
         objects.add(object);
         getNotificationCenter().postNotificationName(NotificationCenter.replaceMessagesObjects, object.getDialogId(), objects);
-        if (cached) {
+        if (cached && localCover == null) {
             performSendMessageRequest(request, object, delayed.originalPath, delayed, true, delayed, parent, message.params, false);
         } else if (!reuseTransfer) {
             performSendDelayedMessage(delayed);
