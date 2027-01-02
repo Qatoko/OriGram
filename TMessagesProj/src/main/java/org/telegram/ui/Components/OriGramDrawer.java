@@ -303,6 +303,18 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         }
     }
 
+    private boolean updateNavigationBadge;
+
+    public void setUpdateNavigationBadge(boolean visible) {
+        updateNavigationBadge = visible;
+        View settings = destinations == null ? null : destinations.findViewWithTag(OriGramDrawerItems.Item.SETTINGS);
+        boolean hasSettings = settings != null && settings.getVisibility() == VISIBLE;
+        org.telegram.ui.OriGramSystemIconInstaller.setNavigationBadge(settings, visible && hasSettings, provider);
+        boolean settingsElsewhere = OriGramDrawerItems.isVisible(OriGramDrawerItems.Item.SETTINGS);
+        org.telegram.ui.OriGramSystemIconInstaller.setNavigationBadge(profile,
+                visible && !hasSettings && !settingsElsewhere && profile.getVisibility() == VISIBLE, provider);
+    }
+
     public void setProfileAction(Runnable action) {
         profile.setFocusable(true);
         profile.setOnClickListener(v -> close(action));
@@ -384,13 +396,16 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         destinations = new LinearLayout(getContext());
         destinations.setOrientation(LinearLayout.VERTICAL);
         body.addView(destinations, new LinearLayout.LayoutParams(-1, -2));
-        rebuildDestinations = () -> OriGramDrawerContent.populate(destinations, provider, account, dark, panel,
+        rebuildDestinations = () -> {
+            OriGramDrawerContent.populate(destinations, provider, account, dark, panel,
                 actions::containsKey, item -> close(actions.get(item)), did -> close(() -> openChat.accept(did)),
                 (anchor, did) -> showChatMenu(anchor, did, panel), localDrafts, collapsedSections,
                 () -> {
                     if (!closing && !removed && ownerIsCurrent())
                         OriGramDrawerLayout.saveCollapsedSections(account, panel, collapsedSections);
                 });
+            setUpdateNavigationBadge(updateNavigationBadge);
+        };
         rebuildDestinations.run();
     }
 
