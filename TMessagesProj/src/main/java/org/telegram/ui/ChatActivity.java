@@ -36821,6 +36821,7 @@ public class ChatActivity extends BaseFragment implements
                     ActionBarMenuSubItem cell = new ActionBarMenuSubItem(getParentActivity(), a == 0, a == N - 1, themeDelegate);
                     cell.setMinimumWidth(AndroidUtilities.dp(200));
                     cell.setTextAndIcon(items.get(a), icons.get(a));
+                    cell.setOriGramMessageMenuIcon();
 
 
                     if (option == OPTION_WELCOME_REVERT) {
