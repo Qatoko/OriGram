@@ -23039,6 +23039,83 @@ public class ChatActivity extends BaseFragment implements
     private boolean oriGramAlbumLanding;
     private MessageObject oriGramAlbumDragAnchor, oriGramAlbumDragTarget;
     private boolean oriGramAlbumDragOwnsTouch, oriGramAlbumDragCancelChild, oriGramAlbumSaving;
+    private float oriGramAlbumFingerX, oriGramAlbumFingerY;
+    private long oriGramAlbumScrollTime;
+    private float oriGramAlbumScrollRemainder;
+    private View oriGramAlbumScrollHost;
+
+    private float oriGramAlbumEdgeSpeed() {
+        if (chatListView == null || chatListView.getHeight() == 0) return 0f;
+        final float top = chatListViewPaddingTop;
+        final float bottom = chatListView.getHeight() - chatListView.getPaddingBottom();
+        final float edge = Math.min(dp(80), (bottom - top) / 3f);
+        if (edge <= 0f) return 0f;
+        float proximity = 0f;
+        if (oriGramAlbumFingerY < top + edge) {
+            proximity = -Math.min(1f, (top + edge - oriGramAlbumFingerY) / edge);
+        } else if (oriGramAlbumFingerY > bottom - edge) {
+            proximity = Math.min(1f, (oriGramAlbumFingerY - bottom + edge) / edge);
+        }
+        // Physical scroll direction, independent of the reversed chat adapter.
+        return dp(1100) * proximity * Math.abs(proximity);
+    }
+
+    private final Runnable oriGramAlbumAutoScroll = new Runnable() {
+        @Override public void run() {
+            if (oriGramAlbumDrag == null || oriGramAlbumLanding || !oriGramAlbumDragOwnsTouch
+                    || chatListView == null || oriGramAlbumScrollHost != chatListView
+                    || !chatListView.isAttachedToWindow() || isPaused || isFinished
+                    || actionBar == null || !actionBar.isActionModeShowed()) {
+                stopOriGramAlbumAutoScroll();
+                return;
+            }
+            final float speed = oriGramAlbumEdgeSpeed();
+            if (speed == 0f) {
+                stopOriGramAlbumAutoScroll();
+                return;
+            }
+            final long now = android.os.SystemClock.uptimeMillis();
+            final float seconds = Math.min(32L, Math.max(1L, now - oriGramAlbumScrollTime)) / 1000f;
+            oriGramAlbumScrollTime = now;
+            if (!chatListView.isComputingLayout() && chatListView.canScrollVertically(speed < 0f ? -1 : 1)) {
+                final float distance = speed * seconds + oriGramAlbumScrollRemainder;
+                final int dy = (int) distance;
+                oriGramAlbumScrollRemainder = distance - dy;
+                if (dy != 0) {
+                    wasManualScroll = true;
+                    chatListView.scrollBy(0, dy);
+                }
+                if (oriGramAlbumDrag == null || oriGramAlbumLanding || oriGramAlbumScrollHost != chatListView) return;
+                updateOriGramAlbumDragTarget(oriGramAlbumFingerX, oriGramAlbumFingerY);
+                chatListView.postOnAnimation(this);
+            } else {
+                oriGramAlbumScrollRemainder = 0f;
+                // Older messages may still be loading at the current boundary.
+                chatListView.postDelayed(this, 80);
+            }
+        }
+    };
+
+    private void stopOriGramAlbumAutoScroll() {
+        if (oriGramAlbumScrollHost != null) {
+            oriGramAlbumScrollHost.removeCallbacks(oriGramAlbumAutoScroll);
+            oriGramAlbumScrollHost = null;
+        }
+        oriGramAlbumScrollTime = 0L;
+        oriGramAlbumScrollRemainder = 0f;
+    }
+
+    private void updateOriGramAlbumAutoScroll() {
+        if (chatListView == null || oriGramAlbumDrag == null || oriGramAlbumLanding
+                || !oriGramAlbumDragOwnsTouch || oriGramAlbumEdgeSpeed() == 0f) {
+            stopOriGramAlbumAutoScroll();
+        } else if (oriGramAlbumScrollHost != chatListView) {
+            stopOriGramAlbumAutoScroll();
+            oriGramAlbumScrollHost = chatListView;
+            oriGramAlbumScrollTime = android.os.SystemClock.uptimeMillis();
+            chatListView.postOnAnimation(oriGramAlbumAutoScroll);
+        }
+    }
 
     private ChatMessageCell findOriGramAlbumCell(float x, float y) {
         if (chatListView == null || actionBar == null || !actionBar.isActionModeShowed()
@@ -23095,11 +23172,36 @@ public class ChatActivity extends BaseFragment implements
         oriGramAlbumDragCancelChild = true;
         if (chatListView.getParent() != null) chatListView.getParent().requestDisallowInterceptTouchEvent(true);
         view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        oriGramAlbumFingerX = fingerX;
+        oriGramAlbumFingerY = fingerY;
+        updateOriGramAlbumAutoScroll();
         return true;
     }
 
     private void moveOriGramAlbumDrag(float x, float y) {
         if (oriGramAlbumDrag == null) return;
+        oriGramAlbumFingerX = x;
+        oriGramAlbumFingerY = y;
+        updateOriGramAlbumDragTarget(x, y);
+        updateOriGramAlbumAutoScroll();
+    }
+
+    private void updateOriGramAlbumDragTarget(float x, float y) {
+        if (oriGramAlbumDrag == null || chatListView == null) return;
+        // A recycled cell can represent the lifted message again after scrolling.
+        ChatMessageCell lifted = null;
+        for (int i = 0; i < chatListView.getChildCount(); i++) {
+            View v = chatListView.getChildAt(i);
+            if (v instanceof ChatMessageCell && ((ChatMessageCell) v).getMessageObject() == oriGramAlbumDragAnchor) {
+                lifted = (ChatMessageCell) v;
+                break;
+            }
+        }
+        if (lifted != oriGramAlbumLiftedCell) {
+            if (oriGramAlbumLiftedCell != null) oriGramAlbumLiftedCell.setOriGramLiftedMedia(null);
+            oriGramAlbumLiftedCell = lifted;
+            if (lifted != null) lifted.setOriGramLiftedMedia(oriGramAlbumDragAnchor);
+        }
         MessageObject target = null;
         ChatMessageCell targetCell = null;
         RectF targetBounds = null;
@@ -23129,6 +23231,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void clearOriGramAlbumDrag() {
+        stopOriGramAlbumAutoScroll();
         oriGramAlbumLanding = false;
         if (oriGramAlbumLiftedCell != null) {
             oriGramAlbumLiftedCell.setOriGramLiftedMedia(null);
@@ -23153,6 +23256,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void finishOriGramAlbumDrag() {
+        stopOriGramAlbumAutoScroll();
         if (oriGramAlbumDrag == null) return;
         final MessageObject anchor = oriGramAlbumDragAnchor, target = oriGramAlbumDragTarget;
         final boolean pair = oriGramCanLiftPublishedMedia(anchor) && oriGramCanLiftPublishedMedia(target)
@@ -23166,8 +23270,20 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         final boolean valid = pair && targetBounds != null && !targetBounds.isEmpty();
+        if (!valid) {
+            // The original slot may have moved or left the viewport during auto-scroll.
+            targetBounds = oriGramAlbumLiftedCell != null && oriGramAlbumLiftedCell.getParent() == chatListView
+                    && oriGramAlbumLiftedCell.getMessageObject() == anchor
+                    ? OriGramAlbumDragOverlay.bounds(oriGramAlbumLiftedCell) : null;
+            if (targetBounds == null || targetBounds.isEmpty()
+                    || targetBounds.bottom <= chatListViewPaddingTop
+                    || targetBounds.top >= chatListView.getHeight() - chatListView.getPaddingBottom()) {
+                clearOriGramAlbumDrag();
+                return;
+            }
+        }
         oriGramAlbumLanding = true;
-        oriGramAlbumDrag.land(valid ? targetBounds : null, () -> {
+        oriGramAlbumDrag.land(targetBounds, () -> {
             clearOriGramAlbumDrag();
             if (!valid || oriGramAlbumSaving || getParentActivity() == null
                     || !oriGramCanLiftPublishedMedia(anchor) || !oriGramCanLiftPublishedMedia(target)) return;
