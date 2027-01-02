@@ -1064,6 +1064,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             org.telegram.ui.ActionBar.ActionBarMenuSubItem item =
                     new org.telegram.ui.ActionBar.ActionBarMenuSubItem(context, false, false, provider);
             item.setTextAndIcon(displayLabel(entry, overflow), entry.icon);
+            item.setOriGramMessageMenuIcon();
             boolean danger = isDangerousAction(entry.key);
             item.setColorKeys(danger ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem,
                     danger ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItemIcon);
@@ -3189,6 +3190,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             }
             final CharSequence actionLabel = label;
             item.setTextAndIcon(actionLabel, icon);
+            item.setOriGramMessageMenuIcon();
             boolean danger = isDangerousAction(entry.key);
             item.setColorKeys(danger ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem,
                     danger ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItemIcon);
@@ -3758,6 +3760,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         CenteredRow row = new CenteredRow(getContext());
         CenteredMenuItem item = row.item;
         item.setTextAndIcon(label, icon);
+        item.setOriGramMessageMenuIcon();
         int tint = selected ? Theme.key_featuredStickers_addButton :
                 (isDangerousAction(key) ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem);
         item.setColorKeys(tint, selected || tint == Theme.key_text_RedRegular ? tint : Theme.key_actionBarDefaultSubmenuItemIcon);
@@ -3996,6 +3999,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             CenteredRow row = new CenteredRow(getContext());
             CenteredMenuItem item = row.item;
             item.setTextAndIcon(displayLabel(e, chatOverflow()), e.icon);
+            item.setOriGramMessageMenuIcon();
             int key = isDangerousAction(e.key)
                     ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem;
             item.setColorKeys(key, key == Theme.key_text_RedRegular ? key : Theme.key_actionBarDefaultSubmenuItemIcon);
