@@ -20306,7 +20306,8 @@ public class MessagesController extends BaseController implements NotificationCe
                 posts_between = null;
             }
             AndroidUtilities.runOnUIThread(() -> {
-                if (result == null) {
+                if (sponsoredMessages.get(dialogId) != infoFinal) return;
+                if (shouldHideSponsoredMessages() || result == null) {
                     sponsoredMessages.remove(dialogId);
                 } else {
                     infoFinal.loadTime = SystemClock.elapsedRealtime();
@@ -23055,9 +23056,19 @@ public class MessagesController extends BaseController implements NotificationCe
         }
     }
 
-    /** OriGram hides ads for free accounts; Premium keeps the native Business preference. */
+    private static final String ORIGRAM_SHOW_ADS = "oriGram_show_ads";
+
+    /** One account-specific preference for all sponsored surfaces. */
     public boolean shouldHideSponsoredMessages() {
-        return !getUserConfig().isPremium() || isSponsoredDisabled();
+        TLGen_UserFull full = getUserFull(getUserConfig().getClientUserId());
+        boolean nativeDefault = getUserConfig().isPremium() && full != null && full.sponsored_enabled;
+        return !mainPreferences.getBoolean(ORIGRAM_SHOW_ADS, nativeDefault);
+    }
+
+    /** Available to all accounts; the Business screen separately syncs Premium's native flag. */
+    public void setShowSponsoredMessages(boolean show) {
+        mainPreferences.edit().putBoolean(ORIGRAM_SHOW_ADS, show).apply();
+        sponsoredMessages.clear();
     }
 
     public boolean isSponsoredDisabled() {

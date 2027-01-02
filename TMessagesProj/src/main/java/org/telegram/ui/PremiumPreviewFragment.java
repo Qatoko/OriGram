@@ -863,15 +863,21 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
                 return;
             }
             if (position == showAdsRow) {
-                TLGen_UserFull userFull = getMessagesController().getUserFull(getUserConfig().getClientUserId());
-                if (userFull == null) return;
-
                 TextCell cell = (TextCell) view;
-                cell.setChecked(!cell.isChecked());
-                userFull.sponsored_enabled = cell.isChecked();
+                final boolean show = getMessagesController().shouldHideSponsoredMessages();
+                getMessagesController().setShowSponsoredMessages(show);
+                cell.setChecked(show);
+
+                // Free accounts use the local preference; the server's toggle is Premium-only.
+                if (!getUserConfig().isPremium()) return;
+                TLGen_UserFull userFull = getMessagesController().getUserFull(getUserConfig().getClientUserId());
+                if (userFull != null) {
+                    userFull.sponsored_enabled = show;
+                    getMessagesStorage().updateUserInfo(userFull, false);
+                }
 
                 TLMethod_account_toggleSponsoredMessages req = new TLMethod_account_toggleSponsoredMessages();
-                req.enabled = userFull.sponsored_enabled;
+                req.enabled = show;
                 getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                     if (err != null) {
                         BulletinFactory.showError(err);
@@ -880,7 +886,6 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
                     }
                 }));
 
-                getMessagesStorage().updateUserInfo(userFull, false);
                 return;
             }
             if (view instanceof PremiumFeatureCell) {
@@ -1476,10 +1481,9 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
         statusRow = rowCount++;
         lastPaddingRow = rowCount++;
 
-        if (type == FEATURES_BUSINESS && getUserConfig().isPremium()) {
+        if (type == FEATURES_BUSINESS) {
             showAdsHeaderRow = rowCount++;
             showAdsRow = rowCount++;
-            showAdsInfoRow = rowCount++;
         }
 
         AndroidUtilities.updateViewVisibilityAnimated(buttonContainer, !getUserConfig().isPremium() || currentSubscriptionTier != null && currentSubscriptionTier.getMonths() < subscriptionTiers.get(selectedTierIndex).getMonths() && !forcePremium, 1f, false);
@@ -1724,8 +1728,8 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
             } else if (position == showAdsHeaderRow) {
                 ((HeaderCell) holder.itemView).setText(getString(R.string.ShowAdsTitle));
             } else if (position == showAdsRow) {
-                TLGen_UserFull userFull = getMessagesController().getUserFull(getUserConfig().getClientUserId());
-                ((TextCell) holder.itemView).setTextAndCheck(getString(R.string.ShowAds), userFull == null || userFull.sponsored_enabled, false);
+                ((TextCell) holder.itemView).setTextAndCheck(getString(R.string.ShowAds),
+                        !getMessagesController().shouldHideSponsoredMessages(), false);
             }
         }
 

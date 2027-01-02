@@ -116,7 +116,7 @@ public class NewsAds {
 
         /** Asks for more ads, unless some wait, a request runs or the server had none this session. */
         public void load(int classGuid, Runnable onLoaded) {
-            if (isHidden() || loading || exhausted || !pending.isEmpty()) return;
+            if (isHidden(account) || loading || exhausted || !pending.isEmpty()) return;
             final int generation = ++requestGeneration;
             loading = true;
             TLMethod_feed_getSponsoredMessages req = new TLMethod_feed_getSponsoredMessages();
@@ -126,7 +126,7 @@ public class NewsAds {
                 if (generation != requestGeneration) return;
                 requestId = -1;
                 loading = false;
-                if (isHidden()) return;
+                if (isHidden(account)) return;
                 if (!(res instanceof TLGen_messages_SponsoredMessages_sponsoredMessages) || res.messages.isEmpty()) {
                     // No ads (or an error): nothing more this session.
                     exhausted = true;
@@ -184,7 +184,7 @@ public class NewsAds {
         }
 
         public void markViewed(Ad ad) {
-            if (isHidden() || ad == null || ad.viewed) return;
+            if (isHidden(account) || ad == null || ad.viewed) return;
             ad.viewed = true;
             TLMethod_messages_viewSponsoredMessage req = new TLMethod_messages_viewSponsoredMessage();
             req.random_id = ad.message.random_id;
@@ -192,7 +192,7 @@ public class NewsAds {
         }
 
         public void markClicked(Ad ad, boolean media) {
-            if (isHidden() || ad == null) return;
+            if (isHidden(account) || ad == null) return;
             TLMethod_messages_clickSponsoredMessage req = new TLMethod_messages_clickSponsoredMessage();
             req.random_id = ad.message.random_id;
             req.media = media;
@@ -202,14 +202,12 @@ public class NewsAds {
 
     // MARK: settings
 
-    public static boolean isHidden() {
-        // News sponsored posts are hidden for every account, including Premium.
-        return true;
+    public static boolean isHidden(int account) {
+        return MessagesController.getInstance(account).shouldHideSponsoredMessages();
     }
 
-    public static int getDesign() {
-        // News has no separate ad preference.
-        return isHidden() ? DESIGN_OFF : DESIGN_POST;
+    public static int getDesign(int account) {
+        return isHidden(account) ? DESIGN_OFF : DESIGN_POST;
     }
 
     public static void setDesign(int design) {
