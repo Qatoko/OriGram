@@ -3,7 +3,6 @@ package org.telegram.ui;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 import static org.telegram.messenger.LocaleController.getString;
-import static org.telegram.ui.Components.Premium.LimitReachedBottomSheet.TYPE_ACCOUNTS;
 
 import org.telegram.messenger.FileLog;
 import android.animation.Animator;
@@ -71,7 +70,6 @@ import org.telegram.ui.Components.FolderDrawable;
 import org.telegram.ui.Components.HintsController;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.Premium.LimitReachedBottomSheet;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.BlurredBackgroundWithFadeDrawable;
 import org.telegram.ui.Components.blur3.RenderNodeWithHash;
@@ -1008,12 +1006,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private void addNextAccount() {
         if (destroyed) return;
-        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            if (!UserConfig.getInstance(a).isClientActivated()) {
-                presentFragment(new LoginActivity(a));
-                return;
-            }
-        }
+        final int slot = UserConfig.findFreeAccountSlot();
+        if (slot >= 0) presentFragment(new LoginActivity(slot));
     }
 
     private void switchExistingAccount(int account) {
@@ -1026,7 +1020,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     public boolean openAccountSelector(View button) {
         final ArrayList<Integer> accountNumbers = activeAccounts();
         ItemOptions o = ItemOptions.makeOptions(this, button);
-        if (UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT) {
+        if (UserConfig.canAddAccount()) {
             o.add(R.drawable.msg_addbot, getString(R.string.AddAccount), this::addNextAccount);
         }
 
@@ -1314,7 +1308,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 accountRows.add(row);
             }
             drawer.setAccountSection(accountRows,
-                    UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT ? this::addNextAccount : null);
+                    UserConfig.canAddAccount() ? this::addNextAccount : null);
         }
         boolean dark = source.oriGramIsCurrentThemeDark();
         java.util.EnumMap<org.telegram.ui.Components.OriGramDrawerItems.Item, Runnable> actions =
