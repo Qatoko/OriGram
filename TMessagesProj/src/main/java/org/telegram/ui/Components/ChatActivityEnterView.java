@@ -8026,7 +8026,10 @@ public class ChatActivityEnterView extends FrameLayout implements
         final String defaultCode = OriGramTranslationLanguages.supports(provider, preferred) ? preferred : languages.get(0).code;
         ItemOptions languagePage = options.makeSwipeback();
         final DraftTranslationScope[] pending = new DraftTranslationScope[1];
-        languagePage.add(R.drawable.ic_ab_back, getString(R.string.Back), options::closeSwipeback);
+        languagePage.add(R.drawable.ic_ab_back, getString(R.string.Back), () -> {
+            options.closeSwipeback();
+            options.dismiss(); // Consume the swipeback dismissal guard.
+        });
         android.widget.ScrollView scroll = new android.widget.ScrollView(getContext());
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout rows = new LinearLayout(getContext());
@@ -8047,8 +8050,10 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
         Runnable openLanguages = () -> {
             pending[0] = capture.get();
-            if (pending[0] != null) options.openSwipeback(languagePage);
-            else {
+            if (pending[0] != null) {
+                options.openSwipeback(languagePage);
+                options.dismiss(); // Arrow clicks do not go through the ordinary row dismissal.
+            } else {
                 options.dismiss();
                 startOriGramDraftTranslation(null, defaultCode);
             }
