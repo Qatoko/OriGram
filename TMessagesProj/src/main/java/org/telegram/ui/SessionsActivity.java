@@ -129,6 +129,55 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
     private TLGen_Authorization currentSession;
     private boolean loading;
     private boolean sessionsLoaded;
+
+    // In-memory only, scoped to the logged-in user (not merely the account slot).
+    // Settings already requests this same response for its device counter.
+    private static final long AUTH_CACHE_MS = 60_000L;
+    private static final android.util.SparseArray<AuthorizationSnapshot> AUTH_CACHE = new android.util.SparseArray<>();
+    private static final class AuthorizationSnapshot {
+        final long userId, loadedAt;
+        final TLGen_account_Authorizations data;
+        AuthorizationSnapshot(long userId, TLGen_account_Authorizations data) {
+            this.userId = userId;
+            this.data = data;
+            loadedAt = android.os.SystemClock.elapsedRealtime();
+        }
+    }
+
+    public static void rememberAuthorizations(int account, long userId, TLGen_account_Authorizations data) {
+        if (userId != 0 && UserConfig.getInstance(account).getClientUserId() == userId) {
+            AUTH_CACHE.put(account, new AuthorizationSnapshot(userId, data));
+        }
+    }
+
+    private void invalidateAuthorizationCache() {
+        if (currentType == TYPE_DEVICES) AUTH_CACHE.remove(currentAccount);
+    }
+
+    private void restoreAuthorizations() {
+        if (currentType != TYPE_DEVICES) return;
+        AuthorizationSnapshot snapshot = AUTH_CACHE.get(currentAccount);
+        if (snapshot == null) return;
+        if (snapshot.userId != getUserConfig().getClientUserId()
+                || android.os.SystemClock.elapsedRealtime() - snapshot.loadedAt > AUTH_CACHE_MS) {
+            AUTH_CACHE.remove(currentAccount);
+            return;
+        }
+        applyAuthorizations(snapshot.data);
+    }
+
+    private void applyAuthorizations(TLGen_account_Authorizations data) {
+        sessionsLoaded = true;
+        currentSession = null;
+        sessions.clear();
+        passwordSessions.clear();
+        for (TLGen_Authorization authorization : data.authorizations) {
+            if ((authorization.flags & 1) != 0) currentSession = authorization;
+            else if (authorization.password_pending) passwordSessions.add(authorization);
+            else sessions.add(authorization);
+        }
+        ttlDays = data.authorization_ttl_days;
+    }
     private UndoView undoView;
 //    private RecyclerItemsEnterAnimator itemsEnterAnimator;
     private int ttlDays;
@@ -178,8 +227,9 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
     @Override
     public boolean onFragmentCreate() {
         super.onFragmentCreate();
+        restoreAuthorizations();
         updateRows();
-        loadSessions(false);
+        loadSessions(sessionsLoaded);
         if (currentType == 0) {
             BusinessChatbotController.getInstance(currentAccount).load(bots -> {
                 if (bots == null) return;
@@ -349,6 +399,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                                         return;
                                     }
                                     if (error == null && TLGen_Bool.boolTrue.is(response)) {
+                                        invalidateAuthorizationCache();
                                         BulletinFactory.of(SessionsActivity.this).createSimpleBulletin(R.raw.contact_check, getString(R.string.AllSessionsTerminated)).show();
                                         loadSessions(false);
                                     }
@@ -389,6 +440,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                                     return;
                                 }
                                 if (error == null && TLGen_Bool.boolTrue.is(response)) {
+                                    invalidateAuthorizationCache();
                                     BulletinFactory.of(SessionsActivity.this).createSimpleBulletin(R.raw.contact_check, getString(R.string.AllSessionsTerminated)).show();
                                     loadSessions(false);
                                 }
@@ -522,6 +574,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                                 FileLog.e(e);
                             }
                             if (error == null) {
+                                invalidateAuthorizationCache();
                                 sessions.remove(authorization);
                                 passwordSessions.remove(authorization);
                                 updateRows();
@@ -541,6 +594,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                                 FileLog.e(e);
                             }
                             if (error == null) {
+                                invalidateAuthorizationCache();
                                 sessions.remove(authorization);
                                 updateRows();
                                 if (listAdapter != null) {
@@ -573,6 +627,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                         req.hash = authorization.hash;
                         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                             if (error == null) {
+                                invalidateAuthorizationCache();
                                 sessions.remove(authorization);
                                 passwordSessions.remove(authorization);
                                 updateRows();
@@ -610,6 +665,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                 req.hash = authorization.hash;
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     if (error == null) {
+                        invalidateAuthorizationCache();
                         sessions.remove(authorization);
                         passwordSessions.remove(authorization);
                         updateRows();
@@ -649,6 +705,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.newSessionReceived) {
+            invalidateAuthorizationCache();
             loadSessions(true);
         }
     }
@@ -665,25 +722,16 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             listAdapter.notifyItemChanged(noOtherSessionsRow);
         }
         if (currentType == 0) {
+            final long requestedUser = getUserConfig().getClientUserId();
             TLMethod_account_getAuthorizations req = new TLMethod_account_getAuthorizations();
             int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 loading = false;
                 if (error == null && response instanceof TLGen_account_Authorizations) {
-                    sessionsLoaded = true;
-                    sessions.clear();
-                    passwordSessions.clear();
-                    TLGen_account_Authorizations res = (TLGen_account_Authorizations) response;
-                    for (int a = 0, N = res.authorizations.size(); a < N; a++) {
-                        TLGen_Authorization authorization = res.authorizations.get(a);
-                        if ((authorization.flags & 1) != 0) {
-                            currentSession = authorization;
-                        } else if (authorization.password_pending) {
-                            passwordSessions.add(authorization);
-                        } else {
-                            sessions.add(authorization);
-                        }
+                    if (requestedUser == getUserConfig().getClientUserId()) {
+                        TLGen_account_Authorizations res = (TLGen_account_Authorizations) response;
+                        rememberAuthorizations(currentAccount, requestedUser, res);
+                        applyAuthorizations(res);
                     }
-                    ttlDays = res.authorization_ttl_days;
                 }
                 updateRows();
                 if (listAdapter != null) {
@@ -984,7 +1032,8 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                         if (old == value) return;
                         final TLMethod_account_setAuthorizationTTL req = new TLMethod_account_setAuthorizationTTL();
                         req.authorization_ttl_days = value;
-                        ttlDays = value;
+                        invalidateAuthorizationCache();
+                         ttlDays = value;
                         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                             if (error != null && ttlDays == value) {
                                 ttlDays = old;
@@ -1384,6 +1433,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             public void didFindQr(String link) {
                 if (response instanceof TLGen_Authorization) {
                     TLGen_Authorization authorization = (TLGen_Authorization) response;
+                    invalidateAuthorizationCache();
                     if (((TLGen_Authorization) response).password_pending) {
                         passwordSessions.add(0, authorization);
                         repeatLoad = 4;
