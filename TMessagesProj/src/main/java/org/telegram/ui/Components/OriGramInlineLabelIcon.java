@@ -26,6 +26,7 @@ public final class OriGramInlineLabelIcon {
      * use our own artwork. Do not recolor or replace native media/badge icons
      * outside of settings. All mappings resolve in one step. */
     public static int resolveSettingsIcon(int resource) {
+        if (resource == R.drawable.outline_header_qr_24) return R.drawable.ori_settings_outline_qr;
         if (resource == R.drawable.msg_filled_datausage) return R.drawable.msg2_data;
         if (resource == R.drawable.msg_filled_sdcard) return R.drawable.menu_storage_path;
         if (resource == R.drawable.msg_filled_data_files) return R.drawable.msg_sendfile;
@@ -136,6 +137,7 @@ public final class OriGramInlineLabelIcon {
         if (source == null) return null;
         source = source.mutate();
         if (resolved == R.drawable.ori_settings_battery_outline
+                || resolved == R.drawable.ori_settings_outline_qr
                 || resolved == R.drawable.origram_icon_sky_foreground
                 || source.isStateful() || source instanceof android.graphics.drawable.Animatable) {
             return source;
