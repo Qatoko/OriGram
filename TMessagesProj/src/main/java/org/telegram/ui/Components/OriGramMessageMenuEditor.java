@@ -858,29 +858,46 @@ public final class OriGramMessageMenuEditor extends Dialog {
             notifyDataSetChanged();
         }
 
+        private boolean groupable(int pos) {
+            if (pos < 0 || pos >= activeCount) return false;
+            Entry entry = rows.get(pos);
+            return entry != REACTION_ENTRY && !"mute".equals(entry.key);
+        }
+
+        private boolean joinedToPrevious(int pos) {
+            if (!groupable(pos) || !groupable(pos - 1)) return false;
+            String group = groups.get(rows.get(pos).key);
+            return group != null && group.equals(groups.get(rows.get(pos - 1).key));
+        }
+
+        private int groupStartAt(int pos) {
+            while (joinedToPrevious(pos)) pos--;
+            return pos;
+        }
+
+        private int groupEndAt(int pos) {
+            while (joinedToPrevious(pos + 1)) pos++;
+            return pos;
+        }
+
         private boolean canJoin(int pos) {
-            if (pos <= 0 || pos >= activeCount) return false;
-            String group = groups.get(rows.get(pos - 1).key);
-            if (group == null) return true;
-            int count = 0;
-            for (String member : groups.values()) if (group.equals(member)) count++;
-            return count < MAX_HORIZONTAL;
+            return groupable(pos) && groupable(pos - 1)
+                    && (joinedToPrevious(pos)
+                    || groupEndAt(pos) - groupStartAt(pos - 1) + 1 <= MAX_HORIZONTAL);
         }
 
         private void toggleGroup(int pos) {
-            if (pos < 0 || pos >= activeCount) return;
-            String key = rows.get(pos).key;
-            if (groups.containsKey(key)) {
-                groups.remove(key);
-            } else if (canJoin(pos)) {
-                String previous = rows.get(pos - 1).key;
-                String group = groups.get(previous);
-                if (group == null) {
-                    group = "new_" + pos;
-                    groups.put(previous, group);
-                }
-                groups.put(key, group);
-            } else return;
+            if (!canJoin(pos)) return;
+            if (joinedToPrevious(pos)) {
+                // Split at this boundary, preserving the groups on both sides.
+                int end = groupEndAt(pos);
+                String group = java.util.UUID.randomUUID().toString();
+                for (int i = pos; i <= end; i++) groups.put(rows.get(i).key, group);
+            } else {
+                int start = groupStartAt(pos - 1), end = groupEndAt(pos);
+                String group = java.util.UUID.randomUUID().toString();
+                for (int i = start; i <= end; i++) groups.put(rows.get(i).key, group);
+            }
             save();
             notifyDataSetChanged();
         }
@@ -905,7 +922,27 @@ public final class OriGramMessageMenuEditor extends Dialog {
             grip.setColorFilter(Theme.getColor(Theme.key_dialogTextGray2, provider));
             grip.setContentDescription(localized("Изменить порядок", "Reorder"));
             row.addView(grip, new FrameLayout.LayoutParams(dp(40), -1, Gravity.LEFT));
-            CompactMenuHolder holder = new CompactMenuHolder(row, grip, action);
+            View groupButton = new View(context) {
+                private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                @Override protected void onDraw(Canvas canvas) {
+                    super.onDraw(canvas);
+                    paint.setColor(isSelected()
+                            ? OriGramSettingsCapsules.selectionLabelColor(provider, true)
+                            : Theme.getColor(Theme.key_dialogTextGray2, provider));
+                    paint.setStyle(android.graphics.Paint.Style.STROKE);
+                    paint.setStrokeWidth(dp(1.5f));
+                    float x = getWidth() / 2f, y = getHeight() / 2f;
+                    float gap = dp(2), half = dp(8), h = dp(5);
+                    canvas.drawRoundRect(x - half, y - h, x - gap, y + h, dp(2), dp(2), paint);
+                    canvas.drawRoundRect(x + gap, y - h, x + half, y + h, dp(2), dp(2), paint);
+                    if (isSelected()) canvas.drawLine(x - gap, y, x + gap, y, paint);
+                }
+            };
+            groupButton.setClickable(true);
+            groupButton.setFocusable(true);
+            row.addView(groupButton, new FrameLayout.LayoutParams(dp(40), -1, Gravity.RIGHT));
+            CompactMenuHolder holder = new CompactMenuHolder(row, grip, action, groupButton);
+            groupButton.setOnClickListener(v -> toggleGroup(holder.getAdapterPosition()));
             action.setOnClickListener(v -> toggle(holder.getAdapterPosition()));
             action.setOnLongClickListener(v -> {
                 int pos = holder.getAdapterPosition();
@@ -930,16 +967,28 @@ public final class OriGramMessageMenuEditor extends Dialog {
             holder.action.setChecked(enabled);
             holder.grip.setVisibility(enabled ? View.VISIBLE : View.INVISIBLE);
             holder.grip.setEnabled(enabled);
+            boolean joined = joinedToPrevious(position);
+            boolean canJoin = canJoin(position);
+            holder.groupButton.setVisibility(groupable(position) && groupable(position - 1) ? View.VISIBLE : View.INVISIBLE);
+            holder.groupButton.setEnabled(canJoin);
+            holder.groupButton.setAlpha(canJoin ? 1f : .30f);
+            holder.groupButton.setSelected(joined);
+            holder.groupButton.setContentDescription(joined
+                    ? localized("Разделить горизонтальный ряд", "Split horizontal row")
+                    : localized("Объединить с предыдущим в ряд", "Join previous action in row"));
+            holder.groupButton.invalidate();
         }
     }
 
     private static final class CompactMenuHolder extends RecyclerView.ViewHolder {
         final ImageView grip;
         final OriGramToggleButton action;
-        CompactMenuHolder(View item, ImageView grip, OriGramToggleButton action) {
+        final View groupButton;
+        CompactMenuHolder(View item, ImageView grip, OriGramToggleButton action, View groupButton) {
             super(item);
             this.grip = grip;
             this.action = action;
+            this.groupButton = groupButton;
         }
     }
 
