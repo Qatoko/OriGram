@@ -194,6 +194,12 @@ public final class OriGramPreviewEditor {
     public static final class HeaderTabScroll extends android.widget.HorizontalScrollView {
         private final TabStrip strip;
         private final android.graphics.Path clip = new android.graphics.Path();
+        private final HeaderSideActions sideActions = new HeaderSideActions(this);
+
+        /** The tab viewport and optional side capsules share a single geometry/visibility clock. */
+        public void setSideActions(View left, boolean showLeft, View right, boolean showRight, boolean animate) {
+            sideActions.show(left, showLeft, right, showRight, animate);
+        }
 
         public HeaderTabScroll(TabStrip strip, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
             super(strip.getContext());
@@ -232,10 +238,11 @@ public final class OriGramPreviewEditor {
 
         private boolean revealPending;
         public void revealSelected() {
-            if (revealPending) return;
+            if (revealPending || sideActions.isRunning()) return;
             revealPending = true;
             post(() -> {
                 revealPending = false;
+                if (sideActions.isRunning()) return;
                 int index = strip.target;
                 if (index < 0 || index >= strip.getChildCount()) return;
                 View child = strip.getChildAt(index);
@@ -252,6 +259,133 @@ public final class OriGramPreviewEditor {
         @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
             super.onSizeChanged(w, h, oldw, oldh);
             revealSelected();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            sideActions.finish();
+            super.onDetachedFromWindow();
+        }
+    }
+
+    /** Retargetable side-action motion shared by tabbed preview headers. Both
+     * margins and the actual buttons use the same rendered frame progress. */
+    private static final class HeaderSideActions {
+        private final HeaderTabScroll host;
+        private final View[] buttons = new View[2];
+        private final boolean[] visible = new boolean[2];
+        private final float[] from = new float[2], to = new float[2], current = new float[2];
+        private Runnable tick;
+        private boolean initialized;
+
+        HeaderSideActions(HeaderTabScroll host) { this.host = host; }
+
+        boolean isRunning() { return tick != null; }
+
+        private int reservedWidth(View button) {
+            if (button == null) return 0;
+            ViewGroup.LayoutParams lp = button.getLayoutParams();
+            int width = lp != null && lp.width > 0 ? lp.width : button.getMeasuredWidth();
+            return Math.max(0, width) + dp(6);
+        }
+
+        void show(View left, boolean showLeft, View right, boolean showRight, boolean animate) {
+            View[] next = {left, right};
+            boolean[] wanted = {left != null && showLeft, right != null && showRight};
+            boolean same = initialized;
+            for (int i = 0; i < 2; i++) {
+                if (buttons[i] != next[i] || visible[i] != wanted[i]) same = false;
+            }
+            if (same) {
+                if (!animate && isRunning()) finish();
+                return;
+            }
+            stop();
+            for (int i = 0; i < 2; i++) {
+                if (buttons[i] != next[i]) {
+                    if (buttons[i] != null) finishHeaderButton(buttons[i], false);
+                    current[i] = 0f;
+                }
+                buttons[i] = next[i];
+                visible[i] = wanted[i];
+                from[i] = current[i];
+                to[i] = wanted[i] ? 1f : 0f;
+                if (next[i] != null) {
+                    next[i].animate().cancel();
+                    // A departing button must not receive input while it fades.
+                    headerButtonInteraction(next[i], false);
+                    if (from[i] > 0f || to[i] > 0f) next[i].setVisibility(View.VISIBLE);
+                }
+            }
+            boolean first = !initialized;
+            initialized = true;
+            if (first || !animate || !host.isAttachedToWindow() || !host.isLaidOut()
+                    || android.os.Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) {
+                finish();
+                return;
+            }
+            apply(0f);
+            tick = new Runnable() {
+                long lastFrame;
+                float elapsed;
+                @Override public void run() {
+                    if (tick != this) return;
+                    if (!host.isAttachedToWindow()) {
+                        finish();
+                        return;
+                    }
+                    long now = android.os.SystemClock.uptimeMillis();
+                    if (lastFrame != 0L) elapsed += Math.min(32L, Math.max(0L, now - lastFrame));
+                    lastFrame = now;
+                    float t = Math.min(1f, elapsed / HEADER_DURATION);
+                    apply(t * t * (3f - 2f * t));
+                    if (t >= 1f) finish();
+                    else host.postOnAnimation(this);
+                }
+            };
+            host.postOnAnimation(tick);
+        }
+
+        private void apply(float progress) {
+            if (!(host.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams)) return;
+            android.widget.FrameLayout.LayoutParams lp =
+                    (android.widget.FrameLayout.LayoutParams) host.getLayoutParams();
+            for (int i = 0; i < 2; i++) {
+                current[i] = from[i] + (to[i] - from[i]) * progress;
+                View button = buttons[i];
+                if (button == null) continue;
+                float p = current[i];
+                button.setAlpha(p);
+                float scale = HEADER_SCALE + (1f - HEADER_SCALE) * p;
+                button.setScaleX(scale);
+                button.setScaleY(scale);
+                // Open the space and move the capsule into it together.
+                button.setTranslationX((i == 0 ? -1f : 1f) * dp(6) * (1f - p));
+            }
+            int left = Math.round(reservedWidth(buttons[0]) * current[0]);
+            int right = Math.round(reservedWidth(buttons[1]) * current[1]);
+            if (lp.leftMargin != left || lp.rightMargin != right) {
+                lp.leftMargin = left;
+                lp.rightMargin = right;
+                host.setLayoutParams(lp);
+            }
+        }
+
+        private void stop() {
+            if (tick != null) host.removeCallbacks(tick);
+            tick = null;
+        }
+
+        void finish() {
+            stop();
+            if (!initialized) return;
+            apply(1f);
+            for (int i = 0; i < 2; i++) {
+                if (buttons[i] != null) {
+                    buttons[i].setTranslationX(0f);
+                    finishHeaderButton(buttons[i], visible[i]);
+                }
+            }
+            host.revealSelected();
         }
     }
 
