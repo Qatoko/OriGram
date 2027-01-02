@@ -41,8 +41,7 @@ public final class OriGramTransitionPanel {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(12), dp(8), dp(12), dp(8));
         scroll.addView(content, new FrameLayout.LayoutParams(-1, -2));
-        OriGramSettingsCapsules.addControlSheetTitle(content, provider, ogText("predictive_back_style"));
-        builder.setCustomView(scroll);
+
         BottomSheet sheet = builder.create();
         final int[] styles = SharedConfig.oriGramTransitionStyles();
         final String[] labels = styleLabels();
@@ -61,7 +60,7 @@ public final class OriGramTransitionPanel {
         OriGramSettingsCapsules.configureCompactControlSheet(sheet, provider);
         sheet.setOriGramModalHostRequested(true);
         sheet.setApplyBottomPadding(false);
-        sheet.setOriGramNavigationScroll(scroll);
+        new OriGramSettingsCapsules.FloatingSheetHeader(scroll, provider, ogText("predictive_back_style")).install(sheet);
         sheet.setOriGramWindowHost(owner, null);
         sheet.setCanDismissWithSwipe(false);
         sheet.setAllowNestedScroll(false);
