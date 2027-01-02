@@ -820,7 +820,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         private volatile boolean oriGramFinalGroupRequestStarted;
         // Keep upload indices stable until every file is ready.
         private ArrayList<Long> oriGramAlbumOrder;
-        private boolean oriGramReplacedSingleMedia;
         public boolean[] retriedToSendArray;
 
         public boolean getRetriedToSend(int index) {
@@ -912,7 +911,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
 
         public void sendDelayedRequests() {
-            if (requests == null || type != 4 && type != 0 && !oriGramReplacedSingleMedia) {
+            if (requests == null || type != 4 && type != 0) {
                 return;
             }
             int size = requests.size();
@@ -991,13 +990,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public void cleanup() {
-        for (OriGramPendingTextEdit state : oriGramPendingTextEdits.values()) state.cancelled = true;
-        oriGramPendingTextEdits.clear();
-        for (OriGramPendingTextEdit state : oriGramOpenedTextEdits.values()) {
+        for (OriGramPendingEdit state : oriGramPendingEdits.values()) state.cancelled = true;
+        oriGramPendingEdits.clear();
+        for (OriGramPendingEdit state : oriGramOpenedEdits.values()) {
             state.cancelled = true;
             state.pendingMediaEdit = null;
         }
-        oriGramOpenedTextEdits.clear();
+        oriGramOpenedEdits.clear();
         delayedMessages.clear();
         unsentMessages.clear();
         sendingMessages.clear();
@@ -1106,7 +1105,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                 } else if (media.thumb == null && message.photoSize != null && message.photoSize.location != null && (message.obj == null || message.obj.videoEditedInfo == null || !message.obj.videoEditedInfo.isSticker)) {
                                     performSendDelayedMessage(message);
                                 } else {
-                                    oriGramSendUploadedSingle(message, null);
+                                    performSendMessageRequest(message.sendRequest, message.obj, message.originalPath, null, message.parentObject, null, message.scheduled);
                                 }
                             } else if (message.coverFile == null && message.coverPhotoSize != null) {
                                 message.coverFile = file;
@@ -1115,7 +1114,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             } else {
                                 media.thumb = file;
                                 media.flags |= 4;
-                                oriGramSendUploadedSingle(message, null);
+                                performSendMessageRequest(message.sendRequest, message.obj, message.originalPath, null, message.parentObject, null, message.scheduled);
                             }
                         } else if (message.type == 2) {
                             if (media.file == null) {
@@ -1123,16 +1122,16 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                 if (media.thumb == null && message.photoSize != null && message.photoSize.location != null) {
                                     performSendDelayedMessage(message);
                                 } else {
-                                    oriGramSendUploadedSingle(message, null);
+                                    performSendMessageRequest(message.sendRequest, message.obj, message.originalPath, null, message.parentObject, null, message.scheduled);
                                 }
                             } else {
                                 media.thumb = file;
                                 media.flags |= 4;
-                                oriGramSendUploadedSingle(message, null);
+                                performSendMessageRequest(message.sendRequest, message.obj, message.originalPath, null, message.parentObject, null, message.scheduled);
                             }
                         } else if (message.type == 3) {
                             media.file = file;
-                            oriGramSendUploadedSingle(message, null);
+                            performSendMessageRequest(message.sendRequest, message.obj, message.originalPath, null, message.parentObject, null, message.scheduled);
                         } else if (message.type == 4) {
                             if (media instanceof TLRPC.TL_inputMediaUploadedDocument) {
                                 if (media.file == null) {
@@ -1605,7 +1604,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             if (object.isQuickReply()) {
                 topicId = object.getQuickReplyId();
             }
-            oriGramCancelPendingText(object.messageOwner.random_id);
+            oriGramCancelPendingEdit(object.messageOwner.random_id);
             TLRPC.Message sendingMessage = removeFromSendingMessages(object.getId(), object.scheduled);
             if (sendingMessage != null) {
                 getConnectionsManager().cancelRequest(sendingMessage.reqId, true);
@@ -3096,24 +3095,19 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
         // A text send may be acknowledged while its replacement is being
         // prepared. Wait for the original send's storage/ID transition.
-        final OriGramPendingTextEdit pendingText = retry ? null : oriGramFindPendingTextMediaEdit(messageObject);
-        if (pendingText != null) {
+        final OriGramPendingEdit pendingEdit = retry ? null : oriGramFindPendingMediaEdit(messageObject);
+        if (pendingEdit != null) {
             if (pollToAddOptionMessageObject == null && (photo != null ^ document != null)
-                    && oriGramQueuePendingTextMedia(pendingText, messageObject, photo, document,
+                    && oriGramQueuePendingMedia(pendingEdit, messageObject, photo, document,
                         videoEditedInfo, path, cover, params, hasMediaSpoilers, parentObject)) return;
             Toast.makeText(ApplicationLoader.applicationContext,
                     OriGramSettingsStrings.ogText("upload_caption_expired"), Toast.LENGTH_SHORT).show();
             return;
         }
         // Never feed an outgoing temporary ID into messages.editMessage.
-        // A locally prepared replacement may instead update its live send.
         if (!retry && messageObject.getId() < 0 && !messageObject.isQuickReply()
                 && !messageObject.isEphemeral() && !messageObject.scheduled
                 && !DialogObject.isEncryptedDialog(messageObject.getDialogId())) {
-            if (pollToAddOptionMessageObject == null && (photo != null ^ document != null)
-                    && oriGramReplaceUploadingMedia(messageObject, photo, document, videoEditedInfo, path, cover, params, hasMediaSpoilers, parentObject)) {
-                return;
-            }
             Toast.makeText(ApplicationLoader.applicationContext,
                     OriGramSettingsStrings.ogText("upload_caption_expired"), Toast.LENGTH_SHORT).show();
             return;
@@ -6640,18 +6634,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
     }
 
-    // A photo may have queued later messages behind it before being
-    // replaced with a document. Keep that ordering barrier alive until dispatch.
-    private void oriGramSendUploadedSingle(DelayedMessage message, DelayedMessage nativeDelayed) {
-        if (message.oriGramReplacedSingleMedia) {
-            performSendMessageRequest(message.sendRequest, message.obj, message.originalPath, message, true,
-                    message, message.parentObject, message.obj.messageOwner.params, message.scheduled);
-        } else {
-            performSendMessageRequest(message.sendRequest, message.obj, message.originalPath, nativeDelayed,
-                    message.parentObject, null, message.scheduled);
-        }
-    }
-
     private void performSendDelayedMessage(final DelayedMessage message) {
         performSendDelayedMessage(message, -1);
     }
@@ -6869,7 +6851,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                     request.media = newMedia;
                                 }
 
-                                oriGramSendUploadedSingle(message, message);
+                                performSendMessageRequest(message.sendRequest, message.obj, message.originalPath, message, message.parentObject, null, message.scheduled);
                             } else {
                                 message.markAsError();
                             }
@@ -6902,7 +6884,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                 if (message.performMediaUpload && finalMedia.thumb == null && message.photoSize != null && message.photoSize.location != null && (message.obj == null || message.obj.videoEditedInfo == null || !message.obj.videoEditedInfo.isSticker)) {
                                     performSendDelayedMessage(message);
                                 } else {
-                                    oriGramSendUploadedSingle(message, message);
+                                    performSendMessageRequest(message.sendRequest, message.obj, message.originalPath, message, message.parentObject, null, message.scheduled);
                                 }
                             } else {
                                 message.markAsError();
@@ -7775,13 +7757,17 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
      * A snapshot of one not-yet-dispatched, ordinary upload. The UI holds this
      * only while its caption editor is open. Never cancel and resend here.
      */
-    // Text has no upload phase. Once the send request is dispatched, keep its
-    // identity and defer a requested edit until Telegram assigns a real ID.
-    private static final class OriGramPendingTextEdit {
+    // Editing never stalls or replaces the original outgoing request.
+    // Once Telegram assigns a real ID, use the normal server edit pipeline.
+    private static final class OriGramPendingEdit {
         final long randomId;
         final long dialogId;
         final String originalText;
         final boolean noWebpage;
+        final boolean textMessage;
+        final int mediaType;
+        final long groupId;
+        final java.lang.ref.WeakReference<MessageObject> source;
         int serverId;
         boolean cancelled;
         boolean submitted;
@@ -7790,24 +7776,28 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         TLRPC.Message confirmedMessage;
         Utilities.Callback<MessageObject> pendingMediaEdit;
 
-        OriGramPendingTextEdit(MessageObject object, TLRPC.TL_messages_sendMessage request) {
-            randomId = request.random_id;
+        OriGramPendingEdit(MessageObject object, boolean noWebpage) {
+            randomId = object.messageOwner.random_id;
             dialogId = object.getDialogId();
-            originalText = request.message;
-            noWebpage = request.no_webpage;
+            originalText = object.messageOwner.message == null ? "" : object.messageOwner.message;
+            this.noWebpage = noWebpage;
+            textMessage = object.isMediaEmpty();
+            mediaType = object.type;
+            groupId = object.messageOwner.grouped_id;
+            source = new java.lang.ref.WeakReference<>(object);
         }
     }
 
-    private final HashMap<Long, OriGramPendingTextEdit> oriGramPendingTextEdits = new HashMap<>();
+    private final HashMap<Long, OriGramPendingEdit> oriGramPendingEdits = new HashMap<>();
     // A picker can outlive the local-ID to server-ID transition. Weak keys
     // retain only the state of message objects still held by the editor/UI.
-    private final java.util.WeakHashMap<MessageObject, OriGramPendingTextEdit> oriGramOpenedTextEdits = new java.util.WeakHashMap<>();
+    private final java.util.WeakHashMap<MessageObject, OriGramPendingEdit> oriGramOpenedEdits = new java.util.WeakHashMap<>();
 
-    private OriGramPendingTextEdit oriGramFindPendingTextMediaEdit(MessageObject object) {
+    private OriGramPendingEdit oriGramFindPendingMediaEdit(MessageObject object) {
         if (object == null || object.messageOwner == null || object.currentAccount != currentAccount
                 || Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) return null;
-        OriGramPendingTextEdit state = oriGramPendingTextEdits.get(object.messageOwner.random_id);
-        if (state == null) state = oriGramOpenedTextEdits.get(object);
+        OriGramPendingEdit state = oriGramPendingEdits.get(object.messageOwner.random_id);
+        if (state == null) state = oriGramOpenedEdits.get(object);
         if (state == null || state.dialogId != object.getDialogId()) return null;
         // Once the live object has the server ID, normal editing can resume.
         if (state.serverId > 0 && object.getId() == state.serverId) return null;
@@ -7817,22 +7807,65 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
     public boolean oriGramCanAddMediaToPendingText(MessageObject object) {
         if (object == null || !object.isMediaEmpty()) return false;
-        final OriGramPendingTextEdit state = oriGramFindPendingTextMediaEdit(object);
-        return state != null && !state.cancelled && !state.submitted;
+        final OriGramPendingEdit state = oriGramFindPendingMediaEdit(object);
+        return state != null && state.textMessage && !state.cancelled && !state.submitted;
     }
 
-    private boolean oriGramQueuePendingTextMedia(OriGramPendingTextEdit state, MessageObject selected,
+    public boolean oriGramCanReplaceUploadingMedia(MessageObject object) {
+        if (object == null || object.isMediaEmpty() || !object.canEditMedia()) return false;
+        final OriGramPendingEdit state = oriGramFindPendingMediaEdit(object);
+        return state != null && !state.cancelled && !state.submitted && !state.textMessage;
+    }
+
+    private boolean oriGramEligiblePendingEdit(MessageObject object) {
+        return object != null && object.messageOwner != null && object.currentAccount == currentAccount
+                && object.getId() < 0 && object.messageOwner.random_id != 0 && object.isOutOwner()
+                && !object.scheduled && !object.isQuickReply() && !object.isWelcomeMessage()
+                && !object.isEphemeral() && !object.isSecretMedia() && !object.isSendError()
+                && object.messageOwner.rich_message == null && object.messageOwner.fwd_from == null
+                && !DialogObject.isEncryptedDialog(object.getDialogId())
+                && (object.type == MessageObject.TYPE_TEXT && object.isMediaEmpty()
+                    || object.type == MessageObject.TYPE_PHOTO || object.type == MessageObject.TYPE_VIDEO
+                    || object.type == MessageObject.TYPE_FILE || object.type == MessageObject.TYPE_MUSIC);
+    }
+
+    private OriGramPendingEdit oriGramRegisterPendingEdit(MessageObject object, boolean noWebpage) {
+        if (!oriGramEligiblePendingEdit(object)) return null;
+        final long randomId = object.messageOwner.random_id;
+        OriGramPendingEdit state = oriGramPendingEdits.get(randomId);
+        if (state == null) {
+            state = new OriGramPendingEdit(object, noWebpage);
+            oriGramPendingEdits.put(randomId, state);
+        }
+        if (state.dialogId != object.getDialogId() || state.cancelled) return null;
+        oriGramOpenedEdits.put(object, state);
+        return state;
+    }
+
+    private boolean oriGramQueuePendingMedia(OriGramPendingEdit state, MessageObject selected,
             TLRPC.TL_photo photo, TLRPC.TL_document document, VideoEditedInfo videoInfo,
             String path, TLRPC.PhotoSize cover, HashMap<String, String> params, boolean spoiler, Object parent) {
         if (state.cancelled || state.submitted || selected.isSendError()
                 || (photo == null) == (document == null)
-                || (state.serverId <= 0 && oriGramPendingTextEdits.get(state.randomId) != state)
+                || (state.serverId <= 0 && oriGramPendingEdits.get(state.randomId) != state)
                 || state.serverId > 0 && state.confirmedMessage == null) return false;
         if (photo != null && (photo.sizes == null || photo.sizes.isEmpty())
                 || document != null && (MessageObject.isVoiceDocument(document)
                     || MessageObject.isRoundVideoDocument(document) || MessageObject.isStickerDocument(document)
                     || MessageObject.isAnimatedStickerDocument(document, true) || MessageObject.isVideoStickerDocument(document))
                 || videoInfo != null && (videoInfo.roundVideo || videoInfo.isSticker || videoInfo.notReadyYet)) return false;
+        // Match Telegram's normal album edit restrictions, not a local-only
+        // change of album type or number of members.
+        if (state.groupId != 0) {
+            if (state.mediaType == MessageObject.TYPE_MUSIC) {
+                if (document == null || !MessageObject.isMusicDocument(document)) return false;
+            } else if (state.mediaType == MessageObject.TYPE_FILE) {
+                if (document == null || MessageObject.isMusicDocument(document)
+                        || MessageObject.isVideoDocument(document) || videoInfo != null) return false;
+            } else if (photo == null && !MessageObject.isVideoDocument(document) && videoInfo == null) {
+                return false;
+            }
+        }
         final CharSequence[] caption = new CharSequence[]{selected.editingMessage == null
                 ? selected.messageOwner.message : selected.editingMessage};
         if (caption[0] == null) caption[0] = "";
@@ -7851,38 +7884,66 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             // rollback and the final messages.editMessage request.
             editMessage(confirmed, null, photo, videoInfo, document, path, cover, mediaParams, false, spoiler, parent);
         };
-        if (state.serverId > 0) oriGramDispatchPendingTextEdit(state);
+        if (state.serverId > 0) oriGramDispatchPendingEdit(state);
         return true;
     }
 
-    private OriGramPendingTextEdit oriGramTrackPendingText(TLMethod<?> request, MessageObject object, boolean scheduled) {
-        if (!(request instanceof TLRPC.TL_messages_sendMessage) || scheduled
-                || object.getId() >= 0 || object.type != MessageObject.TYPE_TEXT
-                || !object.isOutOwner() || !object.isMediaEmpty() || object.isEphemeral()
-                || object.isQuickReply() || object.messageOwner.rich_message != null
-                || object.messageOwner.fwd_from != null || object.messageOwner.grouped_id != 0
-                || DialogObject.isEncryptedDialog(object.getDialogId())) return null;
-        final TLRPC.TL_messages_sendMessage textRequest = (TLRPC.TL_messages_sendMessage) request;
-        if (textRequest.random_id == 0 || textRequest.random_id != object.messageOwner.random_id
-                || textRequest.message == null || textRequest.ephemeralReceiverBotId != 0
-                || textRequest.allow_paid_stars != 0 || textRequest.suggested_post != null
-                || (textRequest.flags & (1024 | 131072)) != 0) return null;
-        final OriGramPendingTextEdit state = new OriGramPendingTextEdit(object, textRequest);
-        oriGramPendingTextEdits.put(state.randomId, state);
-        return state;
+    private OriGramPendingEdit oriGramTrackPendingSingle(TLMethod<?> request, MessageObject object, boolean scheduled) {
+        if (scheduled || !oriGramEligiblePendingEdit(object) || object.messageOwner.grouped_id != 0) return null;
+        if (request instanceof TLRPC.TL_messages_sendMessage) {
+            final TLRPC.TL_messages_sendMessage text = (TLRPC.TL_messages_sendMessage) request;
+            if (text.random_id != object.messageOwner.random_id || text.ephemeralReceiverBotId != 0
+                    || text.allow_paid_stars != 0 || text.suggested_post != null
+                    || (text.flags & (1024 | 131072)) != 0) return null;
+            return oriGramRegisterPendingEdit(object, text.no_webpage);
+        } else if (request instanceof TLRPC.TL_messages_sendMedia) {
+            final TLRPC.TL_messages_sendMedia media = (TLRPC.TL_messages_sendMedia) request;
+            if (media.random_id != object.messageOwner.random_id || media.ephemeralReceiverBotId != 0
+                    || media.allow_paid_stars != 0 || media.suggested_post != null
+                    || (media.flags & (1024 | 131072)) != 0) return null;
+            return oriGramRegisterPendingEdit(object, true);
+        }
+        return null;
     }
 
-    private void oriGramCancelPendingText(long randomId) {
-        final OriGramPendingTextEdit state = oriGramPendingTextEdits.remove(randomId);
+    private void oriGramTrackPendingAlbum(TLMethod<?> request, ArrayList<MessageObject> objects, boolean scheduled) {
+        if (scheduled || !(request instanceof TLMethod_messages_sendMultiMedia) || objects.size() < 2) return;
+        final TLMethod_messages_sendMultiMedia multi = (TLMethod_messages_sendMultiMedia) request;
+        if (multi.allow_paid_stars != 0 || (multi.flags & (1024 | 131072)) != 0
+                || multi.multi_media.size() != objects.size()) return;
+        int captionOwner = -1;
+        for (int i = 0; i < objects.size(); i++) {
+            final MessageObject object = objects.get(i);
+            if (!oriGramEligiblePendingEdit(object) || object.messageOwner.grouped_id == 0
+                    || object.messageOwner.random_id != multi.multi_media.get(i).random_id) return;
+            if (!TextUtils.isEmpty(multi.multi_media.get(i).message)) {
+                if (captionOwner != -1) return;
+                captionOwner = i;
+            }
+        }
+        // Keep the existing caption owner even if the group was reordered
+        // while uploading. Do not start a second edit for the same album.
+        for (MessageObject object : objects) {
+            if (oriGramPendingEdits.containsKey(object.messageOwner.random_id)) return;
+        }
+        oriGramRegisterPendingEdit(objects.get(captionOwner < 0 ? 0 : captionOwner), true);
+    }
+
+    private void oriGramCancelPendingEdit(long randomId) {
+        final OriGramPendingEdit state = oriGramPendingEdits.remove(randomId);
         if (state != null) {
             state.cancelled = true;
             state.pendingMediaEdit = null;
         }
     }
 
-    private void oriGramConfirmPendingText(OriGramPendingTextEdit state, TLRPC.Message confirmed) {
-        if (state == null || state.cancelled || oriGramPendingTextEdits.get(state.randomId) != state) return;
-        oriGramPendingTextEdits.remove(state.randomId);
+    private void oriGramConfirmPendingEdit(long randomId, TLRPC.Message confirmed) {
+        oriGramConfirmPendingEdit(oriGramPendingEdits.get(randomId), confirmed);
+    }
+
+    private void oriGramConfirmPendingEdit(OriGramPendingEdit state, TLRPC.Message confirmed) {
+        if (state == null || state.cancelled || oriGramPendingEdits.get(state.randomId) != state) return;
+        oriGramPendingEdits.remove(state.randomId);
         if (confirmed == null || confirmed.id <= 0 || MessageObject.getDialogId(confirmed) != state.dialogId) {
             state.cancelled = true;
             state.pendingMediaEdit = null;
@@ -7890,10 +7951,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
         state.serverId = confirmed.id;
         state.confirmedMessage = confirmed;
-        if (state.submitted) oriGramDispatchPendingTextEdit(state);
+        if (state.submitted) oriGramDispatchPendingEdit(state);
     }
 
-    private void oriGramDispatchPendingTextEdit(OriGramPendingTextEdit state) {
+    private void oriGramDispatchPendingEdit(OriGramPendingEdit state) {
         if (state.cancelled || state.serverId <= 0) return;
         if (state.pendingMediaEdit != null && state.confirmedMessage != null) {
             final Utilities.Callback<MessageObject> edit = state.pendingMediaEdit;
@@ -7974,127 +8035,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 && group.pollIndexes.size() == size && group.livePhotoIndexes.size() == size;
     }
 
-    // An album is still one pending send. Remove only a simple main-file
-    // upload, not an item with a conversion or uploadMedia callback in flight.
-    private DelayedMessage oriGramFindRemovableAlbumItem(MessageObject selected) {
-        final DelayedMessage group = oriGramFindReorderableAlbum(selected);
-        if (group == null || group.messages.size() <= 2) return null;
-        final TLMethod_messages_sendMultiMedia request = (TLMethod_messages_sendMultiMedia) group.sendRequest;
-        int index = -1;
-        for (int i = 0; i < group.messages.size(); i++) {
-            if (group.messages.get(i).random_id == selected.messageOwner.random_id) { index = i; break; }
-        }
-        if (index < 0) return null;
-        final MessageObject object = group.messageObjects.get(index);
-        final TLGen_InputSingleMedia item = request.multi_media.get(index);
-        if (object.type != MessageObject.TYPE_PHOTO || object.messageOwner.ttl != 0
-                || !(item.media instanceof TLRPC.TL_inputMediaUploadedPhoto)
-                || item.media.file != null || item.media.ttl_seconds != 0
-                || uploadMessages.get(object.getId()) != object.messageOwner || isSendingMessage(object.getId())) return null;
-        final Object mapped = group.extraHashMap.get(object);
-        if (!(mapped instanceof String)) return null;
-        final String key = (String) mapped;
-        if (key.startsWith("http") || group.extraHashMap.get(key) != item.media) return null;
-        final ArrayList<DelayedMessage> pending = delayedMessages.get(key);
-        if (pending == null || java.util.Collections.frequency(pending, group) != 1) return null;
-        for (MessageObject other : group.messageObjects) {
-            if (other != object && key.equals(group.extraHashMap.get(other))) return null;
-        }
-        // Keep the shared caption if its owner is removed. Multiple captions
-        // are independent and are not silently merged.
-        if (!TextUtils.isEmpty(item.message)) {
-            for (int i = 0; i < request.multi_media.size(); i++) {
-                if (i != index && !TextUtils.isEmpty(request.multi_media.get(i).message)) return null;
-            }
-        }
-        return group;
-    }
-
-    public boolean oriGramCanRemoveUploadingAlbumItem(MessageObject selected) {
-        return oriGramFindRemovableAlbumItem(selected) != null;
-    }
-
-    public boolean oriGramRemoveUploadingAlbumItem(MessageObject selected) {
-        final DelayedMessage group = oriGramFindRemovableAlbumItem(selected);
-        if (group == null) return false;
-        final TLMethod_messages_sendMultiMedia request = (TLMethod_messages_sendMultiMedia) group.sendRequest;
-        int index = -1;
-        for (int i = 0; i < group.messages.size(); i++) {
-            if (group.messages.get(i).random_id == selected.messageOwner.random_id) { index = i; break; }
-        }
-        if (index < 0) return false;
-        final MessageObject removed = group.messageObjects.get(index);
-        final TLGen_InputSingleMedia removedItem = request.multi_media.get(index);
-        final String key = (String) group.extraHashMap.get(removed);
-        final ArrayList<DelayedMessage> pending = delayedMessages.get(key);
-        // Detach just this consumer. Shared file transfers must keep running.
-        pending.remove(group);
-        if (pending.isEmpty()) delayedMessages.remove(key);
-        group.extraHashMap.remove(removed);
-        group.extraHashMap.remove(key);
-        group.extraHashMap.remove(key + "_i");
-        group.extraHashMap.remove(key + "_t");
-        group.extraHashMap.remove(key + "_ct");
-        group.messageObjects.remove(index);
-        group.messages.remove(index);
-        group.originalPaths.remove(index);
-        group.parentObjects.remove(index);
-        group.inputMedias.remove(index);
-        group.locations.remove(index);
-        group.httpLocations.remove(index);
-        group.videoEditedInfos.remove(index);
-        group.pollIndexes.remove(index);
-        group.livePhotoIndexes.remove(index);
-        request.multi_media.remove(index);
-        if (group.oriGramAlbumOrder != null) {
-            group.oriGramAlbumOrder.remove(Long.valueOf(removed.messageOwner.random_id));
-        }
-        if (group.obj == removed) group.obj = null;
-        final ArrayList<TLRPC.Message> changed = new ArrayList<>();
-        final ArrayList<MessageObject> changedObjects = new ArrayList<>();
-        if (group.finalGroupMessage == removed.getId()) {
-            final MessageObject last = group.messageObjects.get(group.messageObjects.size() - 1);
-            group.finalGroupMessage = last.getId();
-            if (last.messageOwner.params == null) last.messageOwner.params = new HashMap<>();
-            last.messageOwner.params.put("final", "1");
-            changed.add(last.messageOwner);
-        }
-        if (!TextUtils.isEmpty(removedItem.message)) {
-            int target = 0;
-            if (group.oriGramAlbumOrder != null && !group.oriGramAlbumOrder.isEmpty()) {
-                final long first = group.oriGramAlbumOrder.get(0);
-                for (int i = 0; i < group.messages.size(); i++) {
-                    if (group.messages.get(i).random_id == first) { target = i; break; }
-                }
-            }
-            final TLGen_InputSingleMedia item = request.multi_media.get(target);
-            final MessageObject object = group.messageObjects.get(target);
-            item.message = removedItem.message;
-            item.entities = removedItem.entities == null ? new ArrayList<>() : new ArrayList<>(removedItem.entities);
-            if (item.entities.isEmpty()) item.flags &= ~1;
-            else item.flags |= 1;
-            object.messageOwner.message = item.message;
-            object.messageOwner.entities = new ArrayList<>(item.entities);
-            if (item.entities.isEmpty()) object.messageOwner.flags &= ~128;
-            else object.messageOwner.flags |= 128;
-            object.caption = null;
-            object.generateCaption();
-            object.forceUpdate = true;
-            if (!changed.contains(object.messageOwner)) changed.add(object.messageOwner);
-            changedObjects.add(object);
-        }
-        removeFromUploadingMessages(removed.getId(), false);
-        if (!changed.isEmpty()) getMessagesStorage().putMessages(changed, false, true, false, 0, 0, 0);
-        final ArrayList<Integer> ids = new ArrayList<>();
-        ids.add(removed.getId());
-        getMessagesController().deleteMessages(ids, null, null, group.peer, 0, false, ChatActivity.MODE_DEFAULT);
-        if (!changedObjects.isEmpty()) {
-            getNotificationCenter().postNotificationName(NotificationCenter.replaceMessagesObjects, group.peer, changedObjects);
-        }
-        sendReadyToSendGroup(group, false, true);
-        return true;
-    }
-
     public boolean oriGramCanReorderUploadingAlbum(MessageObject object) {
         return oriGramFindReorderableAlbum(object) != null;
     }
@@ -8163,246 +8103,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         group.finalGroupMessage = group.messageObjects.get(size - 1).getId();
     }
 
-    // One ordinary single-media request, while the main local file is
-    // still uploading. Conversion/cover callbacks must never be reassigned.
-    private String oriGramMainUploadKey(DelayedMessage delayed) {
-        if (delayed.type == 0) {
-            return delayed.photoSize == null || delayed.photoSize.location == null ? null
-                    : getFileLoader().getPathToAttach(delayed.photoSize).toString();
-        }
-        return delayed.obj.messageOwner.attachPath;
-    }
-
-    private DelayedMessage oriGramFindReplaceableMedia(MessageObject selected) {
-        if (selected == null || selected.messageOwner == null || selected.messageOwner.grouped_id != 0
-                || selected.messageOwner.ttl != 0) return null;
-        final OriGramUploadCaption snapshot = oriGramGetUploadCaption(selected);
-        if (snapshot == null || !(snapshot.request instanceof TLRPC.TL_messages_sendMedia)) return null;
-        final TLRPC.TL_messages_sendMedia request = (TLRPC.TL_messages_sendMedia) snapshot.request;
-        if (!(request.media instanceof TLRPC.TL_inputMediaUploadedPhoto)
-                && !(request.media instanceof TLRPC.TL_inputMediaUploadedDocument)) return null;
-        if (request.media.ttl_seconds != 0 || request.media.file != null) return null;
-        for (ArrayList<DelayedMessage> pending : delayedMessages.values()) {
-            for (DelayedMessage delayed : pending) {
-                if (delayed.type < 0 || delayed.type > 2 || delayed.sendRequest != request || delayed.obj != snapshot.object
-                        || delayed.httpLocation != null || delayed.isLivePhoto || delayed.coverPhotoSize != null
-                        || delayed.coverFile != null || delayed.performCoverUpload
-                        || delayed.retriedToSend || delayed.retriedToSendArray != null
-                        || delayed.videoEditedInfo != null && (delayed.videoEditedInfo.needConvert() || delayed.videoEditedInfo.notReadyYet)
-                        || delayed.obj.videoEditedInfo != null && (delayed.obj.videoEditedInfo.needConvert() || delayed.obj.videoEditedInfo.notReadyYet)) continue;
-                final String key = oriGramMainUploadKey(delayed);
-                if (TextUtils.isEmpty(key)) continue;
-                final ArrayList<DelayedMessage> files = delayedMessages.get(key);
-                if (files == null || !files.contains(delayed)) continue;
-                int count = 0;
-                for (ArrayList<DelayedMessage> list : delayedMessages.values()) {
-                    for (DelayedMessage entry : list) if (entry == delayed) count++;
-                }
-                if (count == 1) return delayed;
-            }
-        }
-        return null;
-    }
-
-    public boolean oriGramCanReplaceUploadingMedia(MessageObject selected) {
-        return oriGramFindReplaceableMedia(selected) != null;
-    }
-
-    private boolean oriGramReplaceUploadingMedia(MessageObject selected, TLRPC.TL_photo photo,
-            TLRPC.TL_document document, VideoEditedInfo videoInfo, String path, TLRPC.PhotoSize cover,
-            HashMap<String, String> params, boolean spoiler, Object parent) {
-        final DelayedMessage delayed = oriGramFindReplaceableMedia(selected);
-        if (delayed == null || (photo == null) == (document == null)
-                || path != null && path.startsWith("http")) return false;
-        final boolean isPhoto = photo != null;
-        if (isPhoto && (photo.sizes == null || photo.sizes.isEmpty())
-                || !isPhoto && (MessageObject.isVoiceDocument(document) || MessageObject.isRoundVideoDocument(document)
-                    || MessageObject.isStickerDocument(document) || MessageObject.isAnimatedStickerDocument(document, true)
-                    || MessageObject.isVideoStickerDocument(document))
-                || videoInfo != null && (videoInfo.roundVideo || videoInfo.isSticker || videoInfo.notReadyYet
-                    || videoInfo.alreadyScheduledConverting || videoInfo.file != null || videoInfo.encryptedFile != null)) return false;
-        final boolean isVideo = !isPhoto && (MessageObject.isVideoDocument(document) || videoInfo != null);
-        final int type = isPhoto ? 0 : isVideo ? 1 : 2;
-        final boolean cached = isPhoto ? photo.access_hash != 0 : document.access_hash != 0;
-        final boolean convert = !cached && isVideo && videoInfo != null && videoInfo.needConvert();
-        TLRPC.PhotoSize thumb = isPhoto ? photo.sizes.get(photo.sizes.size() - 1)
-                : document.thumbs == null || document.thumbs.isEmpty() ? null : document.thumbs.get(0);
-        if (isPhoto && (thumb == null || thumb.location == null)) return false;
-        if (!isPhoto && (thumb instanceof TLRPC.TL_photoStrippedSize || thumb != null && thumb.location == null)) thumb = null;
-        final String oldKey = oriGramMainUploadKey(delayed);
-        final String newKey = isPhoto ? getFileLoader().getPathToAttach(thumb).toString() : path;
-        if (TextUtils.isEmpty(newKey) || TextUtils.isEmpty(oldKey)) return false;
-        if (convert) {
-            if (oldKey.equals(newKey) || TextUtils.isEmpty(videoInfo.originalPath)
-                    || !new File(videoInfo.originalPath).isFile() || delayedMessages.containsKey(newKey)) return false;
-        } else if (!cached && !new File(newKey).isFile()) return false;
-        if (!cached && oldKey.equals(newKey) && delayed.type != type) return false;
-        final ArrayList<DelayedMessage> oldFiles = delayedMessages.get(oldKey);
-        if (oldFiles == null || !oldFiles.contains(delayed)) return false;
-
-        final MessageObject object = delayed.obj;
-        final TLRPC.Message message = object.messageOwner;
-        final TLRPC.TL_messages_sendMedia request = (TLRPC.TL_messages_sendMedia) delayed.sendRequest;
-        String caption = message.message == null ? "" : message.message;
-        ArrayList<TLRPC.MessageEntity> entities = message.entities == null ? new ArrayList<>() : new ArrayList<>(message.entities);
-        if (selected.editingMessage != null) {
-            final CharSequence[] text = new CharSequence[]{selected.editingMessage};
-            if (selected.editingMessageEntities != null) {
-                entities = new ArrayList<>(selected.editingMessageEntities);
-            } else {
-                ArrayList<TLRPC.MessageEntity> parsed = getMediaDataController().getEntities(text, true);
-                entities = parsed == null ? new ArrayList<>() : parsed;
-            }
-            caption = text[0].toString();
-        }
-        if (caption.codePointCount(0, caption.length()) > getMessagesController().getCaptionMaxLengthLimit()) return false;
-
-        final TLRPC.InputMedia upload;
-        if (isPhoto) {
-            upload = new TLRPC.TL_inputMediaUploadedPhoto();
-        } else {
-            final TLRPC.TL_inputMediaUploadedDocument doc = new TLRPC.TL_inputMediaUploadedDocument();
-            doc.mime_type = document.mime_type;
-            doc.attributes = document.attributes;
-            doc.force_file = params != null && params.containsKey("forceDocument");
-            doc.nosound_video = isVideo && (videoInfo == null || !videoInfo.muted && !videoInfo.roundVideo)
-                    || doc.force_file && newKey.toLowerCase(java.util.Locale.ROOT).endsWith("mp4");
-            upload = doc;
-        }
-        upload.spoiler = spoiler;
-        final String masks = params == null ? null : params.get("masks");
-        if (masks != null) {
-            try {
-                final SerializedData data = new SerializedData(Utilities.hexToBytes(masks));
-                final int count = data.readInt32(false);
-                if (count < 0 || count > 100) {
-                    data.cleanup();
-                    return false;
-                }
-                for (int i = 0; i < count; i++) {
-                    final TLGen_InputDocument sticker = TLGen_InputDocument.TLdeserialize(data, data.readInt32(false), false);
-                    if (sticker == null) {
-                        data.cleanup();
-                        return false;
-                    }
-                    upload.stickers.add(sticker);
-                }
-                data.cleanup();
-                if (!upload.stickers.isEmpty()) upload.flags |= 1;
-            } catch (Exception e) {
-                FileLog.e(e);
-                return false;
-            }
-        }
-        TLRPC.InputMedia media = upload;
-        if (cached && isPhoto) {
-            final TLRPC.TL_inputMediaPhoto reference = new TLRPC.TL_inputMediaPhoto();
-            reference.id = new TLGen_InputPhoto_inputPhoto();
-            reference.id.id = photo.id;
-            reference.id.access_hash = photo.access_hash;
-            reference.id.file_reference = photo.file_reference == null ? new byte[0] : photo.file_reference;
-            media = reference;
-        } else if (cached) {
-            final TLRPC.TL_inputMediaDocument reference = new TLRPC.TL_inputMediaDocument();
-            reference.id = new TLGen_InputDocument_inputDocument();
-            reference.id.id = document.id;
-            reference.id.access_hash = document.access_hash;
-            reference.id.file_reference = document.file_reference == null ? new byte[0] : document.file_reference;
-            media = reference;
-        }
-        media.spoiler = spoiler;
-        final TLRPC.MessageMedia localMedia = isPhoto ? new TLRPC.TL_messageMediaPhoto() : new TLRPC.TL_messageMediaDocument();
-        localMedia.flags |= 3;
-        localMedia.photo = photo;
-        localMedia.document = document;
-        localMedia.spoiler = spoiler;
-        TLRPC.PhotoSize localCover = null;
-        if (cover != null && isVideo) {
-            if (cover instanceof ImageLoader.PhotoSizeFromPhoto) {
-                final ImageLoader.PhotoSizeFromPhoto existing = (ImageLoader.PhotoSizeFromPhoto) cover;
-                media.video_cover = existing.inputPhoto;
-                media.flags |= cached ? 8 : 64;
-                upload.video_cover = existing.inputPhoto;
-                upload.flags |= 64;
-                localMedia.video_cover = existing.photo;
-            } else if (!(cover instanceof TLRPC.TL_photoStrippedSize) && cover.location != null) {
-                final String coverPath = getFileLoader().getPathToAttach(cover).toString();
-                if (!new File(coverPath).isFile()) return false;
-                localCover = cover;
-                final TLRPC.TL_photo coverPhoto = new TLRPC.TL_photo();
-                coverPhoto.date = getConnectionsManager().getCurrentTime();
-                coverPhoto.sizes.add(cover);
-                coverPhoto.file_reference = new byte[0];
-                localMedia.video_cover = coverPhoto;
-            }
-            if (localMedia.video_cover != null) localMedia.flags |= 512;
-        }
-
-        // Old callbacks no longer address this message. An unrelated consumer
-        // may share the old file, so don't blindly cancel its upload.
-        final boolean reuseTransfer = !cached && !convert && oldKey.equals(newKey);
-        if (!reuseTransfer) {
-            oldFiles.remove(delayed);
-            if (oldFiles.isEmpty()) delayedMessages.remove(oldKey);
-        }
-        request.media = media;
-        request.message = caption;
-        request.entities = new ArrayList<>(entities);
-        if (entities.isEmpty()) request.flags &= ~8;
-        else request.flags |= 8;
-        delayed.type = type;
-        delayed.oriGramReplacedSingleMedia = true;
-        delayed.inputUploadMedia = upload;
-        delayed.photoSize = thumb;
-        delayed.locationParent = isPhoto ? photo : document;
-        delayed.originalPath = params == null ? null : params.get("originalPath");
-        delayed.parentObject = parent;
-        delayed.videoEditedInfo = convert ? videoInfo : null;
-        delayed.coverPhotoSize = localCover;
-        delayed.performMediaUpload = !cached;
-        delayed.performCoverUpload = localCover != null;
-
-        message.media = localMedia;
-        message.flags |= TLRPC.MESSAGE_FLAG_HAS_MEDIA;
-        message.message = caption;
-        message.entities = new ArrayList<>(entities);
-        if (entities.isEmpty()) message.flags &= ~128;
-        else message.flags |= 128;
-        message.attachPath = newKey;
-        if (message.params == null) message.params = new HashMap<>();
-        for (String key : new String[]{"originalPath", "masks", "parentObject", "ve", "forceDocument"}) {
-            message.params.remove(key);
-            if (params != null && params.get(key) != null) message.params.put(key, params.get(key));
-        }
-        if (parent instanceof String) message.params.put("parentObject", (String) parent);
-        if (convert) message.params.put("ve", videoInfo.getString());
-        object.videoEditedInfo = convert ? videoInfo : null;
-        object.caption = null;
-        object.photoThumbs = null;
-        object.photoThumbsObject = null;
-        object.strippedThumb = null;
-        object.setType();
-        object.updateMessageText();
-        object.generateThumbs(false);
-        object.generateCaption();
-        object.resetLayout();
-        object.checkMediaExistance();
-        object.forceUpdate = true;
-
-        final ArrayList<TLRPC.Message> messages = new ArrayList<>();
-        messages.add(message);
-        getMessagesStorage().putMessages(messages, false, true, false, 0, 0, 0);
-        final ArrayList<MessageObject> objects = new ArrayList<>();
-        objects.add(object);
-        getNotificationCenter().postNotificationName(NotificationCenter.replaceMessagesObjects, object.getDialogId(), objects);
-        if (cached && localCover == null) {
-            performSendMessageRequest(request, object, delayed.originalPath, delayed, true, delayed, parent, message.params, false);
-        } else if (!reuseTransfer) {
-            performSendDelayedMessage(delayed);
-        }
-        return true;
-    }
-
     // Compare serialized entity values, not Java object identity: the editor
     // may reconstruct equivalent entities and the message can be formatted.
     private static byte[] oriGramEntitySignature(ArrayList<TLRPC.MessageEntity> entities) {
@@ -8419,52 +8119,26 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     public static final class OriGramUploadCaption {
         public final String text;
         private final MessageObject object;
-        private final TLObject request;
-        private final TLGen_InputSingleMedia albumItem;
-        private final ArrayList<Long> albumMembers;
-        private final OriGramPendingTextEdit pendingText;
-        private final byte[] entitySignature;
+        private final OriGramPendingEdit pendingEdit;
         public final boolean album;
 
-        public MessageObject getMessageObject() { return object; }
-
-        private OriGramUploadCaption(MessageObject object, TLRPC.TL_messages_sendMedia request) {
+        private OriGramUploadCaption(MessageObject object, OriGramPendingEdit state) {
             this.object = object;
-            this.request = request;
-            albumItem = null;
-            albumMembers = null;
-            album = false;
-            this.text = request.message == null ? "" : request.message;
-            pendingText = null;
-            entitySignature = oriGramEntitySignature(request.entities);
-        }
-
-        private OriGramUploadCaption(MessageObject object, OriGramPendingTextEdit state) {
-            this.object = object;
-            request = null;
-            albumItem = null;
-            albumMembers = null;
-            album = false;
-            pendingText = state;
+            pendingEdit = state;
             text = state.originalText;
-            entitySignature = oriGramEntitySignature(object.messageOwner.entities);
+            album = state.groupId != 0;
         }
 
-        private OriGramUploadCaption(MessageObject object, TLMethod_messages_sendMultiMedia request,
-                                    TLGen_InputSingleMedia item, ArrayList<Long> members) {
-            this.object = object;
-            this.request = request;
-            albumItem = item;
-            albumMembers = members;
-            album = true;
-            this.text = item.message == null ? "" : item.message;
-            pendingText = null;
-            entitySignature = oriGramEntitySignature(item.entities);
-        }
+        public MessageObject getMessageObject() { return object; }
     }
 
-    // Upload completions are delivered through NotificationCenter on the UI
-    // thread. Only edit the same live request before its first dispatch.
+    private OriGramUploadCaption oriGramPendingSnapshot(MessageObject object, boolean noWebpage) {
+        final OriGramPendingEdit state = oriGramRegisterPendingEdit(object, noWebpage);
+        return state == null || state.submitted ? null : new OriGramUploadCaption(object, state);
+    }
+
+    // The editor can start during upload or while the final request is
+    // awaiting acknowledgement; either case uses the same edit state.
     public OriGramUploadCaption oriGramGetUploadCaption(MessageObject selected) {
         if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()
                 || selected == null || selected.messageOwner == null || selected.currentAccount != currentAccount
@@ -8473,16 +8147,21 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 || DialogObject.isEncryptedDialog(selected.getDialogId())
                 || selected.messageOwner.fwd_from != null
                 || selected.messageOwner.random_id == 0) return null;
-        if (selected.type == MessageObject.TYPE_TEXT && selected.isMediaEmpty()) {
-            final OriGramPendingTextEdit state = oriGramPendingTextEdits.get(selected.messageOwner.random_id);
-            if (state != null && !state.cancelled && !state.submitted
-                    && state.dialogId == selected.getDialogId()
-                    && TextUtils.equals(state.originalText, selected.messageOwner.message)) {
-                oriGramOpenedTextEdits.put(selected, state);
-                return new OriGramUploadCaption(selected, state);
-            }
-            return null;
+        final OriGramPendingEdit existing = oriGramPendingEdits.get(selected.messageOwner.random_id);
+        if (existing != null && !existing.cancelled && !existing.submitted
+                && existing.dialogId == selected.getDialogId()) {
+            return oriGramPendingSnapshot(selected, existing.noWebpage);
         }
+        if (selected.messageOwner.grouped_id != 0) {
+            for (OriGramPendingEdit state : oriGramPendingEdits.values()) {
+                if (state.groupId == selected.messageOwner.grouped_id && state.dialogId == selected.getDialogId()) {
+                    final MessageObject owner = state.source.get();
+                    return owner == null || state.cancelled || state.submitted || owner.getId() >= 0
+                            ? null : oriGramPendingSnapshot(owner, state.noWebpage);
+                }
+            }
+        }
+        if (selected.isMediaEmpty()) return null;
         if (!selected.isSending() || selected.messageOwner.reqId != 0
                 || (selected.type != MessageObject.TYPE_PHOTO && selected.type != MessageObject.TYPE_VIDEO
                     && selected.type != MessageObject.TYPE_FILE && selected.type != MessageObject.TYPE_MUSIC)) return null;
@@ -8506,7 +8185,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             && !(request.media instanceof TLRPC.TL_inputMediaUploadedDocument))
                         || request.media.file != null
                         || !TextUtils.equals(request.message, uploading.message)) continue;
-                return new OriGramUploadCaption(delayed.obj, request);
+                return oriGramPendingSnapshot(delayed.obj, true);
             }
         }
         return null;
@@ -8566,8 +8245,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 }
                 if (!valid || !found || !uploading) continue;
                 if (captionIndex == -1) captionIndex = 0;
-                return new OriGramUploadCaption(delayed.messageObjects.get(captionIndex), request,
-                        request.multi_media.get(captionIndex), members);
+                return oriGramPendingSnapshot(delayed.messageObjects.get(captionIndex), true);
             }
         }
         return null;
@@ -8579,58 +8257,22 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
     public boolean oriGramApplyUploadCaption(OriGramUploadCaption snapshot, String caption, ArrayList<TLRPC.MessageEntity> entities) {
         if (snapshot == null || caption == null) return false;
-        if (snapshot.pendingText != null) {
-            final OriGramPendingTextEdit state = snapshot.pendingText;
-            if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()
-                    || state.cancelled || state.submitted || TextUtils.isEmpty(caption)
-                    || caption.codePointCount(0, caption.length()) > getMessagesController().getMaxMessageLength()
-                    || (state.serverId <= 0 && oriGramPendingTextEdits.get(state.randomId) != state)) return false;
-            state.submitted = true;
-            state.editedText = caption;
-            state.editedEntities = entities == null ? new ArrayList<>() : new ArrayList<>(entities);
-            if (state.serverId > 0) oriGramDispatchPendingTextEdit(state);
-            return true;
-        }
-        if (caption.codePointCount(0, caption.length()) > getMessagesController().getCaptionMaxLengthLimit()) return false;
-        final OriGramUploadCaption live = oriGramGetUploadCaption(snapshot.object);
-        if (live == null || live.request != snapshot.request || live.albumItem != snapshot.albumItem
-                || !java.util.Objects.equals(live.albumMembers, snapshot.albumMembers)
-                || !live.text.equals(snapshot.text)
-                || !java.util.Arrays.equals(live.entitySignature, snapshot.entitySignature)) return false;
-        final ArrayList<TLRPC.MessageEntity> newEntities = entities == null ? new ArrayList<>() : new ArrayList<>(entities);
-        if (live.text.equals(caption)
-                && java.util.Arrays.equals(live.entitySignature, oriGramEntitySignature(newEntities))) return true;
-
-        // Preserve the local message ID, random_id, media, upload and all
-        // routing fields. Only the caption and its entities change.
-        if (live.album) {
-            live.albumItem.message = caption;
-            live.albumItem.entities = new ArrayList<>(newEntities);
-            if (newEntities.isEmpty()) live.albumItem.flags &= ~1;
-            else live.albumItem.flags |= 1;
-        } else {
-            final TLRPC.TL_messages_sendMedia req = (TLRPC.TL_messages_sendMedia) live.request;
-            req.message = caption;
-            req.entities = new ArrayList<>(newEntities);
-            if (newEntities.isEmpty()) req.flags &= ~8;
-            else req.flags |= 8;
-        }
-        final MessageObject object = live.object;
-        object.messageOwner.message = caption;
-        object.messageOwner.entities = new ArrayList<>(newEntities);
-        if (newEntities.isEmpty()) object.messageOwner.flags &= ~128;
-        else object.messageOwner.flags |= 128;
-        object.caption = null;
-        object.generateCaption();
-        ArrayList<TLRPC.Message> messages = new ArrayList<>();
-        messages.add(object.messageOwner);
-        getMessagesStorage().putMessages(messages, false, true, false, 0, 0, 0);
-        ArrayList<MessageObject> objects = new ArrayList<>();
-        objects.add(object);
-        getNotificationCenter().postNotificationName(NotificationCenter.replaceMessagesObjects, object.getDialogId(), objects);
+        final OriGramPendingEdit state = snapshot.pendingEdit;
+        if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()
+                || state.cancelled || state.submitted
+                || state.textMessage && TextUtils.isEmpty(caption)
+                || caption.codePointCount(0, caption.length()) > (state.textMessage
+                    ? getMessagesController().getMaxMessageLength() : getMessagesController().getCaptionMaxLengthLimit())
+                || state.serverId <= 0 && oriGramPendingEdits.get(state.randomId) != state) return false;
+        final ArrayList<TLRPC.MessageEntity> edited = entities == null ? new ArrayList<>() : new ArrayList<>(entities);
+        if (TextUtils.equals(snapshot.text, caption)
+                && java.util.Arrays.equals(oriGramEntitySignature(snapshot.object.messageOwner.entities), oriGramEntitySignature(edited))) return true;
+        state.submitted = true;
+        state.editedText = caption;
+        state.editedEntities = edited;
+        if (state.serverId > 0) oriGramDispatchPendingEdit(state);
         return true;
     }
-
 
     public boolean isSendingPaidMessage(int mid, int index) {
         DelayedMessage delayedMessage = null;
@@ -8667,6 +8309,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     protected void performSendMessageRequestMulti(final TLMethod<?> request, final ArrayList<MessageObject> msgObjs, final ArrayList<String> originalPaths, final ArrayList<Object> parentObjects, DelayedMessage delayedMessage, boolean scheduled) {
         oriGramApplyAlbumOrderAtDispatch(delayedMessage, request);
         if (delayedMessage != null) delayedMessage.oriGramFinalGroupRequestStarted = true;
+        oriGramTrackPendingAlbum(request, msgObjs, scheduled);
         for (int a = 0, size = msgObjs.size(); a < size; a++) {
             putToSendingMessages(msgObjs.get(a).messageOwner, scheduled);
         }
@@ -8944,6 +8587,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                     getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer2, oldId, newMsgObj.id, newMsgObj, newMsgObj.dialog_id, grouped_id, existFlags, finalCurrentSchedule);
                                     processSentMessage(oldId);
                                     removeFromSendingMessages(oldId, scheduled);
+                                    if (scheduled == finalCurrentSchedule && !finalCurrentSchedule && !sentMessages.isEmpty()) {
+                                        oriGramConfirmPendingEdit(newMsgObj.random_id, sentMessages.get(0));
+                                    } else {
+                                        oriGramCancelPendingEdit(newMsgObj.random_id);
+                                    }
                                 });
                             });
                         }
@@ -8986,7 +8634,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             int size = messages.size();
             for (int a = 0; a < size; a++) {
                 DelayedMessage delayedMessage = messages.get(a);
-                if ((delayedMessage.type == 4 || delayedMessage.type == 0 || delayedMessage.oriGramReplacedSingleMedia) && delayedMessage.peer == dialogId) {
+                if ((delayedMessage.type == 4 || delayedMessage.type == 0) && delayedMessage.peer == dialogId) {
                     int mid = 0;
                     if (delayedMessage.obj != null) {
                         mid = delayedMessage.obj.getId();
@@ -9071,7 +8719,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             return;
         }
 
-        final OriGramPendingTextEdit oriGramPendingText = oriGramTrackPendingText(req, msgObj, scheduled);
+        final OriGramPendingEdit oriGramPendingSingle = oriGramTrackPendingSingle(req, msgObj, scheduled);
         newMsgObj.reqId = getConnectionsManager().sendRequest(req, (response, error) -> {
             if (error != null && (req instanceof TLRPC.TL_messages_sendMedia || req instanceof TLMethod_ephemeral_sendMessage || req instanceof TLMethod_messages_editMessage || req instanceof TLMethod_messages_addPollAnswer) && FileRefController.isFileRefError(error.text)) {
                 if (FileRefController.isFileRefErrorCover(error.text)) {
@@ -9444,7 +9092,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             newMsgObj.errorNewPriceStars = 0;
                             newMsgObj.errorAllowedPriceStars = 0;
                             if (scheduled != currentSchedule) {
-                                if (oriGramPendingText != null) oriGramCancelPendingText(oriGramPendingText.randomId);
+                                if (oriGramPendingSingle != null) oriGramCancelPendingEdit(oriGramPendingSingle.randomId);
                                 final boolean finalCurrentSchedule = currentSchedule;
                                 ArrayList<Integer> messageIds = new ArrayList<>();
                                 messageIds.add(oldId);
@@ -9488,12 +9136,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                         getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer2, oldId, newMsgObj.id, newMsgObj, newMsgObj.dialog_id, 0L, existFlags, scheduled);
                                         processSentMessage(oldId);
                                         removeFromSendingMessages(oldId, scheduled);
-                                        if (oriGramPendingText != null) {
+                                        if (oriGramPendingSingle != null) {
                                             TLRPC.Message confirmed = newMsgObj;
                                             for (TLRPC.Message item : sentMessages) {
                                                 if (item.id == newMsgObj.id) { confirmed = item; break; }
                                             }
-                                            oriGramConfirmPendingText(oriGramPendingText, confirmed);
+                                            oriGramConfirmPendingEdit(oriGramPendingSingle, confirmed);
                                         }
                                     });
                                 });
@@ -9504,7 +9152,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         isSentError = true;
                     }
                     if (isSentError) {
-                        if (oriGramPendingText != null) oriGramCancelPendingText(oriGramPendingText.randomId);
+                        if (oriGramPendingSingle != null) oriGramCancelPendingEdit(oriGramPendingSingle.randomId);
                         getMessagesStorage().markMessageAsSendError(newMsgObj, scheduled ? 1 : 0);
                         newMsgObj.send_state = MessageObject.MESSAGE_SEND_STATE_SEND_ERROR;
                         if (error != null && error.text != null && error.text.startsWith("ALLOW_PAYMENT_REQUIRED_")) {
