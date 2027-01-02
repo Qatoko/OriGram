@@ -22952,6 +22952,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private OriGramAlbumDragOverlay oriGramAlbumDrag;
+    private ViewGroup oriGramAlbumDragHost;
     private ChatMessageCell oriGramAlbumLiftedCell;
     private boolean oriGramAlbumLanding;
     private MessageObject.GroupedMessages oriGramAlbumDragGroup;
@@ -22961,17 +22962,18 @@ public class ChatActivity extends BaseFragment implements
 
     private ChatMessageCell findOriGramAlbumCell(float x, float y) {
         if (chatListView == null || actionBar == null || !actionBar.isActionModeShowed()
-                || isFiltered() || hasTextSelection() || selectedMessagesIds[0].size() == 0) return null;
+                || isPaused || isFinished || isFiltered() || hasTextSelection() || selectedMessagesIds[0].size() == 0) return null;
         if (y < chatListViewPaddingTop || y >= chatListView.getHeight() - chatListView.getPaddingBottom()) return null;
         for (int i = chatListView.getChildCount() - 1; i >= 0; i--) {
             View v = chatListView.getChildAt(i);
             if (!(v instanceof ChatMessageCell)) continue;
             ChatMessageCell cell = (ChatMessageCell) v;
             MessageObject msg = cell.getMessageObject();
-            if (msg == null || msg.getGroupId() == 0 || !OriGramAlbumDragOverlay.bounds(cell).contains(x, y)) continue;
+            if (msg == null || msg.messageOwner == null || msg.messageOwner.grouped_id == 0 || !OriGramAlbumDragOverlay.bounds(cell).contains(x, y)) continue;
             for (int j = 0; j < selectedMessagesIds[0].size(); j++) {
                 MessageObject selected = selectedMessagesIds[0].valueAt(j);
-                if (selected != null && selected.getGroupId() == msg.getGroupId()
+                if (selected != null && selected.messageOwner != null && selected.getDialogId() == msg.getDialogId()
+                        && selected.messageOwner.grouped_id == msg.messageOwner.grouped_id
                         && oriGramCanReorderPublishedAlbum(getValidGroupedMessage(msg))) return cell;
             }
         }
@@ -22986,7 +22988,7 @@ public class ChatActivity extends BaseFragment implements
         if (anchor == null) return false;
         final MessageObject.GroupedMessages group = getValidGroupedMessage(anchor);
         if (!oriGramCanReorderPublishedAlbum(group) || !group.messages.contains(anchor)
-                || OriGramPublishedAlbumReorder.isBusy(currentAccount, dialog_id, anchor.getGroupId())) return false;
+                || OriGramPublishedAlbumReorder.isBusy(currentAccount, dialog_id, anchor.messageOwner.grouped_id)) return false;
         final RectF bounds = OriGramAlbumDragOverlay.bounds(cell);
         final float fingerX = cell.getX() + x, fingerY = cell.getY() + y;
         if (!bounds.contains(fingerX, fingerY)) return false;
@@ -23002,8 +23004,14 @@ public class ChatActivity extends BaseFragment implements
             clearOriGramAlbumDrag();
             return false;
         }
-        oriGramAlbumDrag.setBounds(0, 0, chatListView.getWidth(), chatListView.getHeight());
-        chatListView.getOverlay().add(oriGramAlbumDrag);
+        oriGramAlbumDragHost = chatListView.getRootView() instanceof ViewGroup
+                ? (ViewGroup) chatListView.getRootView() : chatListView;
+        final int[] listLocation = new int[2], hostLocation = new int[2];
+        chatListView.getLocationOnScreen(listLocation);
+        oriGramAlbumDragHost.getLocationOnScreen(hostLocation);
+        oriGramAlbumDrag.setHostOffset(listLocation[0] - hostLocation[0], listLocation[1] - hostLocation[1]);
+        oriGramAlbumDrag.setBounds(0, 0, oriGramAlbumDragHost.getWidth(), oriGramAlbumDragHost.getHeight());
+        oriGramAlbumDragHost.getOverlay().add(oriGramAlbumDrag);
         oriGramAlbumLiftedCell = cell;
         cell.setOriGramLiftedMedia(anchor);
         oriGramAlbumDrag.startLift();
@@ -23048,8 +23056,8 @@ public class ChatActivity extends BaseFragment implements
         }
         if (oriGramAlbumDrag != null) {
             oriGramAlbumDrag.release();
+            if (oriGramAlbumDragHost != null) oriGramAlbumDragHost.getOverlay().remove(oriGramAlbumDrag);
             if (chatListView != null) {
-                chatListView.getOverlay().remove(oriGramAlbumDrag);
                 for (int i = 0; i < chatListView.getChildCount(); i++) {
                     View v = chatListView.getChildAt(i);
                     if (v instanceof ChatMessageCell && ((ChatMessageCell) v).getMessageObject() == oriGramAlbumDragAnchor) v.invalidate();
@@ -23057,6 +23065,7 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         oriGramAlbumDrag = null;
+        oriGramAlbumDragHost = null;
         oriGramAlbumDragGroup = null;
         oriGramAlbumDragAnchor = oriGramAlbumDragTarget = null;
         oriGramAlbumDragOrder = null;
