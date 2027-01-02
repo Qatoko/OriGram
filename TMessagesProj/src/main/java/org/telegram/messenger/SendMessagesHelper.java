@@ -936,6 +936,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             if (type == 4) {
                 for (int a = 0; a < messageObjects.size(); a++) {
                     MessageObject obj = messageObjects.get(a);
+                    oriGramFailPendingEdit(obj.messageOwner.random_id);
                     getMessagesStorage().markMessageAsSendError(obj.messageOwner, obj.scheduled ? 1 : 0);
                     obj.messageOwner.send_state = MessageObject.MESSAGE_SEND_STATE_SEND_ERROR;
                     obj.messageOwner.errorAllowedPriceStars = 0;
@@ -946,6 +947,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 }
                 delayedMessages.remove( "group_" + groupId);
             } else {
+                oriGramFailPendingEdit(obj.messageOwner.random_id);
                 getMessagesStorage().markMessageAsSendError(obj.messageOwner, obj.scheduled ? 1 : 0);
                 obj.messageOwner.send_state = MessageObject.MESSAGE_SEND_STATE_SEND_ERROR;
                 obj.messageOwner.errorAllowedPriceStars = 0;
@@ -3093,7 +3095,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (messageObject == null) {
             return;
         }
-        // A text send may be acknowledged while its replacement is being
+        // A send may be acknowledged while its replacement is being
         // prepared. Wait for the original send's storage/ID transition.
         final OriGramPendingEdit pendingEdit = retry ? null : oriGramFindPendingMediaEdit(messageObject);
         if (pendingEdit != null) {
@@ -6629,6 +6631,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 newMsgObj.messageOwner.errorAllowedPriceStars = 0;
                 newMsgObj.messageOwner.errorNewPriceStars = 0;
             }
+            oriGramFailPendingEdit(newMsg.random_id);
             getNotificationCenter().postNotificationName(NotificationCenter.messageSendError, newMsg.id);
             processSentMessage(newMsg.id);
         }
@@ -7767,7 +7770,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         final boolean textMessage;
         final int mediaType;
         final long groupId;
-        final java.lang.ref.WeakReference<MessageObject> source;
+        java.lang.ref.WeakReference<MessageObject> source;
+        boolean editorExposed;
         int serverId;
         boolean cancelled;
         boolean submitted;
@@ -7838,6 +7842,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             oriGramPendingEdits.put(randomId, state);
         }
         if (state.dialogId != object.getDialogId() || state.cancelled) return null;
+        state.source = new java.lang.ref.WeakReference<>(object);
         oriGramOpenedEdits.put(object, state);
         return state;
     }
@@ -7845,7 +7850,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     private boolean oriGramQueuePendingMedia(OriGramPendingEdit state, MessageObject selected,
             TLRPC.TL_photo photo, TLRPC.TL_document document, VideoEditedInfo videoInfo,
             String path, TLRPC.PhotoSize cover, HashMap<String, String> params, boolean spoiler, Object parent) {
-        if (state.cancelled || state.submitted || selected.isSendError()
+        if (state.cancelled || state.submitted
                 || (photo == null) == (document == null)
                 || (state.serverId <= 0 && oriGramPendingEdits.get(state.randomId) != state)
                 || state.serverId > 0 && state.confirmedMessage == null) return false;
@@ -7924,9 +7929,21 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         // Keep the existing caption owner even if the group was reordered
         // while uploading. Do not start a second edit for the same album.
         for (MessageObject object : objects) {
-            if (oriGramPendingEdits.containsKey(object.messageOwner.random_id)) return;
+            if (oriGramPendingEdits.containsKey(object.messageOwner.random_id)) {
+                oriGramRegisterPendingEdit(object, true);
+                return;
+            }
         }
         oriGramRegisterPendingEdit(objects.get(captionOwner < 0 ? 0 : captionOwner), true);
+    }
+
+    // An original send failure is not an edit cancellation. Preserve an
+    // exposed editor and any accepted edit across a retry of the same ID.
+    private void oriGramFailPendingEdit(long randomId) {
+        final OriGramPendingEdit state = oriGramPendingEdits.get(randomId);
+        if (state != null && !state.editorExposed && !state.submitted) {
+            oriGramCancelPendingEdit(randomId);
+        }
     }
 
     private void oriGramCancelPendingEdit(long randomId) {
@@ -7963,23 +7980,16 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             edit.run(confirmed);
             return;
         }
-        if (state.editedText == null) return;
-        final TLMethod_messages_editMessage request = new TLMethod_messages_editMessage();
-        request.peer = getMessagesController().getInputPeer(state.dialogId);
-        request.id = state.serverId;
-        request.message = state.editedText;
-        request.no_webpage = state.noWebpage;
-        request.entities = state.editedEntities;
-        request.flags |= 8;
+        if (state.editedText == null || state.confirmedMessage == null) return;
+        final MessageObject confirmed = new MessageObject(currentAccount, state.confirmedMessage, true, true);
+        confirmed.editingMessage = state.editedText;
+        confirmed.editingMessageEntities = state.editedEntities;
+        confirmed.editingMessageSearchWebPage = !state.noWebpage;
         state.editedText = null;
         state.editedEntities = null;
-        getConnectionsManager().sendRequest(request, (response, error) -> {
-            if (error == null && response instanceof TLGen_Updates) {
-                getMessagesController().processUpdates((TLGen_Updates) response, false);
-            } else if (error != null && !"MESSAGE_NOT_MODIFIED".equals(error.text)) {
-                AndroidUtilities.runOnUIThread(() -> AlertsCreator.processError(currentAccount, error, null, request));
-            }
-        });
+        // The same native edit implementation as the ordinary composer:
+        // optimistic UI, storage, server request and rollback on failure.
+        editMessage(confirmed, null, null, null, null, null, null, false, confirmed.hasMediaSpoilers(), null);
     }
 
     private DelayedMessage oriGramFindReorderableAlbum(MessageObject selected) {
@@ -8134,7 +8144,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
     private OriGramUploadCaption oriGramPendingSnapshot(MessageObject object, boolean noWebpage) {
         final OriGramPendingEdit state = oriGramRegisterPendingEdit(object, noWebpage);
-        return state == null || state.submitted ? null : new OriGramUploadCaption(object, state);
+        if (state == null || state.submitted) return null;
+        state.editorExposed = true;
+        return new OriGramUploadCaption(object, state);
     }
 
     // The editor can start during upload or while the final request is
@@ -8388,6 +8400,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         if (!hasEmptyFile) {
                             for (int i = 0; i < msgObjs.size(); i++) {
                                 TLRPC.Message newMsgObj = msgObjs.get(i).messageOwner;
+                                oriGramFailPendingEdit(newMsgObj.random_id);
                                 getMessagesStorage().markMessageAsSendError(newMsgObj, scheduled ? 1 : 0);
                                 newMsgObj.send_state = MessageObject.MESSAGE_SEND_STATE_SEND_ERROR;
                                 newMsgObj.errorAllowedPriceStars = 0;
@@ -8502,6 +8515,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         final String originalPath = originalPaths.get(i);
                         final TLRPC.Message newMsgObj = msgObj.messageOwner;
                         final int oldId = newMsgObj.id;
+                        final long oriGramRandomId = newMsgObj.random_id;
                         final ArrayList<TLRPC.Message> sentMessages = new ArrayList<>();
                         final String attachPath = newMsgObj.attachPath;
                         final long grouped_id;
@@ -8588,9 +8602,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                     processSentMessage(oldId);
                                     removeFromSendingMessages(oldId, scheduled);
                                     if (scheduled == finalCurrentSchedule && !finalCurrentSchedule && !sentMessages.isEmpty()) {
-                                        oriGramConfirmPendingEdit(newMsgObj.random_id, sentMessages.get(0));
+                                        oriGramConfirmPendingEdit(oriGramRandomId, sentMessages.get(0));
                                     } else {
-                                        oriGramCancelPendingEdit(newMsgObj.random_id);
+                                        oriGramCancelPendingEdit(oriGramRandomId);
                                     }
                                 });
                             });
@@ -8605,6 +8619,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     for (int i = 0; i < msgObjs.size(); i++) {
                         MessageObject msgObj = msgObjs.get(i);
                         TLRPC.Message newMsgObj = msgObj.messageOwner;
+                        oriGramFailPendingEdit(newMsgObj.random_id);
                         getMessagesStorage().markMessageAsSendError(newMsgObj, scheduled ? 1 : 0);
                         newMsgObj.send_state = MessageObject.MESSAGE_SEND_STATE_SEND_ERROR;
                         if (!scheduled && error != null && error.text != null && error.text.startsWith("ALLOW_PAYMENT_REQUIRED_")) {
@@ -9152,7 +9167,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         isSentError = true;
                     }
                     if (isSentError) {
-                        if (oriGramPendingSingle != null) oriGramCancelPendingEdit(oriGramPendingSingle.randomId);
+                        if (oriGramPendingSingle != null) oriGramFailPendingEdit(oriGramPendingSingle.randomId);
                         getMessagesStorage().markMessageAsSendError(newMsgObj, scheduled ? 1 : 0);
                         newMsgObj.send_state = MessageObject.MESSAGE_SEND_STATE_SEND_ERROR;
                         if (error != null && error.text != null && error.text.startsWith("ALLOW_PAYMENT_REQUIRED_")) {
