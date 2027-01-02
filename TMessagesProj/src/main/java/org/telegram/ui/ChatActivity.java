@@ -23027,19 +23027,17 @@ public class ChatActivity extends BaseFragment implements
         return new int[]{Math.min(start, end), Math.max(start, end)};
     }
 
-    private boolean oriGramCanReorderPublishedAlbum(MessageObject.GroupedMessages group) {
+    private boolean oriGramCanLiftPublishedMedia(MessageObject message) {
         return chatMode == MODE_DEFAULT && currentEncryptedChat == null && !isReport()
                 && !inPreviewMode && !isInsideContainer && !isPeerNoForwards()
-                && OriGramPublishedAlbumReorder.canReorder(group, currentChat, dialog_id);
+                && OriGramPublishedAlbumReorder.canLift(message, currentChat, dialog_id);
     }
 
     private OriGramAlbumDragOverlay oriGramAlbumDrag;
     private ViewGroup oriGramAlbumDragHost;
     private ChatMessageCell oriGramAlbumLiftedCell;
     private boolean oriGramAlbumLanding;
-    private MessageObject.GroupedMessages oriGramAlbumDragGroup;
     private MessageObject oriGramAlbumDragAnchor, oriGramAlbumDragTarget;
-    private ArrayList<MessageObject> oriGramAlbumDragOrder;
     private boolean oriGramAlbumDragOwnsTouch, oriGramAlbumDragCancelChild, oriGramAlbumSaving;
 
     private ChatMessageCell findOriGramAlbumCell(float x, float y) {
@@ -23051,12 +23049,12 @@ public class ChatActivity extends BaseFragment implements
             if (!(v instanceof ChatMessageCell)) continue;
             ChatMessageCell cell = (ChatMessageCell) v;
             MessageObject msg = cell.getMessageObject();
-            if (msg == null || msg.messageOwner == null || msg.messageOwner.grouped_id == 0 || !OriGramAlbumDragOverlay.bounds(cell).contains(x, y)) continue;
+            if (!oriGramCanLiftPublishedMedia(msg) || !OriGramAlbumDragOverlay.bounds(cell).contains(x, y)) continue;
             for (int j = 0; j < selectedMessagesIds[0].size(); j++) {
                 MessageObject selected = selectedMessagesIds[0].valueAt(j);
                 if (selected != null && selected.messageOwner != null && selected.getDialogId() == msg.getDialogId()
-                        && selected.messageOwner.grouped_id == msg.messageOwner.grouped_id
-                        && oriGramCanReorderPublishedAlbum(getValidGroupedMessage(msg))) return cell;
+                        && (selected.getId() == msg.getId() || msg.messageOwner.grouped_id != 0
+                        && selected.messageOwner.grouped_id == msg.messageOwner.grouped_id)) return cell;
             }
         }
         return null;
@@ -23067,19 +23065,13 @@ public class ChatActivity extends BaseFragment implements
                 || !(view instanceof ChatMessageCell) || isFiltered() || hasTextSelection()) return false;
         final ChatMessageCell cell = (ChatMessageCell) view;
         final MessageObject anchor = cell.getMessageObject();
-        if (anchor == null) return false;
-        final MessageObject.GroupedMessages group = getValidGroupedMessage(anchor);
-        if (!oriGramCanReorderPublishedAlbum(group) || !group.messages.contains(anchor)
-                || OriGramPublishedAlbumReorder.isBusy(currentAccount, dialog_id, anchor.messageOwner.grouped_id)) return false;
+        if (!oriGramCanLiftPublishedMedia(anchor)
+                || OriGramPublishedAlbumReorder.isBusy(currentAccount, dialog_id)) return false;
         final RectF bounds = OriGramAlbumDragOverlay.bounds(cell);
         final float fingerX = cell.getX() + x, fingerY = cell.getY() + y;
         if (!bounds.contains(fingerX, fingerY)) return false;
-        final ArrayList<MessageObject> original = new ArrayList<>(group.messages);
-        Collections.sort(original, (a, b) -> Integer.compare(a.getId(), b.getId()));
         chatListView.stopScroll();
-        oriGramAlbumDragGroup = group;
         oriGramAlbumDragAnchor = anchor;
-        oriGramAlbumDragOrder = original;
         oriGramAlbumDragTarget = null;
         oriGramAlbumDrag = new OriGramAlbumDragOverlay(cell, bounds, fingerX, fingerY);
         if (!oriGramAlbumDrag.isValid()) {
@@ -23122,7 +23114,7 @@ public class ChatActivity extends BaseFragment implements
             if (!(v instanceof ChatMessageCell)) continue;
             ChatMessageCell cell = (ChatMessageCell) v;
             MessageObject msg = cell.getMessageObject();
-            if (msg == null || !oriGramAlbumDragOrder.contains(msg) || msg == oriGramAlbumDragAnchor) continue;
+            if (!oriGramCanLiftPublishedMedia(msg) || !OriGramPublishedAlbumReorder.canExchange(oriGramAlbumDragAnchor, msg, currentChat, dialog_id)) continue;
             RectF bounds = OriGramAlbumDragOverlay.bounds(cell);
             if (bounds.contains(x, y)) {
                 target = msg;
@@ -23154,9 +23146,7 @@ public class ChatActivity extends BaseFragment implements
         }
         oriGramAlbumDrag = null;
         oriGramAlbumDragHost = null;
-        oriGramAlbumDragGroup = null;
         oriGramAlbumDragAnchor = oriGramAlbumDragTarget = null;
-        oriGramAlbumDragOrder = null;
         if (chatListView != null) chatListView.invalidate();
         if (chatListView != null && chatListView.getParent() != null)
             chatListView.getParent().requestDisallowInterceptTouchEvent(false);
@@ -23164,10 +23154,9 @@ public class ChatActivity extends BaseFragment implements
 
     private void finishOriGramAlbumDrag() {
         if (oriGramAlbumDrag == null) return;
-        final MessageObject.GroupedMessages group = oriGramAlbumDragGroup;
         final MessageObject anchor = oriGramAlbumDragAnchor, target = oriGramAlbumDragTarget;
-        final boolean pair = anchor != null && target != null && anchor != target
-                && oriGramAlbumDragOrder.contains(anchor) && oriGramAlbumDragOrder.contains(target);
+        final boolean pair = oriGramCanLiftPublishedMedia(anchor) && oriGramCanLiftPublishedMedia(target)
+                && OriGramPublishedAlbumReorder.canExchange(anchor, target, currentChat, dialog_id);
         RectF targetBounds = null;
         if (target != null) for (int i = 0; i < chatListView.getChildCount(); i++) {
             View v = chatListView.getChildAt(i);
@@ -23180,7 +23169,8 @@ public class ChatActivity extends BaseFragment implements
         oriGramAlbumLanding = true;
         oriGramAlbumDrag.land(valid ? targetBounds : null, () -> {
             clearOriGramAlbumDrag();
-            if (!valid || oriGramAlbumSaving || getParentActivity() == null || !oriGramCanReorderPublishedAlbum(group)) return;
+            if (!valid || oriGramAlbumSaving || getParentActivity() == null
+                    || !oriGramCanLiftPublishedMedia(anchor) || !oriGramCanLiftPublishedMedia(target)) return;
             oriGramAlbumSaving = true;
             for (int i = 0; i < 2; i++) {
                 selectedMessagesIds[i].clear();
@@ -23190,7 +23180,7 @@ public class ChatActivity extends BaseFragment implements
             hideActionMode();
             updatePinnedMessageView(true);
             updateVisibleRows();
-            boolean started = OriGramPublishedAlbumReorder.exchange(currentAccount, dialog_id, currentChat, group,
+            boolean started = OriGramPublishedAlbumReorder.exchange(currentAccount, dialog_id, currentChat,
                     anchor, target, error -> {
                         oriGramAlbumSaving = false;
                         if (error != 0 && !isFinished && getParentActivity() != null) {
