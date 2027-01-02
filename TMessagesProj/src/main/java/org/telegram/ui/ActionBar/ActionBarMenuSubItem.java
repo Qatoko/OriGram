@@ -141,27 +141,26 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
     private int oriGramPaddingLeft, oriGramPaddingTop, oriGramPaddingRight, oriGramPaddingBottom;
     private CharSequence oriGramOriginalDescription;
 
-    /** Separate left-side action; it remains available in compact horizontal rows. */
+    /** Separate right-side action; it remains available in compact horizontal rows. */
     public void setOriGramSecondaryAction(CharSequence description, Runnable action) {
         if (oriGramSecondaryArrow == null) {
             oriGramSecondaryArrow = new ImageView(getContext());
             oriGramSecondaryArrow.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             oriGramSecondaryArrow.setImageResource(R.drawable.msg_arrowright);
-            oriGramSecondaryArrow.setScaleX(-1f);
             oriGramSecondaryArrow.setPadding(dp(5), 0, dp(5), 0);
             oriGramSecondaryArrow.setColorFilter(iconColor, PorterDuff.Mode.SRC_IN);
             oriGramSecondaryArrow.setBackground(Theme.createSelectorDrawable(Theme.multAlpha(textColor, .12f), 2));
-            addView(oriGramSecondaryArrow, LayoutHelper.createFrame(32, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+            addView(oriGramSecondaryArrow, LayoutHelper.createFrame(32, LayoutHelper.MATCH_PARENT, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
             oriGramSecondaryInset = dp(32);
             FrameLayout.LayoutParams iconParams = (FrameLayout.LayoutParams) imageView.getLayoutParams();
-            if ((iconParams.gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.LEFT) {
-                iconParams.leftMargin += oriGramSecondaryInset;
+            if ((iconParams.gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.RIGHT) {
+                iconParams.rightMargin += oriGramSecondaryInset;
                 imageView.setLayoutParams(iconParams);
             }
-            textView.setPadding(textView.getPaddingLeft() + oriGramSecondaryInset,
-                    textView.getPaddingTop(), textView.getPaddingRight(), textView.getPaddingBottom());
-            if (subtextView != null) subtextView.setPadding(subtextView.getPaddingLeft() + oriGramSecondaryInset,
-                    subtextView.getPaddingTop(), subtextView.getPaddingRight(), subtextView.getPaddingBottom());
+            textView.setPadding(textView.getPaddingLeft(),
+                    textView.getPaddingTop(), textView.getPaddingRight() + oriGramSecondaryInset, textView.getPaddingBottom());
+            if (subtextView != null) subtextView.setPadding(subtextView.getPaddingLeft(),
+                    subtextView.getPaddingTop(), subtextView.getPaddingRight() + oriGramSecondaryInset, subtextView.getPaddingBottom());
         }
         oriGramSecondaryArrow.setContentDescription(description);
         oriGramSecondaryArrow.setOnClickListener(v -> action.run());
@@ -189,8 +188,8 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
             setMinimumWidth(0);
             imageView.setLayoutParams(LayoutHelper.createFrame(40, 40, Gravity.CENTER));
             if (oriGramSecondaryArrow != null) {
-                oriGramSecondaryArrow.setLayoutParams(LayoutHelper.createFrame(24, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.CENTER_VERTICAL));
-                imageView.setTranslationX(dp(8));
+                oriGramSecondaryArrow.setLayoutParams(LayoutHelper.createFrame(24, LayoutHelper.MATCH_PARENT, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+                imageView.setTranslationX(-dp(8));
             }
             textView.setVisibility(GONE);
             setContentDescription(textView.getText());
@@ -198,7 +197,7 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         } else {
             imageView.setLayoutParams(oriGramOriginalIconParams);
             if (oriGramSecondaryArrow != null) {
-                oriGramSecondaryArrow.setLayoutParams(LayoutHelper.createFrame(32, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+                oriGramSecondaryArrow.setLayoutParams(LayoutHelper.createFrame(32, LayoutHelper.MATCH_PARENT, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
                 imageView.setTranslationX(0f);
             }
             oriGramOriginalIconParams = null;
