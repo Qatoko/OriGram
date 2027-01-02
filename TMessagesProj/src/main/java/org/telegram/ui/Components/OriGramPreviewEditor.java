@@ -43,6 +43,8 @@ public final class OriGramPreviewEditor {
         private final org.telegram.utils.glass.BaseFragmentSimpleGlass glass;
         private final java.util.ArrayList<org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable> drawables = new java.util.ArrayList<>();
         private final java.util.ArrayList<View> capsules = new java.util.ArrayList<>();
+        private final android.graphics.Path bodyTopClip = new android.graphics.Path();
+        private final android.graphics.RectF capsuleBounds = new android.graphics.RectF();
 
         public FloatingHeaderGlass(ViewGroup root, View body, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
             this.root = root;
@@ -81,23 +83,49 @@ public final class OriGramPreviewEditor {
 
         public void setContentTop(java.util.function.IntSupplier top) { contentTop = top; }
 
+        private boolean resolveCapsuleBounds(View capsule) {
+            if (capsule.getWidth() <= 0 || capsule.getHeight() <= 0) return false;
+            View view = capsule;
+            float x = 0f, y = 0f;
+            while (view != root) {
+                if (view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0f
+                        || !(view.getParent() instanceof View)) return false;
+                View parent = (View) view.getParent();
+                x += view.getX() - parent.getScrollX();
+                y += view.getY() - parent.getScrollY();
+                view = parent;
+            }
+            capsuleBounds.set(x, y, x + capsule.getWidth(), y + capsule.getHeight());
+            return true;
+        }
+
         /** Top of the actual visible glass, not its padded header container. */
         int capsuleTop(int fallback) {
             int top = Integer.MAX_VALUE;
             for (View capsule : capsules) {
-                if (capsule.getWidth() == 0 || capsule.getHeight() == 0) continue;
-                View view = capsule;
-                float y = 0f;
-                while (view != root) {
-                    if (view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0f
-                            || !(view.getParent() instanceof View)) break;
-                    View parent = (View) view.getParent();
-                    y += view.getY() - parent.getScrollY();
-                    view = parent;
-                }
-                if (view == root) top = Math.min(top, (int) Math.floor(y));
+                if (resolveCapsuleBounds(capsule)) top = Math.min(top, (int) Math.floor(capsuleBounds.top));
             }
             return top == Integer.MAX_VALUE ? fallback : Math.max(0, top);
+        }
+
+        /** Let the body enter through the rounded top of the first glass row,
+         * never through the exposed corner pixels. Below that row's top radius
+         * the viewport remains full width, including under subsequent headers. */
+        void clipBodyTop(Canvas canvas, int fallback) {
+            int top = capsuleTop(fallback);
+            float openY = top;
+            bodyTopClip.rewind();
+            for (View capsule : capsules) {
+                if (!resolveCapsuleBounds(capsule) || capsuleBounds.top > top + 1f) continue;
+                float radius = Math.min(dp(capsule instanceof TabStrip ? TAB_RADIUS : 20),
+                        Math.min(capsuleBounds.width(), capsuleBounds.height()) / 2f);
+                bodyTopClip.addRoundRect(capsuleBounds, radius, radius, android.graphics.Path.Direction.CW);
+                openY = Math.max(openY, capsuleBounds.top + radius);
+            }
+            bodyTopClip.addRect(0, Math.min(root.getHeight(), openY), root.getWidth(), root.getHeight(),
+                    android.graphics.Path.Direction.CW);
+            canvas.clipPath(bodyTopClip);
+            canvas.clipRect(0, top, root.getWidth(), root.getHeight());
         }
 
         /** Native Telegram protection only on the content side of the header edge. */
@@ -893,7 +921,10 @@ public final class OriGramPreviewEditor {
             final boolean translateBody = child == tabBody && tabOffset != 0f;
             if (!clipBody && !translateBody) return super.drawChild(canvas, child, drawingTime);
             int save = canvas.save();
-            if (clipBody) canvas.clipRect(0, bodyContentTop(), getWidth(), getHeight());
+            if (clipBody) {
+                if (headerGlass != null) headerGlass.clipBodyTop(canvas, headerBottom());
+                else canvas.clipRect(0, bodyContentTop(), getWidth(), getHeight());
+            }
             if (translateBody) {
                 canvas.clipRect(child.getLeft(), child.getTop(), child.getRight(), child.getBottom());
                 canvas.translate(tabOffset, 0f);
