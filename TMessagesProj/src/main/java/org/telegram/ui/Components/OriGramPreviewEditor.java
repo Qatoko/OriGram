@@ -42,6 +42,7 @@ public final class OriGramPreviewEditor {
         private final org.telegram.utils.glass.GlassEngine engine = new org.telegram.utils.glass.GlassEngine();
         private final org.telegram.utils.glass.BaseFragmentSimpleGlass glass;
         private final java.util.ArrayList<org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable> drawables = new java.util.ArrayList<>();
+        private final java.util.ArrayList<View> capsules = new java.util.ArrayList<>();
 
         public FloatingHeaderGlass(ViewGroup root, View body, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
             this.root = root;
@@ -64,6 +65,7 @@ public final class OriGramPreviewEditor {
                     .setColorProvider(org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.simpleActionBar(provider))
                     .setRadius(dp(view instanceof TabStrip ? TAB_RADIUS : 20));
             drawables.add(drawable);
+            capsules.add(view);
             view.setBackground(drawable);
             view.setClipToOutline(false);
         }
@@ -78,6 +80,25 @@ public final class OriGramPreviewEditor {
         }
 
         public void setContentTop(java.util.function.IntSupplier top) { contentTop = top; }
+
+        /** Top of the actual visible glass, not its padded header container. */
+        int capsuleTop(int fallback) {
+            int top = Integer.MAX_VALUE;
+            for (View capsule : capsules) {
+                if (capsule.getWidth() == 0 || capsule.getHeight() == 0) continue;
+                View view = capsule;
+                float y = 0f;
+                while (view != root) {
+                    if (view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0f
+                            || !(view.getParent() instanceof View)) break;
+                    View parent = (View) view.getParent();
+                    y += view.getY() - parent.getScrollY();
+                    view = parent;
+                }
+                if (view == root) top = Math.min(top, (int) Math.floor(y));
+            }
+            return top == Integer.MAX_VALUE ? fallback : Math.max(0, top);
+        }
 
         /** Native Telegram protection only on the content side of the header edge. */
         public void drawContentEdge(Canvas canvas, View scroll, int top) {
@@ -872,15 +893,18 @@ public final class OriGramPreviewEditor {
             final boolean translateBody = child == tabBody && tabOffset != 0f;
             if (!clipBody && !translateBody) return super.drawChild(canvas, child, drawingTime);
             int save = canvas.save();
-            if (clipBody) canvas.clipRect(0, headerBottom(), getWidth(), getHeight());
+            if (clipBody) canvas.clipRect(0, bodyContentTop(), getWidth(), getHeight());
             if (translateBody) {
                 canvas.clipRect(child.getLeft(), child.getTop(), child.getRight(), child.getBottom());
                 canvas.translate(tabOffset, 0f);
             }
             boolean result = super.drawChild(canvas, child, drawingTime);
             canvas.restoreToCount(save);
-            if (clipBody && headerGlass != null) headerGlass.drawContentEdge(canvas, floatingScroll, headerBottom());
             return result;
+        }
+
+        private int bodyContentTop() {
+            return headerGlass != null ? headerGlass.capsuleTop(headerBottom()) : headerBottom();
         }
 
         private int headerBottom() {
@@ -949,7 +973,7 @@ public final class OriGramPreviewEditor {
         public void installHeaderGlass(org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
             if (headerGlass != null || floatingBody == null || floatingHeaders == null) return;
             headerGlass = new FloatingHeaderGlass(this, floatingBody, provider);
-            headerGlass.setContentTop(this::headerBottom);
+            headerGlass.setContentTop(this::bodyContentTop);
             for (View header : floatingHeaders) headerGlass.addHeader(header, provider);
             if (isAttachedToWindow()) headerGlass.attach();
         }
