@@ -457,6 +457,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
                     canvas.drawRect(0, 0, getWidth(), getHeight(), bgPaint);
                     super.dispatchDraw(canvas);
                 }
+                if (listView != null) listView.drawArticleMediaDragOverlay(canvas);
             }
         };
         setHasOwnBackground(true);
@@ -2532,6 +2533,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
 
     @Override
     public boolean onBackPressed(boolean invoked) {
+        if (listView != null && listView.closeArticleMediaMenu()) return false;
         if (oriGramArticlePreparing) {
             if (invoked && !oriGramArticleJournalWriting) {
                 oriGramArticlePreparing = false;
