@@ -3715,7 +3715,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             starsButton.setValue(value.isEmpty() ? "—" : value);
             if (walletButton != null) {
                 boolean available = MessagesController.getInstance(account).config.walletAvailable.get();
-                walletButton.setValue(available
+                walletButton.setValue(available && GramWallet.getInstance(account).isStateLoaded()
                     ? GramWallet.formatGramsBalance(GramWalletStaking.getInstance(account).getTotalBalance(), false) : "—");
             }
             if (earningsButton != null) {
