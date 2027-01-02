@@ -134,7 +134,8 @@ public class LiteModeSettingsActivity extends BaseFragment {
 
 
         fragmentView = contentView;
-        FLAGS_CHAT = AndroidUtilities.isTablet() ? (LiteMode.FLAGS_CHAT & ~LiteMode.FLAG_CHAT_FORUM_TWOCOLUMN) : LiteMode.FLAGS_CHAT;
+        FLAGS_CHAT = LiteMode.FLAGS_CHAT & ~(LiteMode.FLAG_CHAT_BLUR | LiteMode.FLAG_LIQUID_GLASS);
+        if (AndroidUtilities.isTablet()) FLAGS_CHAT &= ~LiteMode.FLAG_CHAT_FORUM_TWOCOLUMN;
 
         updateItems();
 
@@ -272,12 +273,6 @@ public class LiteModeSettingsActivity extends BaseFragment {
             chatChoices.add(new Choice(R.string.LiteOptionsTopics, LiteMode.FLAG_CHAT_FORUM_TWOCOLUMN, R.drawable.msg_topics));
         }
         chatChoices.add(new Choice(R.string.LiteOptionsSpoiler, LiteMode.FLAG_CHAT_SPOILER, R.drawable.msg_disable));
-        if (SharedConfig.canBlurChat()) {
-            chatChoices.add(new Choice(R.string.LiteOptionsBlur2, LiteMode.FLAG_CHAT_BLUR, R.drawable.msg_colors));
-        }
-        if (Build.VERSION.SDK_INT >= 33 && (SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_AVERAGE || BuildVars.DEBUG_PRIVATE_VERSION)) {
-            chatChoices.add(new Choice(R.string.LiteOptionsLiquidGlass, LiteMode.FLAG_LIQUID_GLASS, R.drawable.msg_theme));
-        }
         chatChoices.add(new Choice(R.string.LiteOptionsScale, LiteMode.FLAG_CHAT_SCALE, R.drawable.media_crop));
         if (ThanosEffect.supports()) {
             chatChoices.add(new Choice(R.string.LiteOptionsThanos, LiteMode.FLAG_CHAT_THANOS, R.drawable.msg_delete));
