@@ -5983,6 +5983,7 @@ public class ChatActivity extends BaseFragment implements
             @Override
             public boolean dispatchTouchEvent(MotionEvent e) {
                 final int action = e.getActionMasked();
+                if (oriGramAlbumLanding) return true;
                 if (action == MotionEvent.ACTION_DOWN) {
                     cancelAlbumHold();
                     if (oriGramAlbumDrag != null) clearOriGramAlbumDrag();
@@ -22951,6 +22952,8 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private OriGramAlbumDragOverlay oriGramAlbumDrag;
+    private ChatMessageCell oriGramAlbumLiftedCell;
+    private boolean oriGramAlbumLanding;
     private MessageObject.GroupedMessages oriGramAlbumDragGroup;
     private MessageObject oriGramAlbumDragAnchor, oriGramAlbumDragTarget;
     private ArrayList<MessageObject> oriGramAlbumDragOrder;
@@ -23001,6 +23004,8 @@ public class ChatActivity extends BaseFragment implements
         }
         oriGramAlbumDrag.setBounds(0, 0, chatListView.getWidth(), chatListView.getHeight());
         chatListView.getOverlay().add(oriGramAlbumDrag);
+        oriGramAlbumLiftedCell = cell;
+        cell.setOriGramLiftedMedia(anchor);
         oriGramAlbumDrag.startLift();
         cell.invalidate();
         chatListView.invalidate();
@@ -23014,7 +23019,11 @@ public class ChatActivity extends BaseFragment implements
     private void moveOriGramAlbumDrag(float x, float y) {
         if (oriGramAlbumDrag == null) return;
         MessageObject target = null;
-        RectF targetBounds = null;
+        if (y < chatListViewPaddingTop || y >= chatListView.getHeight() - chatListView.getPaddingBottom()) {
+            oriGramAlbumDragTarget = null;
+            oriGramAlbumDrag.move(x, y);
+            return;
+        }
         for (int i = 0; i < chatListView.getChildCount(); i++) {
             View v = chatListView.getChildAt(i);
             if (!(v instanceof ChatMessageCell)) continue;
@@ -23024,7 +23033,6 @@ public class ChatActivity extends BaseFragment implements
             RectF bounds = OriGramAlbumDragOverlay.bounds(cell);
             if (bounds.contains(x, y)) {
                 target = msg;
-                targetBounds = bounds;
                 break;
             }
         }
@@ -23033,6 +23041,11 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void clearOriGramAlbumDrag() {
+        oriGramAlbumLanding = false;
+        if (oriGramAlbumLiftedCell != null) {
+            oriGramAlbumLiftedCell.setOriGramLiftedMedia(null);
+            oriGramAlbumLiftedCell = null;
+        }
         if (oriGramAlbumDrag != null) {
             oriGramAlbumDrag.release();
             if (chatListView != null) {
@@ -23067,6 +23080,7 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         final boolean valid = pair && targetBounds != null && !targetBounds.isEmpty();
+        oriGramAlbumLanding = true;
         oriGramAlbumDrag.land(valid ? targetBounds : null, () -> {
             clearOriGramAlbumDrag();
             if (!valid || oriGramAlbumSaving || getParentActivity() == null || !oriGramCanReorderPublishedAlbum(group)) return;
